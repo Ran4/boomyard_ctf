@@ -173,6 +173,18 @@ export const TUNING = {
   crateFill: 0.8,
 
   /**
+   * Capture the flag only: more pillars, so the arena is not the same every time. A round
+   * gets between none and `ctfExtraPillarsMax` of them, each number as likely, on bare lawn
+   * (no crate), never within `ctfPillarMargin` rows or columns of the outer wall. They are
+   * placed before the strong crates are picked. The owner's numbers. Mine: never on the
+   * flag's tile or next to it (with one on either side no blast could ever reach it), never
+   * one that would cut a piece of the arena off from the rest, and where there is no room
+   * for as many as were thrown, fewer.
+   */
+  ctfExtraPillarsMax: 10,
+  ctfPillarMargin: 2,
+
+  /**
    * Capture the flag only: strong crates, bound in iron, picked at random from the
    * ordinary crates, pickups and all. How many: usually between none and
    * `ctfStrongCratesUsual`, each number as likely as the next; but `ctfStrongCratesRare`

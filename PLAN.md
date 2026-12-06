@@ -324,9 +324,14 @@ your answers on 6 December. `docs/gdd.html` has them with drawings; in short:
   the last team standing takes the round.
 - **Alone**: when everyone is knocked out at once, the flag says something in a speech
   bubble - one of twenty lines, a new one every four seconds.
+- **More pillars** (your rule, 6 December): each round between none and ten extra
+  pillars, each number as likely, on bare lawn, never within two rows or columns of the
+  outer wall; placed before the strong crates are picked. Mine: never on the flag's tile or
+  next to it (a pillar on either side would leave it out of every blast's reach), and never
+  one that cuts part of the arena off.
 - **Strong crates** (your rule, 6 December): each round some crates are bound in iron and
   take two blasts. How many: in 95 rounds in 100 between none and 20, in the other 5
-  between 21 and every crate (`?seed=1502&mode=ctf` has them all), each number as likely. The first knocks
+  between 21 and every crate (`?seed=457&mode=ctf` has them all), each number as likely. The first knocks
   the iron off and leaves an ordinary crate; two in the same tick burn it. CPUs count one
   as half a crate. The look (darker wood, iron brackets and a band, drawn by rule) is mine;
   the sound borrows the wall block's thud for now.

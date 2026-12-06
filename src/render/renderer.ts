@@ -571,7 +571,8 @@ export class Renderer {
       for (let tx = 1; tx < COLS - 1; tx++) {
         const i = idx(tx, ty);
         if (w.tiles[i] === WALL) {
-          // A block dropped by the closing arena; the pillars are in the background.
+          // A block dropped by the closing arena, or one of capture the flag's extra
+          // pillars; the arena's own pillars are in the background.
           if (!isBuiltIn(tx, ty)) this.tile(g, TILE_PILLAR, tx, ty);
           continue;
         }

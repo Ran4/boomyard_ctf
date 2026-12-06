@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { COLS, POWERUPS, ROWS, TICK_HZ, TUNING } from '../src/config.ts';
 import type { PowerupKind } from '../src/config.ts';
-import { CRATE, DOWN, FLOOR, LEFT, NO_INPUT, RIGHT, UP, centre, createWorld, flagOn, idx, maskBit, step, tileOf } from '../src/sim/world.ts';
+import { CRATE, DOWN, FLOOR, LEFT, NO_INPUT, RIGHT, UP, WALL, centre, createWorld, flagOn, idx, maskBit, step, tileOf } from '../src/sim/world.ts';
 import type { Dir, GameEvent, PlayerInput, SeatKind, World } from '../src/sim/world.ts';
 
 const S = TUNING.baseSpeed;
@@ -15,19 +15,26 @@ const FOUR: SeatKind[] = ['human', 'human', 'human', 'human'];
 const JUMP = TUNING.flagJumpTicks;
 const BOUNCE = TUNING.flagBounceTicks;
 /** A capture-the-flag arena in which every crate is a strong one (about one in 2000 is). */
-const ALL_STRONG_SEED = 1502;
+const ALL_STRONG_SEED = 457;
 
 const hold = (...dirs: Dir[]): PlayerInput => ({ dirs, bomb: false });
 const BOMB: PlayerInput = { dirs: [], bomb: true };
 const PUNCH: PlayerInput = { dirs: [], bomb: false, punch: true };
 const item = (kind: PowerupKind): number => POWERUPS.indexOf(kind);
 
-/** A capture-the-flag world past its start delay, with the crates (strong ones too) and pickups removed. */
+/** Is this tile wall in every arena: the outer wall, or a pillar where column and row are both even? */
+const ownWall = (i: number): boolean => {
+  const tx = i % COLS;
+  const ty = Math.floor(i / COLS);
+  return tx === 0 || ty === 0 || tx === COLS - 1 || ty === ROWS - 1 || (tx % 2 === 0 && ty % 2 === 0);
+};
+
+/** A capture-the-flag world past its start delay, with the crates (strong ones too), the extra pillars and the pickups removed. */
 function ctfWorld(seats: SeatKind[] = DUEL, teams?: number[]): World {
   const w = createWorld(1, seats, { mode: 'ctf', teams });
   w.tick = TUNING.roundStartTicks;
   for (let i = 0; i < w.tiles.length; i++) {
-    if (w.tiles[i] === CRATE) w.tiles[i] = FLOOR;
+    if (w.tiles[i] === CRATE || (w.tiles[i] === WALL && !ownWall(i))) w.tiles[i] = FLOOR;
     w.hidden[i] = -1;
     w.armour[i] = 0;
   }
@@ -462,6 +469,45 @@ test('ctf: your own team\'s bombs hurt, and a team wins with one of its players 
   for (const p of w.players) if (p.team === 1) w.flameTtl[idx(tileOf(p.x), tileOf(p.y))] = 3;
   run(w, 1 + TUNING.roundEndDelayTicks);
   assert.deepEqual(w.result, { winner: 0 });
+});
+
+test('ctf: none to 10 more pillars, on bare lawn, away from the outer wall and the flag, cutting nothing off; a battle has none', () => {
+  assert.equal(TUNING.ctfExtraPillarsMax, 10);
+  assert.equal(TUNING.ctfPillarMargin, 2);
+  const counts = new Set<number>();
+  const crateCounts = new Set<number>();
+  for (let seed = 1; seed <= 300; seed++) {
+    const w = createWorld(seed, DUEL, { mode: 'ctf' });
+    const extra: number[] = [];
+    w.tiles.forEach((t, i) => {
+      if (t === WALL && !ownWall(i)) extra.push(i);
+    });
+    counts.add(extra.length);
+    for (const i of extra) {
+      const tx = i % COLS;
+      const ty = Math.floor(i / COLS);
+      assert.ok(tx >= 3 && tx <= COLS - 4 && ty >= 3 && ty <= ROWS - 4, `seed ${seed}: a pillar at ${tx},${ty}, near the outer wall`);
+      assert.ok(Math.abs(tx - MID_X) + Math.abs(ty - MID_Y) > 1, `seed ${seed}: a pillar by the flag`);
+      assert.equal(w.hidden[i], -1);
+    }
+    // On bare lawn: every arena keeps all its crates.
+    crateCounts.add(w.tiles.reduce((n, t) => n + (t === CRATE ? 1 : 0), 0));
+    // Every tile that is not wall can be reached from the first corner, through crates.
+    const seen = new Set([idx(1, 1)]);
+    const queue = [idx(1, 1)];
+    for (let head = 0; head < queue.length; head++) {
+      for (const j of [queue[head]! - COLS, queue[head]! + 1, queue[head]! + COLS, queue[head]! - 1]) {
+        if (!seen.has(j) && w.tiles[j] !== WALL) {
+          seen.add(j);
+          queue.push(j);
+        }
+      }
+    }
+    assert.equal(seen.size, w.tiles.filter((t) => t !== WALL).length, `seed ${seed}: part of the arena cut off`);
+    assert.ok(createWorld(seed, DUEL).tiles.every((t, i) => t !== WALL || ownWall(i)), `seed ${seed}: an extra pillar in a battle`);
+  }
+  assert.equal(counts.size, 11, `every number from 0 to 10 comes up: ${[...counts].sort((a, b) => a - b)}`);
+  assert.equal(crateCounts.size, 1, 'no pillar takes a crate\'s place');
 });
 
 test('ctf: strong crates - none to 20 a round, or in 5 rounds in 100 more, up to all; picked from the crates, pickups and all; a battle has none', () => {

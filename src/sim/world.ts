@@ -6,6 +6,7 @@
 import { COLS, HALF, JINXES, POWERUPS, POWERUP_COUNTS, ROWS, SEATS, TICK_HZ, TILE, TUNING } from '../config.ts';
 import type { JinxKind, PowerupKind } from '../config.ts';
 import { createRng, rngStep, rngValue } from './rng.ts';
+import type { Rng } from './rng.ts';
 
 export const FLOOR = 0;
 export const WALL = 1;
@@ -306,12 +307,14 @@ export function createWorld(seed: number, seats: readonly SeatKind[] = DEFAULT_S
     for (let c = 0; c < POWERUP_COUNTS[kind] && next < crates.length; c++) hidden[crates[next++]!] = k;
   });
 
-  // Capture the flag: some crates are strong ones. How many is a throw of the dice (two,
-  // see `ctfStrongCratesRare`), and which is a second shuffle, so that a strong crate may or
-  // may not hide a pickup. The generator is drawn on only here, after everything else, so
-  // the crates and pickups are the same as without them.
+  // Capture the flag: a few more pillars, then some crates are strong ones. How many
+  // strong crates is a throw of the dice (two, see `ctfStrongCratesRare`), and which is a
+  // second shuffle, so that a strong crate may or may not hide a pickup. The generator is
+  // drawn on for these only after everything else, so the crates and pickups are the same
+  // as without them.
   const armour = new Uint8Array(n);
   if (mode === 'ctf') {
+    addPillars(tiles, rng, idx(midX, midY));
     const usual = TUNING.ctfStrongCratesUsual;
     const rare = rng.int(100) < TUNING.ctfStrongCratesRare && crates.length > usual;
     const strong = rare ? usual + 1 + rng.int(crates.length - usual) : rng.int(usual + 1);
@@ -400,6 +403,51 @@ export function createWorld(seed: number, seats: readonly SeatKind[] = DEFAULT_S
     result: null,
     events: [],
   };
+}
+
+/**
+ * Capture the flag: up to `ctfExtraPillarsMax` more pillars on bare lawn - none near the
+ * outer wall, none on the flag's tile or next to it, and none that would cut a piece of
+ * the arena off.
+ */
+function addPillars(tiles: Uint8Array, rng: Rng, flag: number): void {
+  const want = rng.int(TUNING.ctfExtraPillarsMax + 1);
+  const m = TUNING.ctfPillarMargin;
+  const spots: number[] = [];
+  for (let ty = 1 + m; ty < ROWS - 1 - m; ty++) {
+    for (let tx = 1 + m; tx < COLS - 1 - m; tx++) {
+      const i = idx(tx, ty);
+      const byFlag = Math.abs(tx - (flag % COLS)) + Math.abs(ty - Math.floor(flag / COLS)) <= 1;
+      if (tiles[i] === FLOOR && !byFlag) spots.push(i);
+    }
+  }
+  rng.shuffle(spots);
+  let placed = 0;
+  for (const i of spots) {
+    if (placed === want) break;
+    tiles[i] = WALL;
+    if (allConnected(tiles)) placed++;
+    else tiles[i] = FLOOR;
+  }
+}
+
+/** Can every tile that is not wall be reached from every other, crates counting as open? */
+function allConnected(tiles: Uint8Array): boolean {
+  const open = tiles.reduce((count, t) => count + (t === WALL ? 0 : 1), 0);
+  const start = tiles.findIndex((t) => t !== WALL);
+  const seen = new Uint8Array(tiles.length);
+  const queue = [start];
+  seen[start] = 1;
+  for (let head = 0; head < queue.length; head++) {
+    const i = queue[head]!;
+    for (const j of [i - COLS, i + 1, i + COLS, i - 1]) {
+      if (seen[j] === 0 && tiles[j] !== WALL) {
+        seen[j] = 1;
+        queue.push(j);
+      }
+    }
+  }
+  return queue.length === open;
 }
 
 /** The tiles of the `rings` outer rings inside the border wall, ring by ring from the outside in, clockwise from the top-left. */

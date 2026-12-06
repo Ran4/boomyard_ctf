@@ -200,7 +200,8 @@
       <ul>
         <li><b>Border wall</b> all round, one tile thick; the screen crops half a tile of it left and right.</li>
         <li><b>Pillars</b> on every tile where column and row are both even. They never burn.
-        What is left is a lattice of lanes one tile wide.</li>
+        What is left is a lattice of lanes one tile wide. In capture the flag a round has up
+        to ten <a href="#pillars">more pillars</a>, so that no two arenas are alike.</li>
         <li><b>Crates</b> on 80 % of the free tiles, placed at random from the round's seed:
         113 of them. 37 hide a pickup. In capture the flag some of them - usually no more
         than 20 - are <a href="#strong">strong crates</a>, bound in iron.</li>
@@ -728,7 +729,7 @@
     </div>
   </div>
   <div class="figs">
-    <figure><img class="shot" src="img/flag-start.png" width="256" height="240" alt="Capture the flag at the start: the red bear cub and fox top-left by a red gate in the wall, the blue duck and raccoon bottom-right by a blue gate, the flag in the middle, strong crates bound in iron among the others.">
+    <figure><img class="shot" src="img/flag-start.png" width="256" height="240" alt="Capture the flag at the start: the red bear cub and fox top-left by a red gate in the wall, the blue duck and raccoon bottom-right by a blue gate, the flag in the middle, a few extra pillars, strong crates bound in iron among the others.">
       <figcaption>Two against two. Red's gate is top-left, blue's bottom-right; the flag is in the middle.</figcaption></figure>
     <figure><img class="shot" src="img/flag-jump.png" width="256" height="240" alt="A blast has reached the flag, which is in the air on its way to the next tiles.">
       <figcaption>A blast has reached the flag: it is in the air, two tiles to go.</figcaption></figure>
@@ -754,6 +755,23 @@
     <li><b>Through the outer wall</b> it comes in on the opposite side - unless the piece of
     wall is a goal.</li>
   </ul>
+  <h3 id="pillars">More pillars</h3>
+  <ul>
+    <li><b>Each round</b> gets between none and ten extra pillars, each number as likely as
+    the next, placed at random on bare lawn - tiles with no crate on them - after the
+    crates and before the strong crates are picked. They look and behave like the arena's
+    own pillars: nothing burns them, and only they line a walker up.</li>
+    <li><b>Never</b> within two rows or columns of the outer wall, so the corners, the
+    starting tiles and the ring of lanes round the edge stay as they are.</li>
+    <li><b>Never on the flag's tile or next to it.</b> The flag starts in a lane between two
+    pillars; with a pillar on either side as well, no blast could ever reach it.</li>
+    <li><b>Never one that cuts a piece of the arena off</b> from the rest: a pillar that
+    would is skipped and the next spot tried. If there is no room for as many as were
+    thrown, there are fewer.</li>
+  </ul>
+  <p class="note">The owner's: the extra pillars, only in capture the flag, none to ten,
+  on bare lawn, never within two rows or columns of the wall. Mine: the flag's tile and its
+  neighbours, and the rule that nothing is cut off.</p>
   <h3 id="strong">Strong crates</h3>
   <ul>
     <li><b>Some crates are bound in iron</b>: a darker wood, a bracket on each corner and a
@@ -761,7 +779,7 @@
     <li><b>How many</b> is thrown afresh each round. In 95 rounds in 100: any number from
     none to 20, each as likely as the next. In the other 5: any number from 21 to every crate
     in the arena, again each as likely - so once in about 2000 rounds every crate is a strong
-    one (<code>?seed=1502&amp;mode=ctf</code> is such a round). Which ones is picked at
+    one (<code>?seed=457&amp;mode=ctf</code> is such a round). Which ones is picked at
     random from the ordinary crates, so a strong crate hides a pickup as often as any
     other.</li>
     <li><b>It takes two blasts.</b> The first stops at it, as at any crate, and knocks the
@@ -776,8 +794,8 @@
   <div class="figs">
     <figure><img class="shot" src="img/flag-capture.png" width="256" height="240" alt="RED SCORES! in a window over the arena: the bear and the fox one, the duck nil, first to two.">
       <figcaption>A capture for red: the score goes up at once.</figcaption></figure>
-    <figure><img class="shot" src="img/flag-out.png" width="256" height="240" alt="Capture the flag with player one knocked out: in the status bar its plate shows a 9.">
-      <figcaption>Knocked out: on the status bar, the seconds until that player is back.</figcaption></figure>
+    <figure><img class="shot" src="img/flag-out.png" width="256" height="240" alt="A knocked-out player rising as an angel; in the status bar its plate shows a 9.">
+      <figcaption>Knocked out: an angel, and on the status bar the seconds until that player is back.</figcaption></figure>
   </div>
   <ul>
     <li><b>A capture:</b> the flag leaving through a team's goal, or coming to rest on its
@@ -804,7 +822,7 @@
   from "I'M LONELY." and "HELLO? ANYONE?" to "IF I HAD LEGS, I'D RUN.", "MOM, COME PICK
   ME UP." and "TEN SECONDS OF ME TIME." (The owner's idea; the lines are in
   <code>src/render/renderer.ts</code>.)</p>
-  <figure><img class="shot" src="img/flag-alone.png" width="256" height="240" alt="An empty arena, and the flag, alone, saying THIS IS FINE. in a speech bubble.">
+  <figure><img class="shot" src="img/flag-alone.png" width="256" height="240" alt="An empty arena, every plate in the status bar counting down, and the flag, alone, saying WHO TAKES ME HOME NOW? in a speech bubble.">
     <figcaption>Everyone out at once.</figcaption></figure>
   <p class="note">Mine, and worth a look: the 40 and 20 ticks; the three tiles for coming
   back; the two-minute clock (the battle's); and the draw at the very end of sudden death,
@@ -891,7 +909,7 @@
     <li><b>One file.</b> The build inlines the script, the sprite sheets and the sound into
     <code>out/index.html</code>, 818 kB (about 100 kB of it is everything but the sound). It makes
     no network request when it runs.</li>
-    <li><b>Checks.</b> <code>make test</code>: 89 tests of the rules, capture the flag, the
+    <li><b>Checks.</b> <code>make test</code>: 90 tests of the rules, capture the flag, the
     join screen and the CPUs, several hundred CPU rounds among them, in under half a minute.
     <code>make soak</code>: 5000 battle rounds. <code>make smoke</code>: plays the built page
     in a headless browser - title, join screen, a three-round match with every pickup, four
@@ -937,6 +955,7 @@
     <tr><td>Capture the flag: clock, then sudden death at most</td><td class="n">2:00, then 2:00</td><td><span class="src mine">mine</span></td></tr>
     <tr><td>Arena</td><td class="n">17 x 15 tiles</td><td><span class="src mine">mine</span></td></tr>
     <tr><td>Crates at the start</td><td class="n">80 % of free tiles</td><td><span class="src mine">mine</span></td></tr>
+    <tr><td>Capture the flag: extra pillars</td><td class="n">0 to 10 a round, 2 rows and columns clear of the wall</td><td><span class="src owner">owner</span></td></tr>
     <tr><td>Capture the flag: strong crates</td><td class="n">0 to 20 a round; 5 rounds in 100, 21 to all; 2 blasts each</td><td><span class="src owner">owner</span></td></tr>
     <tr><td>Pickups a round</td><td class="n">10 / 10 / 6 / 3 / 2 / 1 / 2 / 3</td><td><span class="src mine">mine</span> in the order of the table above</td></tr>
     <tr><td>Rounds to win a match</td><td class="n">1 to 9, starts on 3</td><td><span class="src mine">mine</span></td></tr>

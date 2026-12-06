@@ -6,46 +6,92 @@ lane-snapping movement, fused bombs, chain reactions, crates hiding pickups — 
 characters, arena and art are its own. The end goal is the capture-the-flag mode described
 in `initial_prompt.md`.
 
-## Where it stands (slice 1)
+`docs/gdd.html` is the game design document: the rules as they are, with drawings, and the
+design of what is still to come. This file is the order of work.
 
-- Loads straight into a round: you (red, top-left) and three CPUs that stand still.
-- Player one: arrow keys to move, Z to lay a bomb. X, C and V are claimed as player one's
-  other three buttons and do nothing yet.
-- A round opens with "READY", then bombs block, explode, chain, burn crates and pickups,
-  and knock out anyone in the blast.
-- All ten pickups can be collected and show in the status bar. Only "+1 Bomb" does anything.
-- Round ends when you or all three CPUs are out; a result window appears and any key restarts.
-- No sound yet.
+## Where it stands (S1 to S7 built)
+
+- It opens on a title screen; any key or button goes on to the join screen (and lets the
+  browser play sound).
+- The join screen: four seats, each OFF, PLAYER or CPU; mode (battle or capture the flag);
+  teams (capture the flag only); CPU level; rounds to win (1 to 9); START. There is one
+  cursor and every keyboard set and gamepad moves it: up and down go round, left and right
+  stop at either end. The first button or Enter starts the match, which needs two sides.
+- Two to four players on one machine. The first human plays with the arrow keys and
+  Z X C V, the second with I J K L and Q W E R. Gamepads (d-pad or left stick, and the four
+  face buttons) go first to humans who have no keys, then to the first two as an
+  alternative. The join screen says what each player holds.
+- The four buttons are the same on every device, in this order: lay a bomb, mitt (punch),
+  remote, stop a kick. M turns the sound off and on.
+- **Battle.** A round opens with "READY"; the last one standing wins it. The clock starts
+  at 2:00. At 1:00 "HURRY!" goes up and the outer two rings of the arena fill with wall
+  blocks; at 0:00 everyone left is knocked out and nobody wins.
+- **Capture the flag.** Teams blast a flag across the arena and out through their own
+  corner's goal; a capture takes the round. Knocked-out players are back after 8 s, until
+  the clock runs out; then it is sudden death (S7 below).
+- The result window shows the score; the first to the rounds (or captures) needed takes
+  the match, and any key goes back to the join screen.
+- Eight pickups, all working (S2 below).
+- Seats set to CPU play for themselves, at a level from 1 to 4 (S4 below). The join screen
+  starts on 2.
+- A knocked-out player flashes white, then floats up as a half see-through angel.
+- Sound effects and music (S5 below). Nobody has listened to them yet.
 
 ```
-make build   one self-contained page, out/index.html (39 kB)
+make build   one self-contained page, out/index.html (795 kB, of which sound 720)
 make run     hot-reloading dev server on port 47816, opens Firefox
-make test    simulation tests (node, no browser)
+make test    simulation, capture-the-flag, CPU, join-screen and match tests (node, no browser)
+make soak    5000 CPU-against-CPU rounds, about two minutes
 make smoke   plays the built page in headless Chrome, screenshots to out/shots/
 make check   type-check
 make art     generate missing raw art and re-slice it
+make sound   generate missing sound effects and music
 ```
+
+Add `?seed=7` to the URL to replay one arena, and `?seats=hcco` to skip the title and the
+join screen (one letter a seat: h human, c CPU, o off; `&rounds=2` for the rounds to win,
+`&level=4` for the CPU level, `&mode=ctf&teams=0101` for capture the flag and who is with
+whom).
+
+Not tried, because it needs you: the sound (by ear), two people on one keyboard (some
+keyboards drop keys when many are held), and a real gamepad - that code has only been read,
+never run.
 
 ### The look
 
 A 256 x 240 screen of 16 px tiles, enlarged by a whole number of pixels with hard edges.
 Sprites sit on whole pixels and animate by frames (walk cycle, bomb pulse, blast stages,
 crumbling crate); nothing is rotated, scaled or faded. Text is a 5 x 7 bitmap font, and the
-status bar and result window are drawn on the game screen itself.
+status bar, the join screen and the result window are drawn on the game screen itself.
 
 The art comes from `gpt-image-2.5-sunburst` and is turned into real low-resolution sprites
 by `tools/process_art.py`: it finds the grid of big squares the model drew, reads one colour
 per square, and reduces each sheet to a small palette. The four player colours are a palette
-swap of the hero's magenta poncho, done at load time. Blast tiles are drawn by rule in the
-same script. `uv run tools/process_art.py --preview` writes enlarged previews to
-`art/preview/`.
+swap of the hero's magenta poncho, done at load time; a remote bomb (red) is the same swap
+on the bomb. Blast tiles, and the wings and halo of a knocked-out player's angel, are drawn
+by rule in the same script. `uv run tools/process_art.py --preview` writes enlarged
+previews to `art/preview/`.
+
+The angel is drawn half see-through: a flat 50 %, the way the console's colour math does
+it, not a fade. It is the one place anything is transparent.
+
+The title logo and the flag (S6, S7) came from the image model and through the same
+script; the browser-tab icon is the bomb, doubled. Team-mates in capture the flag wear
+their team's colour in three shades, and a goal is a gate in that colour drawn by the game.
+
+No art was generated for S2 to S4. A dropped wall block is the pillar tile, a punched bomb
+is the bomb sprite on an arc over a shadow, a jinxed player flickers purple (or, with the
+"unseen" jinx, shows only in flickers), and one whose shield was just used up blinks. The
+raw pickup sheet still has a drill and a ghost on it; they are not sliced any more.
 
 ### The code
 
-`src/sim/` is the game itself — pure, integer-only, 60 ticks a second, seeded, no DOM — so
-it can be tested headlessly and later driven by AI or a network. `src/render/` draws it,
-`src/input.ts` feeds it, `src/config.ts` holds every tuning number. Add `?seed=7` to the
-URL to replay one arena.
+`src/sim/world.ts` is the game itself - pure, integer-only, 60 ticks a second, seeded, no
+DOM - so it can be tested headlessly and later driven by a network. `src/sim/ai.ts` is the
+CPU players; they return the same input a human gives. `src/menu.ts`, `src/match.ts` and
+`src/controls.ts` are the join screen, the score and who-holds-what, also pure.
+`src/render/` draws, `src/input.ts` reads keyboards and gamepads, `src/audio.ts` plays
+what a tick's events call for, `src/config.ts` holds every tuning number.
 
 ## Next steps
 
@@ -58,7 +104,7 @@ or "mine":
 
 | | |
 |---|---|
-| Walking | 1.25 px a tick (4.7 tiles/s), no acceleration |
+| Walking | measured 1.25 px a tick; **the game starts you at 1 px**, at your wish, and the first speed pickup makes it 1.25 |
 | Bomb fuse | 120 ticks (2.0 s) from the press to the blast |
 | Blast | 31 ticks, full length at once, deadly throughout |
 | Chain reaction | 7 ticks |
@@ -78,96 +124,211 @@ Less certain, and worth your eye:
   other key's lane opens, then turn. While the key you face is held and fully blocked, the
   other key is ignored (`blockedFacingKeyWins` in the config switches that off). "One turn
   per tile" is my addition to stop two keys trading places at an open crossing.
-- Not measured: whether crates and bombs line you up like pillars do (here they do), whether
-  a burning crate is solid (here it is), whether a late knock-out turns a win into a draw
-  (here it does), speed beyond one pickup, blast pickup steps, caps.
+- Measured since: a crate or a bomb straight ahead does not line you up - only a pillar
+  does - and a burning crate is solid until it is gone. Both are in.
+- Still open: exactly when a pillar slides you sideways. One later trace suggests it
+  depends on the tile diagonally ahead; the rule here is the earlier, simpler one.
+- Not measured: whether a late knock-out turns a win into a draw (here it does).
 
-The emulator scripts and two savestates are in `original_rom/measure/` (not in git), for
-measuring kick, throw and the rest when those pickups are built. They run with
+The emulator scripts and savestates are in `original_rom/measure/` (not in git): the first
+round's as before, the second round's prefixed `m_`, with `mlib.py` as the helper that
+plants pickups and reads the game's memory. They run with
 `uv run --python 3.12 --with stable-retro --with numpy --with pillow python <script>`.
 
-After that it needs you at the keyboard to say what still feels off.
+It still needs you at the keyboard to say what feels off.
 
-### S2. Make the pickups work
+### S2. The pickups - built
 
-Blast range, speed, kick, mitt (pick up and throw), remote detonation, pierce, shield, ghost
-(walk through crates), jinx (random handicap) — each with simulation tests, and each wired
-to player one's X, C and V buttons where it needs one.
+Eight pickups, each with simulation tests. The rules were measured from the ROM in a
+second round (kick, punch, caps, jinx, knock-out, clock); `src/config.ts` says for every
+number whether it is measured or mine.
 
-Whether a knocked-out player's pickups return to the arena in the ordinary mode is to be
-measured from the ROM; in capture the flag they do not (S7).
+| Pickup | What it does | |
+|---|---|---|
+| +1 Bomb | One more bomb out at a time, up to 10. | measured |
+| Blast | One tile longer each way, up to 10. | measured |
+| Speed | +0.25 px a tick each. Three of them take you from 1 px to the measured top speed, 1.75 px. | steps measured; the start is yours |
+| Kick | Push against a bomb on the next tile for four ticks running - lined up or not - and it slides at 2 px a tick, fuse still running, until the tile before a wall, crate, bomb, player or pickup. The tile it leaves stays taken until it is half-way out, so you cannot follow at once. The fourth button stops a bomb you kicked there and then, on the centre of the tile it is over. | measured |
+| Mitt | A punch: the second button sends the bomb on the tile in front of you three tiles the way you face, over whatever is in between, and holds you still for 11 ticks, hit or miss. In the air (17 ticks sideways, 19 down, 24 up) its fuse stands still and nothing sets it off. Coming down on a wall, crate, bomb or pickup it bounces on a tile at a time, 12 ticks each; on a player it just lands. Through the outer wall it comes in on the opposite side. | measured |
+| Remote | Your bombs have no fuse; the third button sets off the oldest. Another blast still sets them off, and one goes off by itself 148 ticks after its owner is knocked out. Remote bombs are red. | measured |
+| Shield | The blast that would knock you out uses it up instead, and nothing hurts you for 2 s. It does not help against a wall block or time up. | mine |
+| Jinx | A random handicap for 17 s (1022 ticks): weak (a one-tile blast and one bomb at a time), unseen (you show only in flickers), slow (0.375 px), hasty (4 px, and laying a bomb whenever it can), dropsy (laying a bomb whenever it can) or no bombs. Come within 15 px of a jinxed player and you have it too. | measured, but for hasty |
 
-### S3. Real multiplayer on one machine
+A knocked-out player's pickups are scattered over free tiles of the arena, one for each
+collected (measured; jinxes do not come back, which is mine).
 
-- Two to four humans: a second keyboard set plus gamepads (Gamepad API), with a join screen:
-all four "bombermans" are shown in a column to the left, then there's three columns "off/Player/CPU"
-that any player (p1-p4) can change. There's a single cursor. The cursor is on a row, then you press
-left/right to pick between off/Player/CPU (no wraparound),
-and up/down to go to previous/next cursor (with wraparound)
-- Win rule becomes last one standing (it is written from player one's point of view today),
-  with match score across rounds.
-- Round timer (measured: starts at 2:00, one tick a second), and the arena closing in when
-  time runs out.
-- A small menu: players, CPUs, rounds to win.
+Where the game goes its own way, and why:
 
-### S4. CPU players
+- **The mitt was a carry-and-throw for an hour.** The ROM has no such move - its glove is
+  a punch - so that is what the mitt does now.
+- **Walking starts a step slower** than measured, because 1.25 px felt too fast to you.
+- **Hasty always drops bombs.** The ROM has fast with and without; you asked for one.
+- **Ghost and Pierce are gone**, at your wish. So is the "reversed directions" jinx, which
+  was mine and is not in the ROM.
+- **The shield** is not the ROM's vest (11 s of being untouchable): it soaks up one blast.
+  The ROM's battle mode does not hand out the vest or the remote in its crates at all;
+  here both are in the mix. How many of each pickup a round hides is mine.
 
-Danger map (which tiles will burn, and when), flee, lane path-finding, crate farming, then
-hunting. Because the simulation is deterministic and headless, AI can be soak-tested by
-running thousands of CPU-vs-CPU rounds in `make test`.
+### S3. Multiplayer on one machine - built
 
-### S5. Sound
+As described at the top. Choices of mine that you may want otherwise:
 
-Sound effects and music from ElevenLabs (`ELEVENLABS_API_KEY`), in keeping with the 16-bit
-look, played with WebAudio and inlined like the art. The simulation already emits an event
-for every sound cue (bomb placed, explosion, crate gone, pickup, knock-out, round over).
-Music will be by far the largest thing in the file, so it gets a size budget.
+- **The join screen is also the menu**: seat rows, then CPU level, rounds to win, START.
+  The first button starts from any row.
+- **Second keyboard set**: I J K L to move, Q W E R as the four buttons, chosen to sit clear
+  of both of player one's hands.
+- **Status bar**: each player's face and rounds won, two either side of the clock. The
+  strip that showed player one's pickups is gone - there is no room for four of them.
+  A label still pops up when you collect something.
+- **Draws**: nobody left when the round ends gives nobody a point.
 
-### S6. More art
+The arena closing in follows the ROM: "HURRY!" at 1:00, the first block 256 ticks later,
+then one every 16 ticks until the two outer rings are full (74 blocks here, done with
+about 36 s left), and everyone out at 0:00. A block knocks out whoever is under it and
+removes a bomb, crate or pickup. Two things are mine: the order (a spiral from the
+top-left, clockwise - the ROM's own order was deliberately not copied) and the block
+falling from above with a shadow, where the ROM's simply appears.
 
-Blast and knock-out frames drawn rather than made by rule, a title screen, a favicon. The
-hero sheet is 22 x 28 px, a little bigger than the image model was asked for; a hand
-clean-up pass would sharpen it.
+### S4. CPU players - built
 
-### S7. Capture the flag
+A CPU looks at the arena every 8 ticks, and within 6 of a bomb, a blast or a wall block:
 
-From `initial_prompt.md`: a flag spawns in the middle and jumps two tiles when a bomb goes
-off near it; two to four teams of one to three players each own a corner and try to get the
-flag out of the arena; a knocked-out player respawns after 8 s with no pickups. It builds on
-S3 (several players) and S4 (CPU players).
+1. **Danger map.** For every tile, when a blast will be on it: fuses, chain reactions,
+   sliding bombs, crates that will have burned away by then; and when a wall block lands.
+2. **Lane search.** Tile by tile from where it stands, each step timed against the danger
+   map, so a path never crosses a blast while it burns.
+3. **Flee.** If its own tile is going to burn it heads for the nearest tile that is not,
+   and keeps to that choice.
+4. **Farm.** Otherwise it goes for pickups and for spots where a bomb burns crates, and
+   lays the bomb only if there is still a way out with time to spare.
+5. **Hunt.** A bomb that would leave a rival nowhere to go is laid at once; with nothing
+   left to burn it closes in on the nearest rival. From "HURRY!" on every CPU goes looking
+   for a fight, so that careful players do not just wait for time up.
 
-Decided:
+A CPU only presses buttons, like a player. It does not punch or use the stop button, and
+never picks up a jinx on purpose.
 
-- **The flag is solid**, like a bomb. Nobody can walk on to its tile, so no bomb can be
-  laid there.
-- **Moving the flag.** It moves only when a blast actually reaches its tile, and then jumps
-  two tiles in the direction the blast is travelling, straight away from the bomb. A bomb
-  that is merely close - diagonal, or behind a pillar or crate - does nothing to it.
-- **Flight.** A jump is slow: it lasts longer than a blast does (31 ticks), so the explosion
-  that launched the flag is over before it comes down. Nothing touches it in the air. If it
-  comes down in another blast that is still burning, it jumps again.
-- **Two blasts in the same tick.** At right angles, the flag jumps diagonally. From opposite
-  sides they cancel, and the flag hops straight up and comes down on its own tile. (The
-  same hop is what happens if a bomb ever does end up on the flag's tile.)
-- **Landing.** If the tile it would come down on is taken - pillar, crate, bomb or player -
-  it bounces on one more tile, and keeps bouncing until it lands on a free one, the way a
-  thrown bomb does.
-- **Outer wall.** A flag that goes through the outer wall comes in again on the opposite
-  side, as a thrown bomb does. To be tried and maybe changed: with four players it could
-  make it too easy to hand the flag to someone else.
-- **Scoring.** A team's goal is the two pieces of wall next to its corner tile, and the
-  corner between them for a flag that leaves diagonally. A flag going out there scores
-  for that team instead of coming round. The first team to 3 captures wins the match.
-- **Knock-outs.** Out for 8 s, then back with no pickups. The pickups you had are gone;
-  they do not drop where you fell.
-- **Players.** Up to four for now, so the arena and the 256 px screen stay as they are.
-  Seats without a human are CPU players. Online play comes later (S9).
+**Levels.** The join screen has a CPU level, for all CPUs at once, starting on 2. Level 4
+is everything above. The lower ones take things away (`CPU_LEVELS` in `src/config.ts`):
 
-Assumed until it can be tried: a diagonal jump is two tiles on each axis, and a jump lasts
-about 40 ticks (a number in `src/config.ts`).
+| Level | Notices someone else's bomb after | Sees chain reactions coming | Lays the trapping bomb | Bombs a rival in reach | Between errands |
+|---|---|---|---|---|---|
+| 1 | 0.8 s | no | no | 1 look in 10 | stands about up to 1.5 s, and wanders rather than stalks |
+| 2 | 0.5 s | no | no | 1 look in 3 | stands about up to 0.75 s |
+| 3 | 0.2 s | yes | no | always | hardly pauses |
+| 4 | at once | yes | yes | always | never |
 
-Before building: measure from the ROM how a thrown bomb bounces over taken tiles and what it
-does at the arena edge, so the flag does the same.
+Level 5 is a place kept for a stronger CPU, to be written as its own step; until then the
+join screen stops at 4.
+
+In 60-round duels (swapping corners) level 4 beats level 1 by 51 to 4 and level 2 by 38
+to 14; level 2 beats level 1 by 41 to 6. Left alone for 40 s, level 1 clears 19 crates
+and level 4 clears 35.
+
+`make test` plays 250 rounds of four level-4 CPUs, and 40 of each lower level, checking
+that every round ends, that nobody is ever inside something solid, and that the bomb
+counts add up; `make soak` plays 5000. Of the 5000: about 93 s a round; each of the four
+corners wins 20 or 21 %; 19 % are draws, most of them (16 % of all rounds) by time up;
+someone is out in the first ten seconds in five rounds. It also plays 60 rounds of capture
+the flag each way (four alone, two against two) with the same checks.
+
+Known weak spots:
+
+- **Time up.** With the ROM's rule that 0:00 is a draw, careful CPUs draw a lot when left
+  to themselves: about one four-CPU round in six at level 4, one in three at level 2.
+- **Slow to hunt** before "HURRY!": it farms until there is nothing left.
+- **Dropsy and hasty** (the jinxes) with several bombs can get a CPU killed by its own chain.
+- **The levels are a first guess.** Whether 2 is the right place to start, and whether 1
+  is easy enough, is for you to say after playing them.
+
+### S5. Sound - built, unheard
+
+27 effects and two tunes from ElevenLabs (its sound-effects and music endpoints), made by
+`tools/gen_sound.py`: the API's output is kept in `sound/raw/`, and ffmpeg trims, levels
+and shrinks each to a small mono MP3 in `src/assets/audio/`, which the build inlines.
+Effects 127 kB, music 422 kB (the budget was 200 and 600); the page is 795 kB with them.
+
+`src/audio.ts` plays them with WebAudio. Every effect is an event the simulation already
+lists, so sound added no rules. The title and join screen have one tune (16 bars), a round
+another (32 bars); each is cut on a bar line and loops on it, the old lap's tail dying
+away under the new one, and from "HURRY!" (and in sudden death) the round's tune plays
+12 % faster. A browser allows no sound before a key press, which
+the title screen takes care of. M mutes; that is not remembered between visits.
+
+The style asked for was early-1990s 16-bit console sound, to go with the picture. Every
+file was measured (length, level, not silent) and the smoke test checks that all 29 decode
+in the browser - but **nobody has listened to any of them**. That is for your ears: say
+which are wrong and they are a line in the script's table and one command to redo
+(`uv run tools/gen_sound.py --force sfx_blast`).
+
+What the measurements already make doubtful, so listen to these first:
+
+- `sfx_shield`: a high onset, but the body is a 135 Hz tone, not a ting (already redone once).
+- `sfx_bounce`: two thirds of its energy below 150 Hz (already redone once).
+- `sfx_draw` only falls in pitch, where "down and back up" was asked; `sfx_punch` falls
+  where a rise was asked.
+- `sfx_match`, `sfx_win`, `sfx_ready`, `sfx_capture`, `sfx_knockout` end before their slot
+  is up and finish in silence.
+- Bass-heavy, perhaps faint on laptop speakers: `sfx_flag_jump`, `sfx_flag_land`,
+  `sfx_sudden`, `sfx_wall`, and both tunes (no EQ was applied).
+- The two loop points. Each tune's file runs half a second past its last bar line, and
+  that tail has the next bar's first beat in it; the player turns it down within 0.2 s of
+  the new lap starting, but the join may still be heard as a bump.
+- Decoding was checked in Chrome only. The player skips any silence a decoder leaves at
+  the front of a file and times the music loop itself, so Firefox should behave the same,
+  but that has not been heard either.
+
+The sound cost 3,454 ElevenLabs credits (most of it the two tunes); 24,764 were left.
+
+### S6. More art - part built
+
+Built: the title screen (the logo over the garden, the four raccoons marking time), the
+logo and the flag from the image model, and the browser-tab icon.
+
+Not done: blast frames drawn rather than made by rule (the rule-made ones read well, and
+drawn ones would need a way to make 80 matching tiles from a few drawn pieces), and the
+hand clean-up of the hero sheet. The knock-out is the angel, wings and halo by rule. One
+blemish: the gold knob on the flagpole came out beige when its palette was reduced.
+
+### S7. Capture the flag - built
+
+The rules are yours, from `initial_prompt.md`, the decisions made before building, and
+your answers on 6 December. `docs/gdd.html` has them with drawings; in short:
+
+- **Teams**: two to four, of one to three players, each with a corner (two teams:
+  top-left and bottom-right). The join screen offers everyone alone and every way of
+  making two sides out of four seats. Your own team's bombs hurt you.
+- **The flag** stands on the middle tile (never a crate there) and is solid. A blast that
+  reaches its tile stops there and sends it two tiles the way the blast was going, 40
+  ticks in the air, where nothing touches it. Down in a blast still burning, it jumps
+  again. Two blasts at once: diagonally if at right angles, a hop on the spot if opposite.
+- **Landing**: it flies over a player beside it, but coming down on a wall, crate, bomb,
+  pickup or player it bounces on a tile at a time. Through the outer wall it comes in on
+  the opposite side.
+- **Scoring**: out through a team's goal - the two pieces of wall next to its corner tile
+  and the corner between them - is a capture for that team, whoever's bomb it was, and
+  ends the round. The next round starts afresh: flag in the middle, new crates, no pickups.
+  First to the captures needed wins the match.
+- **Knocked out**: back 8 s later with nothing, on a free tile picked at random within
+  three tiles of the team's corner - possibly one about to burn. Nothing drops.
+- **Clock**: two minutes, no closing arena. At 0:00, sudden death: nobody comes back, and
+  the last team standing takes the round.
+
+Mine, where you left it open: the 40 ticks of a jump and 20 of a bounce; the three tiles;
+the two-minute clock; that pickups count as "taken" for a landing flag; and one rule you
+did not ask for - if sudden death has not settled it after two more minutes, everyone left
+is knocked out and the round is a draw. Without it two careful sides could go on for ever
+(CPUs did, in testing).
+
+CPU players value a bomb by what it does to the flag: much for a capture, something for
+each tile nearer their corner, as much against for each tile further away or for someone
+else's goal. So they head for the flag and blast it homewards; nobody guards a goal. Four
+CPUs end nine rounds in ten with a capture, typically after a minute and a half; two
+against two, the sides come out even over 400 rounds.
+
+Still open: whether coming in on the opposite side stays (you marked it "to be tried");
+the bottom teams' goals, of which the screen shows only a 4 px sliver; and two against one
+against one, which the join screen does not offer.
 
 ### S8. Polish
 

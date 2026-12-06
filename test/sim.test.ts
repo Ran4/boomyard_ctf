@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { COLS, HALF, POWERUPS, ROWS, TILE, TUNING } from '../src/config.ts';
+import { COLS, HALF, JINXES, POWERUPS, ROWS, TICK_HZ, TILE, TUNING } from '../src/config.ts';
+import type { PowerupKind } from '../src/config.ts';
 import {
   CRATE,
   DOWN,
@@ -15,16 +16,18 @@ import {
   centre,
   createWorld,
   idx,
+  speedOf,
   step,
   tileOf,
 } from '../src/sim/world.ts';
-import type { Dir, PlayerInput, World } from '../src/sim/world.ts';
+import type { Dir, GameEvent, PlayerInput, SeatKind, World } from '../src/sim/world.ts';
 
 const S = TUNING.baseSpeed;
+const DUEL: SeatKind[] = ['human', 'human', 'off', 'off'];
 
 /** A world past its start delay, with the crates and pickups removed so tests lay out their own. */
-function emptyWorld(): World {
-  const w = createWorld(1);
+function emptyWorld(seats?: SeatKind[]): World {
+  const w = createWorld(1, seats);
   w.tick = TUNING.roundStartTicks;
   for (let i = 0; i < w.tiles.length; i++) {
     if (w.tiles[i] === CRATE) w.tiles[i] = FLOOR;
@@ -35,7 +38,12 @@ function emptyWorld(): World {
 
 const hold = (...dirs: Dir[]): PlayerInput => ({ dirs, bomb: false });
 const BOMB: PlayerInput = { dirs: [], bomb: true };
+const PUNCH: PlayerInput = { dirs: [], bomb: false, punch: true };
+const DETONATE: PlayerInput = { dirs: [], bomb: false, detonate: true };
+const STOP: PlayerInput = { dirs: [], bomb: false, stop: true };
+const item = (kind: PowerupKind): number => POWERUPS.indexOf(kind);
 
+/** Step player one with `input` for so many ticks. */
 function run(w: World, ticks: number, input: PlayerInput = NO_INPUT): void {
   for (let i = 0; i < ticks; i++) step(w, [input]);
 }
@@ -49,10 +57,25 @@ function runUntil(w: World, input: PlayerInput, done: () => boolean, limit = 600
   assert.fail('condition not reached');
 }
 
-function place(w: World, tx: number, ty: number): void {
-  const p = w.players[0]!;
+function place(w: World, tx: number, ty: number, player = 0): void {
+  const p = w.players[player]!;
   p.x = centre(tx);
   p.y = centre(ty);
+}
+
+/** Step with `input`, collecting every event along the way. */
+function record(w: World, ticks: number, input: PlayerInput = NO_INPUT): GameEvent[] {
+  const seen: GameEvent[] = [];
+  for (let i = 0; i < ticks; i++) {
+    step(w, [input]);
+    seen.push(...w.events);
+  }
+  return seen;
+}
+
+/** Set a blast going on a tile, as if a bomb had just reached it. */
+function ignite(w: World, tx: number, ty: number, ticks = 3): void {
+  w.flameTtl[idx(tx, ty)] = ticks;
 }
 
 const flames = (w: World): number => w.flameTtl.reduce((n, t) => n + (t > 0 ? 1 : 0), 0);
@@ -91,10 +114,10 @@ test('round start: nobody can move or bomb until the start delay is over', () =>
   assert.equal(p.x, centre(1) + S);
 });
 
-test('walking: 1.25 px a tick, and stops dead centre against a wall', () => {
+test('walking: 1 px a tick, and stops dead centre against a wall', () => {
   const w = emptyWorld();
   const p = w.players[0]!;
-  assert.equal(S, 20, '1.25 px = 20 sub-units');
+  assert.equal(S, 16, '1 px = 16 sub-units');
   run(w, 1, hold(RIGHT));
   assert.equal(p.x, centre(1) + S);
   assert.equal(p.y, centre(1));
@@ -108,16 +131,17 @@ test('corner cut: off the lane with the way ahead open, you go forward and drift
   const w = emptyWorld();
   const p = w.players[0]!;
   place(w, 1, 1);
-  p.y = centre(1) + 60; // below the row's centre line, still in tile (1,1)
+  const off = 2 * S + 12; // below the row's centre line, still in tile (1,1)
+  p.y = centre(1) + off;
   run(w, 1, hold(RIGHT));
   assert.equal(p.x, centre(1) + S, 'forward at full speed');
-  assert.equal(p.y, centre(1) + 60 - S, 'and across at full speed in the same tick');
+  assert.equal(p.y, centre(1) + off - S, 'and across at full speed in the same tick');
   assert.equal(p.facing, RIGHT);
 
   // Let go mid-cut: you stay where you are, off-centre both ways.
   run(w, 5);
   assert.equal(p.x, centre(1) + S);
-  assert.equal(p.y, centre(1) + 60 - S);
+  assert.equal(p.y, centre(1) + off - S);
 
   run(w, 2, hold(RIGHT));
   assert.equal(p.y, centre(1), 'the drift stops on the centre line');
@@ -140,6 +164,31 @@ test('pressing into a pillar off-centre lines you up with your own tile and no m
   assert.equal(p.y, centre(2), 'and it ends there: no slide round the pillar');
   assert.equal(p.x, centre(1));
   assert.equal(p.moving, false);
+});
+
+test('pressing into a crate or a bomb off-centre does nothing at all: only a pillar lines you up', () => {
+  const w = emptyWorld();
+  const p = w.players[0]!;
+  w.tiles[idx(3, 2)] = CRATE;
+  place(w, 3, 1);
+  p.x = centre(3) + 48;
+  run(w, 10, hold(DOWN));
+  assert.equal(p.x, centre(3) + 48);
+  assert.equal(p.y, centre(1));
+  assert.equal(p.moving, false);
+
+  w.tiles[idx(3, 2)] = FLOOR;
+  w.players[1]!.x = centre(3);
+  w.players[1]!.y = centre(2);
+  step(w, [undefined, BOMB]);
+  run(w, 10, hold(DOWN));
+  assert.equal(p.x, centre(3) + 48, 'the same in front of a bomb');
+
+  // On the lane you still walk up to the middle of your tile.
+  p.x = centre(3);
+  p.y = centre(1) - 40;
+  run(w, 10, hold(DOWN));
+  assert.equal(p.y, centre(1));
 });
 
 test('pressing into the outer wall off-centre does nothing at all', () => {
@@ -176,7 +225,7 @@ test('two keys held: you keep going until the other lane opens, then turn into i
 test('two keys held across open ground make a staircase, not a jitter', () => {
   const w = emptyWorld();
   const p = w.players[0]!;
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < 520; i++) {
     const [bx, by] = [p.x, p.y];
     step(w, [hold(RIGHT, DOWN)]);
     assert.ok(p.x >= bx && p.y >= by, `tick ${i}: went backwards`);
@@ -299,31 +348,57 @@ test('blast: stops at the first crate, which is gone 44 ticks later and shows it
   assert.equal(w.tiles[idx(3, 1)], CRATE);
 });
 
-test('pickups: "one more bomb" works, the others are only counted', () => {
+test('pickups: collected the tick your centre enters the tile; bomb, blast and speed add up to a cap', () => {
   const w = emptyWorld();
   const p = w.players[0]!;
-  w.items[idx(2, 1)] = POWERUPS.indexOf('bomb');
-  w.items[idx(3, 1)] = POWERUPS.indexOf('fire');
-  w.items[idx(4, 1)] = POWERUPS.indexOf('speed');
-  // Collected the tick the centre enters the tile.
+  w.items[idx(2, 1)] = item('bomb');
+  w.items[idx(3, 1)] = item('fire');
+  w.items[idx(4, 1)] = item('speed');
   runUntil(w, hold(RIGHT), () => tileOf(p.x) === 2);
   assert.equal(p.pickups.bomb, 1);
   assert.equal(p.maxBombs, TUNING.startBombs + 1);
   runUntil(w, hold(RIGHT), () => tileOf(p.x) === 4);
-  assert.equal(p.pickups.fire, 1);
+  assert.equal(p.range, TUNING.startRange + 1, 'one more tile of blast');
   assert.equal(p.pickups.speed, 1);
-  assert.equal(p.range, TUNING.startRange, 'blast pickup does nothing yet');
   assert.ok(w.items.every((k) => k === -1));
 
   const before = p.x;
   run(w, 1, hold(RIGHT));
-  assert.equal(p.x - before, S, 'speed pickup does nothing yet');
+  assert.equal(p.x - before, S + TUNING.speedPerPickup, 'a quarter of a pixel faster');
+  assert.equal(S + TUNING.speedPerPickup, 20, 'which is the measured walking speed, 1.25 px');
 
   // Two bombs can now be out at once.
   step(w, [BOMB]);
   runUntil(w, hold(RIGHT), () => tileOf(p.x) === 5);
   step(w, [BOMB]);
   assert.equal(w.bombs.length, 2);
+
+  // The caps.
+  p.pickups.speed = 99;
+  assert.equal(speedOf(p), S + TUNING.speedPerPickup * TUNING.maxSpeedPickups);
+  assert.equal(speedOf(p), 28, 'the measured top speed, 1.75 px');
+  p.range = TUNING.maxRange;
+  p.maxBombs = TUNING.maxBombs;
+  w.items[idx(7, 1)] = item('fire');
+  w.items[idx(8, 1)] = item('bomb');
+  runUntil(w, hold(RIGHT), () => tileOf(p.x) === 8);
+  assert.equal(p.range, TUNING.maxRange);
+  assert.equal(p.maxBombs, TUNING.maxBombs);
+});
+
+test('a longer blast reaches further', () => {
+  const w = emptyWorld();
+  const p = w.players[0]!;
+  p.range = 4;
+  place(w, 5, 5);
+  step(w, [BOMB]);
+  run(w, TUNING.bombFuseTicks - 1);
+  place(w, 5, 9);
+  step(w, []);
+  assert.ok(w.flameTtl[idx(9, 5)]! > 0);
+  assert.equal(w.flameTtl[idx(10, 5)], 0);
+  assert.ok(w.flameTtl[idx(5, 9)]! > 0);
+  assert.equal(p.alive, false, 'and the far end of it is as deadly as the middle');
 });
 
 test('a blast burns a pickup lying in its way and stops there', () => {
@@ -359,36 +434,677 @@ test('chain reaction: a bomb caught in a blast goes off 7 ticks after that blast
   assert.ok(w.flameTtl[idx(5, 1)]! > 0, 'second blast reaches further along the row');
 });
 
-test('round: standing in a blast is a loss; the last rival going down is a win', () => {
-  const lose = emptyWorld();
-  step(lose, [BOMB]);
-  run(lose, TUNING.bombFuseTicks);
-  assert.equal(lose.players[0]!.alive, false);
-  assert.equal(lose.phase, 'ending');
-  run(lose, TUNING.roundEndDelayTicks - 1);
-  assert.equal(lose.phase, 'ending');
-  step(lose, []);
-  assert.equal(lose.phase, 'over');
-  assert.equal(lose.result, 'lose');
+// -------------------------------------------------------------------- kick
 
-  const win = emptyWorld();
-  for (const rival of win.players.slice(1)) {
-    win.flameTtl[idx(tileOf(rival.x), tileOf(rival.y))] = 3;
+/** Player one lays a bomb on (3,3) and steps off it to the left, ready to push against it. */
+function bombToKick(w: World): void {
+  const p = w.players[0]!;
+  place(w, 3, 3);
+  step(w, [BOMB]);
+  runUntil(w, hold(LEFT), () => tileOf(p.x) === 2);
+}
+
+/** The same, and then the push that sets it sliding to the right. */
+function kickIt(w: World): void {
+  bombToKick(w);
+  run(w, TUNING.kickPushTicks, hold(RIGHT));
+}
+
+test('kick: push against a bomb for four ticks and it slides, at 2 px a tick, until something is in the way', () => {
+  const w = emptyWorld(DUEL);
+  const p = w.players[0]!;
+  p.pickups.kick = 1;
+  place(w, 3, 3);
+  step(w, [BOMB]);
+  const laid = w.tick;
+  runUntil(w, hold(LEFT), () => tileOf(p.x) === 2);
+  const bomb = w.bombs[0]!;
+
+  assert.equal(TUNING.kickPushTicks, 4);
+  run(w, 3, hold(RIGHT));
+  assert.equal(bomb.slide, -1, 'three ticks of pushing do nothing');
+  step(w, [hold(RIGHT)]);
+  assert.equal(bomb.slide, RIGHT);
+  assert.equal(TUNING.kickSpeed, 32, '2 px');
+  assert.equal(bomb.x, centre(3) + TUNING.kickSpeed, 'it moves on the fourth');
+  assert.equal(w.bombGrid[idx(4, 3)], 1, 'taking the next tile as it sets off');
+  assert.equal(w.bombGrid[idx(3, 3)], 1, 'and keeping the one it is leaving until it is half-way out');
+
+  // So the kicker cannot follow at once: three more ticks held, seven lost in all.
+  const x = p.x;
+  run(w, 3, hold(RIGHT));
+  assert.equal(p.x, x);
+  assert.equal(w.bombGrid[idx(3, 3)], 0, 'half-way out now');
+  step(w, [hold(RIGHT)]);
+  assert.equal(p.x, x + S);
+
+  run(w, 100);
+  assert.equal(bomb.slide, -1, 'stopped by the outer wall');
+  assert.equal(bomb.x, centre(COLS - 2));
+  assert.equal(bomb.tx, COLS - 2);
+  assert.equal(w.bombGrid[idx(COLS - 2, 3)], 1);
+  assert.equal(w.bombGrid.reduce((n, v) => n + v, 0), 1, 'nothing left behind on the way');
+
+  // The fuse kept running all the while.
+  runUntil(w, NO_INPUT, () => w.bombs.length === 0);
+  assert.equal(w.tick, laid + TUNING.bombFuseTicks);
+  assert.ok(w.flameTtl[idx(COLS - 2, 3)]! > 0, 'and it goes off where it ended up');
+});
+
+test('kick: the pushing has to be four ticks running, but you need not be lined up', () => {
+  const taps = emptyWorld(DUEL);
+  taps.players[0]!.pickups.kick = 1;
+  bombToKick(taps);
+  for (let i = 0; i < 5; i++) {
+    run(taps, 3, hold(RIGHT));
+    run(taps, 1);
   }
-  run(win, 1);
-  assert.ok(win.players.slice(1).every((r) => !r.alive));
-  run(win, TUNING.roundEndDelayTicks);
-  assert.equal(win.result, 'win');
+  assert.equal(taps.bombs[0]!.slide, -1);
+  assert.equal(taps.bombs[0]!.x, centre(3));
 
-  const draw = emptyWorld();
-  for (const anyone of draw.players) draw.flameTtl[idx(tileOf(anyone.x), tileOf(anyone.y))] = 3;
-  run(draw, 1 + TUNING.roundEndDelayTicks);
-  assert.equal(draw.result, 'draw');
+  // Off the lane, on the tile next to the bomb: nothing pulls you on to it, and the kick works.
+  const off = emptyWorld(DUEL);
+  const p = off.players[0]!;
+  p.pickups.kick = 1;
+  place(off, 3, 3);
+  step(off, [BOMB]);
+  place(off, 3, 2);
+  p.y = centre(2) + 100; // most of the way down towards the bomb's row, still in tile (3,2)
+  p.x = centre(3);
+  run(off, TUNING.kickPushTicks, hold(DOWN));
+  assert.equal(off.bombs[0]!.slide, DOWN);
+});
+
+test('kick: stops on the tile before a crate, another bomb, a player or a pickup', () => {
+  const crate = emptyWorld(DUEL);
+  crate.players[0]!.pickups.kick = 1;
+  crate.tiles[idx(7, 3)] = CRATE;
+  kickIt(crate);
+  run(crate, 60);
+  assert.equal(crate.bombs[0]!.x, centre(6));
+  assert.equal(crate.bombs[0]!.slide, -1);
+
+  const player = emptyWorld(DUEL);
+  player.players[0]!.pickups.kick = 1;
+  place(player, 7, 3, 1);
+  kickIt(player);
+  run(player, 60);
+  assert.equal(player.bombs[0]!.x, centre(6));
+
+  const pickup = emptyWorld(DUEL);
+  pickup.players[0]!.pickups.kick = 1;
+  pickup.items[idx(7, 3)] = item('fire');
+  kickIt(pickup);
+  run(pickup, 60);
+  assert.equal(pickup.bombs[0]!.x, centre(6));
+  assert.equal(pickup.items[idx(7, 3)], item('fire'), 'and the pickup is untouched');
+
+  const other = emptyWorld(DUEL);
+  other.players[0]!.pickups.kick = 1;
+  other.players[0]!.maxBombs = 2;
+  place(other, 7, 3);
+  step(other, [BOMB]);
+  kickIt(other);
+  run(other, 60);
+  assert.equal(other.bombs[1]!.x, centre(6));
+  assert.equal(other.bombs[0]!.x, centre(7), 'the bomb it ran into stays put');
+});
+
+test('kick: nothing happens without the pickup, or with no room behind the bomb', () => {
+  const none = emptyWorld(DUEL);
+  bombToKick(none);
+  run(none, 20, hold(RIGHT));
+  assert.equal(none.bombs[0]!.x, centre(3));
+  assert.equal(none.bombs[0]!.slide, -1);
+
+  const tight = emptyWorld(DUEL);
+  tight.players[0]!.pickups.kick = 1;
+  tight.tiles[idx(4, 3)] = CRATE;
+  bombToKick(tight);
+  run(tight, 20, hold(RIGHT));
+  assert.equal(tight.bombs[0]!.x, centre(3));
+  assert.equal(tight.bombGrid[idx(3, 3)], 1);
+});
+
+test('kick: the fourth button stops the bomb you kicked at once, on the centre of the tile it is over', () => {
+  // Not yet half-way out of the tile it started from: back on to that one.
+  const early = emptyWorld(DUEL);
+  early.players[0]!.pickups.kick = 1;
+  kickIt(early);
+  run(early, 2);
+  const a = early.bombs[0]!;
+  assert.equal(a.x, centre(3) + 3 * TUNING.kickSpeed);
+  step(early, [STOP]);
+  assert.equal(a.x, centre(3));
+  assert.equal(a.tx, 3);
+  assert.equal(a.slide, -1);
+  assert.equal(early.bombGrid[idx(3, 3)], 1);
+  assert.equal(early.bombGrid[idx(4, 3)], 0);
+  run(early, 10);
+  assert.equal(a.x, centre(3), 'and it stays stopped');
+
+  // Past half-way: on to the tile it is now over.
+  const late = emptyWorld(DUEL);
+  late.players[0]!.pickups.kick = 1;
+  kickIt(late);
+  run(late, 5);
+  const b = late.bombs[0]!;
+  assert.equal(tileOf(b.x), 4);
+  step(late, [STOP]);
+  assert.equal(b.x, centre(4));
+  assert.equal(late.bombGrid[idx(4, 3)], 1);
+  assert.equal(late.bombGrid[idx(3, 3)], 0);
+
+  // Somebody else's button does nothing to it.
+  const theirs = emptyWorld(DUEL);
+  theirs.players[0]!.pickups.kick = 1;
+  kickIt(theirs);
+  step(theirs, [undefined, STOP]);
+  assert.equal(theirs.bombs[0]!.slide, RIGHT);
+});
+
+// -------------------------------------------------------------------- mitt
+
+/** Player one lays a bomb on (3,3), steps off it to the left and turns to face it. */
+function bombToPunch(w: World): void {
+  bombToKick(w);
+  step(w, [hold(RIGHT)]);
+  assert.equal(w.players[0]!.facing, RIGHT);
+}
+
+test('mitt: a punch sends the bomb in front of you three tiles on, over what is in between; its fuse waits in the air', () => {
+  const w = emptyWorld(DUEL);
+  const p = w.players[0]!;
+  p.pickups.mitt = 1;
+  w.tiles[idx(4, 3)] = CRATE;
+  bombToPunch(w);
+  const bomb = w.bombs[0]!;
+  const fuse = bomb.fuse;
+
+  step(w, [PUNCH]);
+  assert.equal(bomb.state, 'air', 'it leaves on the tick of the press');
+  assert.equal(w.bombGrid[idx(3, 3)], 0);
+  assert.equal(TUNING.punchTiles, 3);
+  assert.equal(TUNING.punchTicks[RIGHT], 17);
+  run(w, TUNING.punchTicks[RIGHT]! - 1);
+  assert.equal(bomb.state, 'air', 'still up on the last tick of the flight');
+  ignite(w, 5, 3);
+  step(w, []);
+  assert.equal(bomb.state, 'ground');
+  assert.equal(bomb.tx, 6);
+  assert.equal(bomb.x, centre(6));
+  assert.equal(w.bombGrid[idx(6, 3)], 1);
+  assert.equal(bomb.fuse, fuse, 'the fuse stood still, and the blast under it did nothing');
+  run(w, fuse - 1);
+  assert.equal(w.bombs.length, 1);
+  step(w, []);
+  assert.equal(w.bombs.length, 0);
+  assert.ok(w.flameTtl[idx(6, 3)]! > 0);
+});
+
+test('mitt: a punch holds you still for eleven ticks, hit or miss; without the pickup the button does nothing', () => {
+  const w = emptyWorld(DUEL);
+  const p = w.players[0]!;
+  p.pickups.mitt = 1;
+  place(w, 5, 5);
+  const events = record(w, 1, PUNCH);
+  assert.ok(events.some((e) => e.type === 'punch' && !e.hit));
+  assert.equal(TUNING.punchLockTicks, 11);
+  run(w, TUNING.punchLockTicks, hold(RIGHT));
+  assert.equal(p.x, centre(5));
+  step(w, [hold(RIGHT)]);
+  assert.equal(p.x, centre(5) + S);
+
+  const bare = emptyWorld(DUEL);
+  bombToPunch(bare);
+  step(bare, [PUNCH]);
+  assert.equal(bare.bombs[0]!.state, 'ground');
+  run(bare, 1, hold(LEFT));
+  assert.ok(bare.players[0]!.moving);
+});
+
+test('mitt: the bomb has to be on the tile 13.5 px ahead - not under you, not behind you', () => {
+  // Standing on its centre, the tile ahead is the next one along.
+  const on = emptyWorld(DUEL);
+  on.players[0]!.pickups.mitt = 1;
+  place(on, 3, 3);
+  step(on, [BOMB]);
+  step(on, [PUNCH]);
+  assert.equal(on.bombs[0]!.state, 'ground');
+
+  // Facing away from it.
+  const away = emptyWorld(DUEL);
+  away.players[0]!.pickups.mitt = 1;
+  bombToKick(away);
+  assert.equal(away.players[0]!.facing, LEFT);
+  step(away, [PUNCH]);
+  assert.equal(away.bombs[0]!.state, 'ground');
+
+  // On its tile but short of its centre and facing it: that is in reach.
+  const edge = emptyWorld(DUEL);
+  const p = edge.players[0]!;
+  p.pickups.mitt = 1;
+  place(edge, 3, 3);
+  step(edge, [BOMB]);
+  p.x = centre(3) - 100; // 6.25 px short of the bomb's centre
+  p.facing = RIGHT;
+  step(edge, [PUNCH]);
+  assert.equal(edge.bombs[0]!.state, 'air');
+});
+
+test('mitt: coming down on a crate, a bomb or a pickup the bomb bounces on a tile at a time; on a player it just lands', () => {
+  const w = emptyWorld(DUEL);
+  const p = w.players[0]!;
+  p.pickups.mitt = 1;
+  p.maxBombs = 2;
+  w.tiles[idx(6, 3)] = CRATE;
+  w.items[idx(7, 3)] = item('speed');
+  place(w, 8, 3);
+  step(w, [BOMB]);
+  place(w, 9, 3, 1); // player two stands on the first tile that is not taken by a thing
+  bombToPunch(w);
+  step(w, [PUNCH]);
+  const events = record(w, TUNING.punchTicks[RIGHT]! + 3 * TUNING.bounceTicks);
+  const bomb = w.bombs[1]!;
+  assert.equal(bomb.state, 'ground');
+  assert.equal(bomb.tx, 9, 'over the crate, the pickup and the other bomb, down at the player\'s feet');
+  assert.equal(events.filter((e) => e.type === 'bounce').length, 3);
+  assert.equal(TUNING.bounceTicks, 12);
+  assert.equal(w.items[idx(7, 3)], item('speed'), 'the pickup is unharmed');
+  assert.ok(w.players[1]!.alive);
+  // The player it landed on can walk off it, as off a bomb of their own.
+  step(w, [undefined, hold(RIGHT)]);
+  assert.ok(w.players[1]!.moving);
+});
+
+test('mitt: punched through the outer wall, a bomb comes in again on the opposite side; up takes longer than down', () => {
+  const down = emptyWorld(DUEL);
+  const p = down.players[0]!;
+  p.pickups.mitt = 1;
+  place(down, 3, 12);
+  step(down, [BOMB]);
+  runUntil(down, hold(UP), () => tileOf(p.y) === 11);
+  step(down, [hold(DOWN)]);
+  step(down, [PUNCH]);
+  // Three tiles on from row 12 is the top wall: taken, so one bounce more.
+  run(down, TUNING.punchTicks[DOWN]!);
+  assert.equal(down.bombs[0]!.state, 'air');
+  run(down, TUNING.bounceTicks);
+  assert.equal(down.bombs[0]!.state, 'ground');
+  assert.equal(down.bombs[0]!.tx, 3);
+  assert.equal(down.bombs[0]!.ty, 1);
+  assert.equal(down.bombs[0]!.y, centre(1));
+
+  assert.deepEqual(TUNING.punchTicks, [24, 17, 19, 17], 'up, right, down, left');
+});
+
+// ------------------------------------------------------------------ remote
+
+test('remote: bombs wait for the third button, which sets off the oldest one', () => {
+  const w = emptyWorld(DUEL);
+  const p = w.players[0]!;
+  p.pickups.remote = 1;
+  p.maxBombs = 2;
+  place(w, 3, 3);
+  step(w, [BOMB]);
+  place(w, 9, 3);
+  step(w, [BOMB]);
+  place(w, 9, 9);
+  run(w, 3 * TUNING.bombFuseTicks);
+  assert.equal(w.bombs.length, 2, 'no fuse');
+
+  step(w, [DETONATE]);
+  assert.equal(w.bombs.length, 1);
+  assert.ok(w.flameTtl[idx(3, 3)]! > 0, 'the first one laid, at once');
+  assert.equal(w.flameTtl[idx(9, 3)], 0);
+  step(w, [DETONATE]);
+  assert.equal(w.bombs.length, 0);
+  assert.equal(p.activeBombs, 0);
+
+  // Nothing to set off, and nothing happens without the pickup.
+  step(w, [DETONATE]);
+  const bare = emptyWorld(DUEL);
+  step(bare, [BOMB]);
+  step(bare, [DETONATE]);
+  assert.equal(bare.bombs.length, 1);
+});
+
+test('remote: another blast still sets one off, and it goes off by itself 148 ticks after its owner is knocked out', () => {
+  const chained = emptyWorld(DUEL);
+  chained.players[0]!.pickups.remote = 1;
+  place(chained, 3, 3);
+  step(chained, [BOMB]);
+  place(chained, 9, 9);
+  ignite(chained, 3, 3);
+  step(chained, []);
+  run(chained, TUNING.chainDelayTicks - 1);
+  assert.equal(chained.bombs.length, 1);
+  step(chained, []);
+  assert.equal(chained.bombs.length, 0);
+
+  const orphan = emptyWorld(DUEL);
+  orphan.players[0]!.pickups.remote = 1;
+  place(orphan, 3, 3);
+  step(orphan, [BOMB]);
+  place(orphan, 9, 9);
+  run(orphan, 300);
+  ignite(orphan, 9, 9);
+  step(orphan, []);
+  assert.equal(orphan.players[0]!.alive, false);
+  assert.equal(orphan.bombs[0]!.remote, false);
+  assert.equal(TUNING.remoteOrphanTicks, 148);
+  run(orphan, TUNING.remoteOrphanTicks - 1);
+  assert.equal(orphan.bombs.length, 1);
+  step(orphan, []);
+  assert.equal(orphan.bombs.length, 0);
+});
+
+// ------------------------------------------------------------------ shield
+
+test('shield: one blast uses it up and you walk away; the next one counts', () => {
+  const w = emptyWorld(DUEL);
+  const p = w.players[0]!;
+  p.pickups.shield = 1;
+  ignite(w, 1, 1, TUNING.flameTicks);
+  const events = record(w, 1);
+  assert.ok(p.alive);
+  assert.equal(p.pickups.shield, 0);
+  assert.ok(events.some((e) => e.type === 'shieldUsed'));
+  run(w, TUNING.flameTicks);
+  assert.ok(p.alive, 'the same blast cannot get you a moment later');
+  assert.ok(TUNING.shieldTicks > TUNING.flameTicks);
+
+  run(w, TUNING.shieldTicks);
+  assert.equal(p.invulnTicks, 0);
+  ignite(w, 1, 1);
+  step(w, []);
+  assert.equal(p.alive, false);
+});
+
+// -------------------------------------------------------------------- jinx
+
+test('jinx: picking one up gives a random handicap that wears off', () => {
+  const w = emptyWorld(DUEL);
+  const p = w.players[0]!;
+  w.items[idx(2, 1)] = item('jinx');
+  runUntil(w, hold(RIGHT), () => tileOf(p.x) === 2);
+  assert.ok(p.jinx !== null && JINXES.includes(p.jinx));
+  assert.equal(TUNING.jinxTicks, 1022);
+  assert.equal(p.jinxTicks, TUNING.jinxTicks);
+  p.jinx = 'slow'; // one that cannot knock you out while the test waits
+  run(w, TUNING.jinxTicks - 1);
+  assert.equal(p.jinx, 'slow');
+  const events = record(w, 1);
+  assert.equal(p.jinx, null);
+  assert.ok(events.some((e) => e.type === 'jinxOver'));
+
+  // A second one replaces the first and starts the time again.
+  p.jinx = 'slow';
+  p.jinxTicks = 5;
+  w.items[idx(tileOf(p.x), 1)] = item('jinx');
+  step(w, []);
+  assert.equal(p.jinxTicks, TUNING.jinxTicks);
+
+  // Different rounds, different handicaps: all six turn up.
+  const kinds = new Set<string>();
+  for (let seed = 1; seed <= 80; seed++) {
+    const other = createWorld(seed, DUEL);
+    other.tick = TUNING.roundStartTicks;
+    other.items[idx(1, 1)] = item('jinx');
+    step(other, []);
+    kinds.add(other.players[0]!.jinx!);
+  }
+  assert.equal(JINXES.length, 6);
+  assert.equal(kinds.size, JINXES.length);
+});
+
+test('jinx: what each handicap does', () => {
+  const jinxed = (jinx: (typeof JINXES)[number]): World => {
+    const w = emptyWorld(DUEL);
+    w.players[0]!.jinx = jinx;
+    w.players[0]!.jinxTicks = 10_000;
+    place(w, 5, 5);
+    return w;
+  };
+
+  const slow = jinxed('slow');
+  run(slow, 1, hold(RIGHT));
+  assert.equal(slow.players[0]!.x, centre(5) + TUNING.jinxSlowSpeed);
+  assert.equal(TUNING.jinxSlowSpeed, 6, '0.375 px');
+
+  // Hasty: far too fast, and dropping bombs as it goes.
+  const hasty = jinxed('hasty');
+  hasty.players[0]!.pickups.speed = 2;
+  hasty.players[0]!.pickups.shield = 9; // its own bombs would end the test early
+  run(hasty, 1, hold(RIGHT));
+  assert.equal(hasty.players[0]!.x, centre(5) + TUNING.jinxFastSpeed);
+  assert.equal(TUNING.jinxFastSpeed, 64, '4 px');
+  assert.equal(hasty.bombs.length, 1, 'a bomb nobody asked for');
+  // Even at that speed you stop dead centre against a wall or a crate.
+  hasty.tiles[idx(9, 5)] = CRATE;
+  run(hasty, 60, hold(RIGHT));
+  assert.equal(hasty.players[0]!.x, centre(8));
+  hasty.tiles[idx(9, 5)] = FLOOR;
+  run(hasty, 60, hold(RIGHT));
+  assert.equal(hasty.players[0]!.x, centre(COLS - 2));
+
+  const noBombs = jinxed('noBombs');
+  step(noBombs, [BOMB]);
+  assert.equal(noBombs.bombs.length, 0);
+
+  const dropsy = jinxed('dropsy');
+  step(dropsy, []);
+  assert.equal(dropsy.bombs.length, 1, 'a bomb nobody asked for');
+  assert.equal(speedOf(dropsy.players[0]!), S);
+
+  const weak = jinxed('weak');
+  weak.players[0]!.range = 6;
+  weak.players[0]!.maxBombs = 3;
+  step(weak, [BOMB]);
+  assert.equal(weak.bombs[0]!.range, 1, 'a blast one tile long');
+  runUntil(weak, hold(RIGHT), () => tileOf(weak.players[0]!.x) === 6);
+  step(weak, [BOMB]);
+  assert.equal(weak.bombs.length, 1, 'and one bomb at a time');
+
+  // Being hard to see changes nothing in the rules.
+  const unseen = jinxed('unseen');
+  run(unseen, 1, hold(RIGHT));
+  assert.equal(unseen.players[0]!.x, centre(5) + S);
+  step(unseen, [BOMB]);
+  assert.equal(unseen.bombs.length, 1);
+});
+
+test('jinx: catching - come within 15 px of a jinxed player and you have it too, for the time it has left', () => {
+  const w = emptyWorld(DUEL);
+  const [a, b] = w.players as [World['players'][0], World['players'][0]];
+  a.jinx = 'slow';
+  a.jinxTicks = 300;
+  place(w, 5, 5);
+  place(w, 6, 5, 1);
+  assert.equal(TUNING.jinxTouch, 240, '15 px');
+  b.x = a.x + TUNING.jinxTouch;
+  run(w, 1);
+  assert.equal(b.jinx, null, 'exactly 15 px away is not close enough');
+  b.x = a.x + TUNING.jinxTouch - 1;
+  const events = record(w, 1);
+  assert.equal(b.jinx, 'slow');
+  assert.equal(a.jinx, 'slow', 'the giver keeps it');
+  assert.equal(b.jinxTicks, a.jinxTicks);
+  assert.ok(events.some((e) => e.type === 'jinxed' && e.player === 1));
+  run(w, 298);
+  assert.equal(a.jinx, null);
+  assert.equal(b.jinx, null);
+});
+
+// --------------------------------------------------------------- knock-out
+
+test('knock-out: what you had collected is scattered over free tiles, jinxes excepted', () => {
+  const w = emptyWorld(DUEL);
+  const p = w.players[0]!;
+  p.pickups.bomb = 2;
+  p.pickups.fire = 1;
+  p.pickups.kick = 1;
+  p.pickups.jinx = 3;
+  ignite(w, 1, 1);
+  const events = record(w, 1);
+  assert.equal(p.alive, false);
+  const dropped = events.filter((e) => e.type === 'itemDropped');
+  assert.equal(dropped.length, 4);
+  const lying: number[] = [];
+  w.items.forEach((k, i) => {
+    if (k < 0) return;
+    lying.push(k);
+    assert.equal(w.tiles[i], FLOOR);
+    assert.equal(w.flameTtl[i], 0, 'not into a blast');
+  });
+  assert.deepEqual(lying.sort(), [item('bomb'), item('bomb'), item('fire'), item('kick')].sort());
+  assert.equal(p.pickups.bomb, 0);
+});
+
+// ------------------------------------------------------------------- round
+
+test('seats: empty seats are left out, and the arena does not depend on who plays', () => {
+  const w = createWorld(5, ['human', 'off', 'cpu', 'off']);
+  assert.deepEqual(w.players.map((p) => p.id), [0, 2]);
+  assert.deepEqual(w.players.map((p) => p.cpu), [false, true]);
+  assert.equal(w.players[1]!.x, centre(SPAWNS[2]![0]));
+  assert.deepEqual(w.tiles, createWorld(5).tiles);
+
+  // Inputs go by seat, not by place in the list.
+  w.tick = TUNING.roundStartTicks;
+  step(w, [undefined, undefined, hold(DOWN)]);
+  assert.equal(w.players[1]!.y, centre(1) + S);
+  assert.equal(w.players[0]!.y, centre(1));
+});
+
+test('round: the last one standing wins, and it goes on while two or more are up', () => {
+  const w = emptyWorld();
+  assert.equal(w.players.length, 4);
+  ignite(w, 1, 1);
+  step(w, []);
+  assert.equal(w.players[0]!.alive, false);
+  assert.equal(w.phase, 'playing', 'three left: play on');
+
+  for (const p of w.players.slice(2)) ignite(w, tileOf(p.x), tileOf(p.y));
+  step(w, []);
+  assert.equal(w.phase, 'ending');
+  run(w, TUNING.roundEndDelayTicks - 1);
+  assert.equal(w.phase, 'ending');
+  const events = record(w, 1);
+  assert.equal(w.phase, 'over');
+  assert.deepEqual(w.result, { winner: 1 });
+  assert.ok(events.some((e) => e.type === 'roundOver' && e.winner === 1));
 
   // Once the round is over the world is frozen.
-  const tick = draw.tick;
-  run(draw, 10, hold(RIGHT));
-  assert.equal(draw.tick, tick);
+  const tick = w.tick;
+  run(w, 10, hold(RIGHT));
+  assert.equal(w.tick, tick);
+});
+
+test('round: nobody left is a draw, and a knock-out during the wait still counts', () => {
+  const both = emptyWorld(DUEL);
+  for (const p of both.players) ignite(both, tileOf(p.x), tileOf(p.y));
+  run(both, 1 + TUNING.roundEndDelayTicks);
+  assert.deepEqual(both.result, { winner: null });
+
+  const late = emptyWorld(DUEL);
+  ignite(late, 1, 1);
+  run(late, 100);
+  assert.equal(late.phase, 'ending');
+  ignite(late, COLS - 2, ROWS - 2);
+  run(late, TUNING.roundEndDelayTicks);
+  assert.deepEqual(late.result, { winner: null });
+});
+
+test('clock: two minutes, counting from the moment players can move', () => {
+  const w = createWorld(1, DUEL);
+  assert.equal(TUNING.roundSeconds, 120);
+  assert.equal(w.clock, 120 * TICK_HZ);
+  for (let i = 0; i < TUNING.roundStartTicks; i++) step(w, []);
+  assert.equal(w.clock, 120 * TICK_HZ);
+  run(w, TICK_HZ);
+  assert.equal(w.clock, 119 * TICK_HZ);
+});
+
+/** How many tiles in from the border wall a tile is: 1 for the outermost ring of the arena. */
+const ringOf = (i: number): number => Math.min(i % COLS, Math.floor(i / COLS), COLS - 1 - (i % COLS), ROWS - 1 - Math.floor(i / COLS));
+
+test('closing in: "HURRY!" with a minute left, then wall blocks drop round the two outer rings, on whatever is there', () => {
+  const w = emptyWorld(DUEL);
+  const p = w.players[0]!;
+  // Every floor tile of the two outer rings exactly once, the outer ring first, from the top-left.
+  assert.equal(TUNING.closeInRings, 2);
+  assert.equal(new Set(w.closeOrder).size, w.closeOrder.length);
+  assert.equal(w.closeOrder.length, w.tiles.reduce((n, t, i) => n + (t === FLOOR && ringOf(i) <= 2 ? 1 : 0), 0));
+  assert.deepEqual(w.closeOrder.slice(0, 3), [idx(1, 1), idx(2, 1), idx(3, 1)]);
+  const rings = w.closeOrder.map(ringOf);
+  assert.deepEqual(rings, [...rings].sort((a, b) => a - b));
+
+  const closeAt = TUNING.closeInAtSeconds * TICK_HZ;
+  assert.equal(closeAt, 60 * TICK_HZ);
+  w.clock = closeAt + 1;
+  const hurry = record(w, 1);
+  assert.ok(hurry.some((e) => e.type === 'hurry'));
+
+  // The first block lands 256 ticks later. Meanwhile: a bomb on its tile, and on the next
+  // one the player, shielded.
+  assert.equal(TUNING.closeInDelayTicks, 256);
+  run(w, TUNING.closeInDelayTicks - 22);
+  step(w, [BOMB]);
+  place(w, 2, 1);
+  p.pickups.shield = 1;
+  w.items[idx(3, 1)] = item('fire');
+  run(w, 19);
+  assert.equal(w.tiles[idx(1, 1)], FLOOR);
+  const first = record(w, 1);
+  assert.equal(w.tiles[idx(1, 1)], WALL);
+  assert.ok(first.some((e) => e.type === 'wallDrop' && e.tx === 1 && e.ty === 1));
+  assert.equal(w.bombs.length, 0, 'the bomb under it is gone, without a blast');
+  assert.equal(p.activeBombs, 0);
+  assert.equal(w.bombGrid[idx(1, 1)], 0);
+  assert.ok(!first.some((e) => e.type === 'explosion'));
+  assert.ok(p.alive);
+
+  // Then one every 16 ticks.
+  assert.equal(TUNING.closeInTicksPerTile, 16);
+  run(w, TUNING.closeInTicksPerTile - 1);
+  assert.equal(w.tiles[idx(2, 1)], FLOOR);
+  step(w, []);
+  assert.equal(w.tiles[idx(2, 1)], WALL);
+  assert.equal(p.alive, false, 'no shield helps against a wall block');
+  assert.equal(w.phase, 'ending');
+
+  // With one player left the blocks stop.
+  run(w, TUNING.roundEndDelayTicks);
+  assert.equal(w.tiles[idx(3, 1)], FLOOR);
+  assert.equal(w.items[idx(3, 1)], item('fire'));
+  assert.deepEqual(w.result, { winner: 1 });
+});
+
+test('closing in: the middle of the arena stays open, and when the clock runs out nobody wins', () => {
+  const w = emptyWorld(DUEL);
+  place(w, 7, 7);
+  place(w, 9, 7, 1);
+  w.players[0]!.pickups.shield = 1;
+  w.clock = TUNING.closeInAtSeconds * TICK_HZ + 1;
+  runUntil(w, NO_INPUT, () => w.closeNext === w.closeOrder.length, TUNING.closeInDelayTicks + 80 * TUNING.closeInTicksPerTile);
+  w.tiles.forEach((t, i) => {
+    if (ringOf(i) <= 2) assert.equal(t, WALL);
+    else assert.equal(t, i % COLS % 2 === 0 && Math.floor(i / COLS) % 2 === 0 ? WALL : FLOOR);
+  });
+  assert.equal(w.phase, 'playing');
+  assert.ok(w.clock > 30 * TICK_HZ, 'with time still on the clock');
+
+  w.clock = 2;
+  run(w, 1);
+  assert.ok(w.players.every((q) => q.alive));
+  const events = record(w, 1);
+  assert.equal(w.clock, 0);
+  assert.ok(events.some((e) => e.type === 'timeUp'));
+  assert.ok(w.players.every((q) => !q.alive), 'everyone still standing is knocked out, shield or no shield');
+  assert.equal(w.phase, 'ending');
+  run(w, TUNING.roundEndDelayTicks);
+  assert.deepEqual(w.result, { winner: null });
 });
 
 test('sanity: half a tile is a whole number of sub-units', () => {

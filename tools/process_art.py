@@ -18,14 +18,18 @@ Sheets written (all lossless PNG, cells left to right):
   bomb.png    16x20: three pulse frames
   flames.png  16x16: rows = blast thickness 0..4, columns = connection mask 0..15
   hero.png    32x28: rows = front, back, side; columns = left foot, standing, right foot
-  items.png   16x16: the ten pickups, in POWERUPS order
+  items.png   16x16: the eight pickups, in POWERUPS order
+  angel.png   48x36: wings and halo for a knocked-out player, wings up and wings down
+  flag.png    24x28: the capture-the-flag flag, four frames of it fluttering
+  logo.png    the title, as one picture, at twice its drawn size
+  favicon.png 32x32: the bomb, twice its size, for the browser tab
 """
 
 import pathlib
 import sys
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy import ndimage
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -37,9 +41,17 @@ TILE = 16
 HERO_CELL_W = 32
 HERO_H = 28
 BOMB_CELL = (16, 20)
+# The hero's cell with 8 px more on each side and on top, for wings and a halo.
+ANGEL_CELL = (48, 36)
+# The flag: its pole stands at FLAG_POLE_X in the cell, the cloth flies to the right.
+FLAG_CELL = (24, 28)
+FLAG_POLE_X = 4
 
 # Order of the icons on the generated sheet (two rows of five) = POWERUPS order in config.ts.
-ITEM_ORDER = ["bomb", "fire", "speed", "kick", "mitt", "remote", "pierce", "shield", "ghost", "jinx"]
+ITEM_ORDER = ["bomb", "fire", "speed", "kick", "mitt", "remote", "shield", "jinx"]
+# The icons as drawn on the raw sheet, in reading order. The drill ("pierce") and the ghost
+# are drawn but no longer in the game.
+RAW_ITEMS = ["bomb", "fire", "speed", "kick", "mitt", "remote", "pierce", "shield", "ghost", "jinx"]
 
 
 # --------------------------------------------------------------------------- loading
@@ -383,7 +395,9 @@ def items() -> None:
     cells = []
     boxes = rows[0] + rows[1]
     pitch = shared_pitch([a[y0:y1, x0:x1] for x0, y0, x1, y1 in boxes], 6, 30)
-    for (x0, y0, x1, y1), name in zip(boxes, ITEM_ORDER):
+    for (x0, y0, x1, y1), name in zip(boxes, RAW_ITEMS):
+        if name not in ITEM_ORDER:
+            continue
         sprite, _ = recover(a[y0:y1, x0:x1], 6, 30, pitch)
         h, w = sprite.shape[:2]
         note = ""
@@ -457,6 +471,100 @@ def flames() -> None:
     save(sheet(rows), "flames", (TILE, TILE))
 
 
+def angel() -> None:
+    """Wings and a halo for a knocked-out player, drawn by rule: wings raised, wings lowered.
+
+    Only the wings and the halo are here; the game draws the hero, in the player's colour,
+    over each frame, standing with its feet on the bottom edge of the cell.
+    """
+    outline, white, shade = (24, 24, 48), (248, 248, 255), (168, 196, 248)
+    gold, gold_dark = (248, 216, 56), (208, 152, 24)
+    w, h = ANGEL_CELL
+    # The left wing as an outline in cell pixels, from the shoulder out to the tips of
+    # three feathers; the right wing is its mirror image.
+    raised = [(18, 22), (15, 17), (10, 13), (5, 11), (2, 13), (5, 16), (3, 19), (7, 20), (6, 23), (10, 23), (11, 26), (18, 27)]
+    lowered = [(18, 22), (13, 20), (8, 21), (4, 24), (2, 28), (6, 27), (5, 31), (9, 29), (10, 32), (14, 28), (18, 27)]
+    frames = []
+    for wing in (raised, lowered):
+        feathers = Image.new("L", (w, h), 0)
+        draw = ImageDraw.Draw(feathers)
+        draw.polygon(wing, fill=255)
+        draw.polygon([(w - 1 - x, y) for x, y in wing], fill=255)
+        ring = Image.new("L", (w, h), 0)
+        ImageDraw.Draw(ring).ellipse((18, 3, 29, 7), outline=255)
+        wings = np.array(feathers) > 0
+        halo = np.array(ring) > 0
+        solid = wings | halo
+        rim = ndimage.binary_dilation(solid, structure=np.ones((3, 3))) & ~solid
+        cell = np.zeros((h, w, 4), dtype=np.uint8)
+        cell[rim] = (*outline, 255)
+        cell[wings] = (*white, 255)
+        # The under-edge of each feather is in shadow.
+        below = np.zeros_like(wings)
+        below[:-1] = wings[1:]
+        cell[wings & ~below] = (*shade, 255)
+        cell[halo] = (*gold, 255)
+        cell[halo & (np.arange(h)[:, None] >= 6)] = (*gold_dark, 255)
+        frames.append(cell)
+    save(sheet([frames]), "angel", ANGEL_CELL)
+
+
+def flag() -> None:
+    """The capture-the-flag flag: four frames, the pole in the same place in each."""
+    a = load("flag")
+    boxes = in_reading_order(blobs(a[..., 3] > 0, grow=10), rows=1)[0]
+    assert len(boxes) == 4, f"expected 4 flag frames, found {len(boxes)}"
+    crops = [a[y0:y1, x0:x1] for x0, y0, x1, y1 in boxes]
+    pitch = shared_pitch(crops, 6, 30)
+    frames = reduce_palette([recover(c, 6, 30, pitch)[0] for c in crops], 12)
+    print(f"  flag: pitch {pitch:.2f} px, frames {[f'{f.shape[1]}x{f.shape[0]}' for f in frames]}")
+
+    # The foot of the pole is the lowest thing in a frame: line the frames up on it, then
+    # make them all smaller as one, so the pole stays put while the cloth moves.
+    poles = [round(float(np.nonzero(f[-1, :, 3])[0].mean())) for f in frames]
+    left = max(poles)
+    wide = left + max(f.shape[1] - p for f, p in zip(frames, poles))
+    tall = max(f.shape[0] for f in frames)
+    stack = np.zeros((len(frames), tall, wide, 4), dtype=np.uint8)
+    for n, (f, p) in enumerate(zip(frames, poles)):
+        stack[n, tall - f.shape[0] :, left - p : left - p + f.shape[1]] = f
+    k = FLAG_CELL[1] / tall
+    stack = shrink_stack(stack, round(wide * k), FLAG_CELL[1])
+    pole = round(float(np.nonzero(stack[0, -1, :, 3])[0].mean()))
+    print(f"  flag: {wide}x{tall} -> {stack.shape[2]}x{stack.shape[1]}, pole at x={pole}")
+    w, h = FLAG_CELL
+    cells = []
+    for f in stack:
+        cell = np.zeros((h, w, 4), dtype=np.uint8)
+        x = FLAG_POLE_X - pole
+        assert x >= 0 and x + f.shape[1] <= w, "the flag does not fit its cell"
+        cell[:, x : x + f.shape[1]] = f
+        cells.append(cell)
+    save(sheet([cells]), "flag", FLAG_CELL)
+
+
+def logo() -> None:
+    """The title: one picture, read at its own pixel size."""
+    a = load("logo")
+    ys, xs = np.nonzero(a[..., 3])
+    crop = a[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1]
+    small, pitch = recover(crop, 6, 30)
+    small = reduce_palette([small], 10)[0]
+    print(f"  logo: pitch {pitch:.2f} px, {small.shape[1]}x{small.shape[0]}")
+    # A title is big: every pixel twice, here, so that the game never has to scale it.
+    big = np.kron(small, np.ones((2, 2, 1), dtype=np.uint8))
+    save(big, "logo", (big.shape[1], big.shape[0]))
+
+
+def favicon() -> None:
+    """The browser-tab icon: the bomb sprite, fitted to 16 x 16 and doubled."""
+    bomb = np.array(Image.open(OUT / "bomb.png").convert("RGBA"))[:, : BOMB_CELL[0]]
+    bomb = trim(bomb)
+    bomb = shrink(bomb, min(bomb.shape[1], 16), min(bomb.shape[0], 16))
+    icon = on_canvas(bomb, 16, 16)
+    save(np.kron(icon, np.ones((2, 2, 1), dtype=np.uint8)), "favicon", (32, 32))
+
+
 def seg_dist(x: float, y: float, seg: tuple[tuple[float, float], tuple[float, float]]) -> float:
     (ax, ay), (bx, by) = seg
     vx, vy = bx - ax, by - ay
@@ -470,7 +578,16 @@ def main() -> None:
     for old in OUT.glob("*.webp"):
         old.unlink()
     only = [arg for arg in sys.argv[1:] if not arg.startswith("--")]
-    steps = {"tiles": tiles_and_bomb, "hero": hero, "items": items, "flames": flames}
+    steps = {
+        "tiles": tiles_and_bomb,
+        "hero": hero,
+        "items": items,
+        "flames": flames,
+        "angel": angel,
+        "flag": flag,
+        "logo": logo,
+        "favicon": favicon,
+    }
     for name, step in steps.items():
         if not only or name in only:
             step()

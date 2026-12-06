@@ -16,12 +16,15 @@ export const bundleOptions = {
   bundle: true,
   format: 'iife',
   target: 'es2022',
-  loader: { '.png': 'dataurl' },
+  loader: { '.png': 'dataurl', '.mp3': 'dataurl' },
   logLevel: 'info',
 };
 
+/** The page, with the browser-tab icon inlined like everything else. */
 export async function readTemplate() {
-  return readFile(path.join(root, 'index.html'), 'utf8');
+  const html = await readFile(path.join(root, 'index.html'), 'utf8');
+  const icon = await readFile(path.join(root, 'src', 'assets', 'favicon.png'));
+  return html.replace('<link rel="icon" href="data:,">', () => `<link rel="icon" type="image/png" href="data:image/png;base64,${icon.toString('base64')}">`);
 }
 
 async function build() {

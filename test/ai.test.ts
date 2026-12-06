@@ -1,0 +1,388 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { CPU_LEVELS, CPU_LEVEL_DEFAULT, TICK_HZ, TUNING } from '../src/config.ts';
+import { NEVER, cpuInput, createCpu, dangerMap } from '../src/sim/ai.ts';
+import type { Cpu } from '../src/sim/ai.ts';
+import { CRATE, FLOOR, centre, createWorld, flagOn, idx, playerInSeat, step, tileOf } from '../src/sim/world.ts';
+import type { PlayerInput, RoundSetup, SeatKind, World } from '../src/sim/world.ts';
+
+/** How many CPU-against-CPU rounds the soak test plays. `make soak` sets it to thousands. */
+const SOAK = Number(process.env.SOAK) || 250;
+
+const START = TUNING.roundStartTicks;
+/** The strongest level there is. */
+const TOP = CPU_LEVELS.length;
+const BOMB: PlayerInput = { dirs: [], bomb: true };
+/** Seat 0 is a human who does only what the test tells them; seat 1 is the CPU under test. */
+const VERSUS: SeatKind[] = ['human', 'cpu', 'off', 'off'];
+const crates = (w: World): number => w.tiles.reduce((n, t) => n + (t === CRATE ? 1 : 0), 0);
+
+/** A world past its start delay with no crates or pickups. */
+function emptyWorld(seats: SeatKind[]): World {
+  const w = createWorld(1, seats);
+  w.tick = START;
+  for (let i = 0; i < w.tiles.length; i++) {
+    if (w.tiles[i] === CRATE) w.tiles[i] = FLOOR;
+    w.hidden[i] = -1;
+  }
+  return w;
+}
+
+function place(w: World, seat: number, tx: number, ty: number): void {
+  const p = playerInSeat(w, seat)!;
+  p.x = centre(tx);
+  p.y = centre(ty);
+}
+
+/** One tick: the CPUs decide, `human` (if given) drives seat 0. */
+function tick(w: World, cpus: Cpu[], human?: PlayerInput): void {
+  const inputs: (PlayerInput | undefined)[] = [human];
+  for (const cpu of cpus) inputs[cpu.seat] = cpuInput(w, cpu);
+  step(w, inputs);
+}
+
+/** A CPU for every CPU seat. `levels` is one level for all of them, or a level per seat. */
+function cpusFor(w: World, seed: number, levels: number | number[] = TOP): Cpu[] {
+  return w.players.filter((p) => p.cpu).map((p) => createCpu(seed, p.id, typeof levels === 'number' ? levels : levels[p.id]));
+}
+
+/** The longest a round can last: the clock running out, and the wait at the end. */
+const MAX_ROUND_TICKS = START + TUNING.roundSeconds * TICK_HZ + TUNING.roundEndDelayTicks + 10;
+
+/** The longest a round of capture the flag can last: its clock, sudden death, and the wait at the end. */
+const MAX_CTF_TICKS = START + (TUNING.ctfSeconds + TUNING.suddenDeathSeconds) * TICK_HZ + TUNING.roundEndDelayTicks + 10;
+
+interface Options {
+  until?: number;
+  levels?: number | number[];
+  /** Capture the flag, and who is with whom. */
+  setup?: RoundSetup;
+  /** Runs after every tick. */
+  each?: (w: World) => void;
+}
+
+/** Play a round to the end, or to `until` ticks. */
+function play(seed: number, seats: SeatKind[], { until, levels = TOP, setup, each }: Options = {}): World {
+  const w = createWorld(seed, seats, setup);
+  until ??= setup?.mode === 'ctf' ? MAX_CTF_TICKS : MAX_ROUND_TICKS;
+  const cpus = cpusFor(w, seed, levels);
+  while (w.phase !== 'over' && w.tick < until) {
+    tick(w, cpus);
+    each?.(w);
+  }
+  return w;
+}
+
+/** The rules no round may break, checked after a tick. */
+function checkRules(w: World, seed: number): void {
+  for (const p of w.players) {
+    if (!p.alive) continue;
+    // Nobody is ever inside something solid - the flag included.
+    assert.equal(w.tiles[idx(tileOf(p.x), tileOf(p.y))], FLOOR, `seed ${seed} tick ${w.tick}: seat ${p.id} in a solid tile`);
+    assert.ok(!flagOn(w, tileOf(p.x), tileOf(p.y)), `seed ${seed} tick ${w.tick}: seat ${p.id} on the flag`);
+  }
+  if (w.tick % 16 !== 0) return;
+  // The bomb grid and the bomb counts agree with the bombs there are. A sliding bomb
+  // holds two tiles until it is half-way out of the one it is leaving.
+  let onGrid = 0;
+  for (let i = 0; i < w.bombGrid.length; i++) onGrid += w.bombGrid[i]!;
+  const held = w.bombs.reduce((n, b) => n + (b.state === 'ground' ? 1 : 0) + (b.tail >= 0 ? 1 : 0), 0);
+  assert.equal(onGrid, held, `seed ${seed} tick ${w.tick}: bomb grid`);
+  for (const p of w.players) {
+    assert.equal(p.activeBombs, w.bombs.filter((b) => b.owner === p.id).length, `seed ${seed} tick ${w.tick}: seat ${p.id} bomb count`);
+  }
+}
+
+test('danger map: a bomb marks its cross with the ticks left on its fuse, and a chain brings the next bomb forward', () => {
+  const w = emptyWorld(VERSUS);
+  const human = w.players[0]!;
+  human.maxBombs = 2;
+  place(w, 0, 3, 3);
+  step(w, [BOMB]);
+  for (let i = 0; i < 30; i++) step(w, []);
+  place(w, 0, 5, 3); // two tiles along: inside the first bomb's blast
+  step(w, [BOMB]);
+  place(w, 0, 1, 13);
+
+  const [first, second] = w.bombs as [World['bombs'][0], World['bombs'][0]];
+  const danger = dangerMap(w, 1);
+  assert.equal(danger[idx(3, 3)], first.fuse);
+  assert.equal(danger[idx(3, 5)], first.fuse, 'two tiles down the lane');
+  assert.equal(danger[idx(3, 6)], NEVER, 'and no further');
+  assert.equal(danger[idx(4, 3)], first.fuse);
+  // The second bomb would have had 30 ticks more; the first one's blast sets it off 7 ticks after.
+  assert.ok(second.fuse > first.fuse + TUNING.chainDelayTicks);
+  assert.equal(danger[idx(5, 3)], first.fuse + TUNING.chainDelayTicks);
+  assert.equal(danger[idx(7, 3)], first.fuse + TUNING.chainDelayTicks);
+  assert.equal(danger[idx(8, 3)], NEVER);
+  assert.equal(danger[idx(9, 9)], NEVER);
+
+  // The weaker levels do not see the chain coming: for them the second bomb has its own
+  // fuse (once they have noticed it at all).
+  assert.equal(CPU_LEVELS[1]!.chains, false);
+  for (let i = 0; i < CPU_LEVELS[1]!.notice; i++) step(w, []);
+  const naive = dangerMap(w, 1, 2);
+  assert.equal(naive[idx(3, 3)], first.fuse);
+  assert.equal(naive[idx(7, 3)], second.fuse);
+});
+
+test('levels: a weaker CPU takes a while to notice a bomb somebody else has laid', () => {
+  const w = emptyWorld(VERSUS);
+  place(w, 0, 3, 3);
+  step(w, [BOMB]);
+  place(w, 0, 1, 13);
+  const notice = CPU_LEVELS[0]!.notice;
+  assert.ok(notice > CPU_LEVELS[1]!.notice && CPU_LEVELS[1]!.notice > CPU_LEVELS[2]!.notice);
+  assert.equal(CPU_LEVELS[TOP - 1]!.notice, 0);
+  for (let i = 0; i < notice - 2; i++) step(w, []);
+  assert.equal(dangerMap(w, 1, 1)[idx(3, 3)], NEVER, 'level 1 has not seen it yet');
+  assert.equal(dangerMap(w, 1, TOP)[idx(3, 3)], w.bombs[0]!.fuse, 'the top level saw it at once');
+  step(w, []);
+  step(w, []);
+  assert.equal(dangerMap(w, 1, 1)[idx(3, 3)], w.bombs[0]!.fuse, 'now it has');
+  // Its own bombs it always knows about.
+  place(w, 1, 9, 9);
+  step(w, [undefined, BOMB]);
+  assert.equal(dangerMap(w, 1, 1)[idx(9, 9)], w.bombs[1]!.fuse);
+});
+
+test('flee: a CPU caught in a bomb\'s cross walks out of it before it goes off', () => {
+  const w = emptyWorld(VERSUS);
+  const cpus = cpusFor(w, 1);
+  place(w, 1, 5, 3);
+  place(w, 0, 3, 3);
+  tick(w, cpus, BOMB);
+  place(w, 0, 1, 13);
+  const cpu = w.players[1]!;
+  let blasts = 0;
+  for (let i = 0; i < TUNING.bombFuseTicks + TUNING.flameTicks; i++) {
+    tick(w, cpus);
+    if (w.events.some((e) => e.type === 'explosion' && e.tx === 3 && e.ty === 3)) blasts++;
+  }
+  assert.equal(blasts, 1);
+  assert.ok(cpu.alive);
+});
+
+test('a CPU does not lay a bomb it cannot get away from', () => {
+  const w = emptyWorld(VERSUS);
+  const cpus = cpusFor(w, 1);
+  // Boxed into its corner by crates: a bomb would burn two of them, with nowhere to go.
+  const cpu = w.players[1]!;
+  const tx = tileOf(cpu.x);
+  const ty = tileOf(cpu.y);
+  w.tiles[idx(tx - 1, ty)] = CRATE;
+  w.tiles[idx(tx, ty - 1)] = CRATE;
+  place(w, 0, 1, 1);
+  for (let i = 0; i < 600; i++) {
+    tick(w, cpus);
+    assert.equal(w.bombs.length, 0);
+  }
+  assert.ok(cpu.alive);
+
+  // Given one more tile and a corner to hide round, it gets to work.
+  w.tiles[idx(tx - 1, ty)] = FLOOR;
+  w.tiles[idx(tx - 2, ty)] = CRATE;
+  w.tiles[idx(tx, ty - 1)] = FLOOR;
+  w.tiles[idx(tx, ty - 2)] = CRATE;
+  let laid = 0;
+  for (let i = 0; i < 600; i++) {
+    tick(w, cpus);
+    if (w.events.some((e) => e.type === 'bombPlaced')) laid++;
+  }
+  assert.ok(laid > 0);
+  assert.ok(cpu.alive);
+  assert.equal(w.tiles[idx(tx - 2, ty)], FLOOR, 'the crate is gone');
+});
+
+test('hunting: a CPU lays the bomb that leaves a rival nowhere to go', () => {
+  const w = emptyWorld(VERSUS);
+  const cpus = cpusFor(w, 1);
+  // The human stands at the end of a blind alley: the top-left corner, shut in from below.
+  w.tiles[idx(1, 2)] = CRATE;
+  place(w, 0, 1, 1);
+  place(w, 1, 3, 1);
+  let laidAt = -1;
+  for (let i = 0; i < 400 && w.players[0]!.alive; i++) {
+    tick(w, cpus);
+    if (laidAt < 0 && w.events.some((e) => e.type === 'bombPlaced')) laidAt = i;
+  }
+  assert.ok(laidAt >= 0 && laidAt < 30, 'at once, not after wandering about');
+  assert.equal(w.players[0]!.alive, false);
+  assert.ok(w.players[1]!.alive);
+});
+
+test('farming: left alone, a CPU of any level clears crates and collects pickups without knocking itself out', (t) => {
+  const rounds = 40;
+  const cleared: number[] = [];
+  for (let level = 1; level <= TOP; level++) {
+    let burned = 0;
+    let collected = 0;
+    const out: number[] = [];
+    for (let seed = 1; seed <= rounds; seed++) {
+      const before = crates(createWorld(seed));
+      // Forty seconds against a human who never moves, in the far corner.
+      const w = play(seed, ['cpu', 'human', 'off', 'off'], { until: START + 40 * TICK_HZ, levels: level });
+      const cpu = w.players[0]!;
+      if (!cpu.alive) out.push(seed);
+      burned += before - crates(w);
+      collected += Object.values(cpu.pickups).reduce((a, b) => a + b, 0);
+    }
+    t.diagnostic(`level ${level}: ${(burned / rounds).toFixed(1)} crates and ${(collected / rounds).toFixed(1)} pickups in 40 s; knocked out in seeds [${out.join(' ')}]`);
+    // A jinx that makes it drop bombs as it walks can still be the end of it, now and then.
+    assert.ok(out.length <= 2, `level ${level}: knocked out by its own bombs in seeds ${out.join(' ')}`);
+    assert.ok(burned / rounds > 8, `level ${level}: only ${(burned / rounds).toFixed(1)} crates a round`);
+    assert.ok(collected / rounds > 1, `level ${level}: only ${(collected / rounds).toFixed(1)} pickups a round`);
+    cleared.push(burned);
+  }
+  assert.ok(cleared[TOP - 1]! > cleared[0]! * 1.5, 'the top level gets through far more than level 1');
+});
+
+test('hunting: with no crates in the way, a top-level CPU finds and knocks out a rival who stands still', () => {
+  const rounds = 30;
+  let won = 0;
+  for (let seed = 1; seed <= rounds; seed++) {
+    const w = emptyWorld(VERSUS);
+    const cpus = cpusFor(w, seed);
+    // Thirty seconds: long before the closing arena could do the job for it.
+    for (let i = 0; i < 30 * TICK_HZ && w.players[0]!.alive; i++) tick(w, cpus);
+    if (!w.players[0]!.alive && w.players[1]!.alive) won++;
+  }
+  assert.ok(won >= rounds * 0.9, `knocked the rival out in ${won} of ${rounds}`);
+});
+
+test('levels: the default is 2, and in a duel the stronger level wins more often', (t) => {
+  assert.equal(CPU_LEVEL_DEFAULT, 2);
+  assert.equal(TOP, 4, 'level 5 is a place kept for a stronger CPU still to come');
+  assert.equal(createCpu(1, 0).level, CPU_LEVEL_DEFAULT);
+  const rounds = 60;
+  for (const [strong, weak] of [[4, 1], [4, 2], [3, 1], [2, 1]] as const) {
+    let stronger = 0;
+    let weaker = 0;
+    for (let seed = 1; seed <= rounds; seed++) {
+      // Swap corners half-way, so that the corner is not what decides it.
+      const strongSeat = seed % 2;
+      const levels = strongSeat === 0 ? [strong, weak] : [weak, strong];
+      const w = play(seed, ['cpu', 'cpu', 'off', 'off'], { levels });
+      if (w.result!.winner === strongSeat) stronger++;
+      else if (w.result!.winner !== null) weaker++;
+    }
+    t.diagnostic(`level ${strong} against level ${weak}: ${stronger} to ${weaker}, ${rounds - stronger - weaker} drawn`);
+    assert.ok(stronger > weaker * 1.5, `level ${strong} against level ${weak}: ${stronger} to ${weaker}`);
+  }
+});
+
+test('the same seed plays out the same way', () => {
+  const seats: SeatKind[] = ['cpu', 'cpu', 'cpu', 'cpu'];
+  const endings = new Set<string>();
+  for (const setup of [undefined, { mode: 'ctf', teams: [0, 1, 0, 1] }] as (RoundSetup | undefined)[]) {
+    for (const seed of [3, 4, 5]) {
+      const a = play(seed, seats, { levels: [1, 2, 3, 4], setup });
+      const b = play(seed, seats, { levels: [1, 2, 3, 4], setup });
+      assert.equal(a.tick, b.tick);
+      assert.deepEqual(a.result, b.result);
+      assert.deepEqual(a.tiles, b.tiles);
+      const where = (w: World): unknown => [w.players.map((p) => [p.x, p.y, p.alive]), w.flag && [w.flag.tx, w.flag.ty, w.flag.state]];
+      assert.deepEqual(where(a), where(b));
+      endings.add(JSON.stringify([a.tick, where(a)]));
+    }
+  }
+  assert.equal(endings.size, 6, 'and different seeds differently');
+});
+
+test('capture the flag: a CPU sends the flag towards its own corner, not away from it', () => {
+  // Seat 1's team has the bottom-right corner. The flag is in the middle; no crates.
+  let towards = 0;
+  let away = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const w = createWorld(seed, ['human', 'cpu', 'off', 'off'], { mode: 'ctf' });
+    w.tick = START;
+    for (let i = 0; i < w.tiles.length; i++) {
+      if (w.tiles[i] === CRATE) w.tiles[i] = FLOOR;
+      w.hidden[i] = -1;
+    }
+    const cpus = cpusFor(w, seed);
+    const home = w.homes[1]!;
+    const far = (): number => Math.abs(w.flag!.tx - (home % 17)) + Math.abs(w.flag!.ty - Math.floor(home / 17));
+    const before = far();
+    // Until the flag has come down from its first jump (or half a minute has gone).
+    let jumped = false;
+    for (let i = 0; i < 30 * TICK_HZ && w.phase === 'playing'; i++) {
+      tick(w, cpus);
+      if (w.events.some((e) => e.type === 'flagJump')) jumped = true;
+      if (jumped && w.flag!.state !== 'air') break;
+    }
+    if (far() < before || w.scored === 1) towards++;
+    else if (far() > before) away++;
+  }
+  assert.ok(towards >= 16, `towards its corner in ${towards} of 20 rounds, away in ${away}`);
+  assert.equal(away, 0);
+});
+
+test('capture the flag: CPU rounds all end, break no rule, and mostly end with a capture', (t) => {
+  const seats: SeatKind[] = ['cpu', 'cpu', 'cpu', 'cpu'];
+  const rounds = 60;
+  for (const [what, teams] of [['four alone', [0, 1, 2, 3]], ['two against two', [0, 1, 0, 1]]] as const) {
+    let captures = 0;
+    let lastStanding = 0;
+    let draws = 0;
+    const wins = new Map<number, number>();
+    for (let seed = 1; seed <= rounds; seed++) {
+      const w = play(seed, seats, { setup: { mode: 'ctf', teams }, each: (w) => checkRules(w, seed) });
+      assert.equal(w.phase, 'over', `${what}, seed ${seed}: still going at tick ${w.tick}`);
+      const winner = w.result!.winner;
+      if (w.scored >= 0) captures++;
+      else if (winner !== null) lastStanding++;
+      else draws++;
+      if (winner !== null) wins.set(winner, (wins.get(winner) ?? 0) + 1);
+    }
+    t.diagnostic(`${what}: ${captures} captures, ${lastStanding} by last team standing, ${draws} drawn; by team ${JSON.stringify([...wins])}`);
+    assert.ok(captures > rounds * 0.6, `${what}: only ${captures} captures`);
+    assert.ok(draws < rounds * 0.1, `${what}: ${draws} draws`);
+    for (const n of wins.values()) assert.ok(n < rounds * 0.75, `${what}: one team takes nearly everything`);
+  }
+});
+
+test('every level plays whole rounds without breaking a rule', (t) => {
+  const seats: SeatKind[] = ['cpu', 'cpu', 'cpu', 'cpu'];
+  const rounds = 40;
+  for (let level = 1; level < TOP; level++) {
+    let draws = 0;
+    for (let seed = 1; seed <= rounds; seed++) {
+      const w = play(seed, seats, { levels: level, each: (w) => checkRules(w, seed) });
+      assert.equal(w.phase, 'over', `level ${level} seed ${seed}: still going at tick ${w.tick}`);
+      if (w.result!.winner === null) draws++;
+    }
+    t.diagnostic(`level ${level}: ${draws} of ${rounds} rounds drawn`);
+  }
+});
+
+test(`soak: ${SOAK} rounds of four top-level CPUs all end, break no rule, and mostly have a winner`, (t) => {
+  const seats: SeatKind[] = ['cpu', 'cpu', 'cpu', 'cpu'];
+  const wins = [0, 0, 0, 0];
+  let draws = 0;
+  let seconds = 0;
+  let early = 0;
+  let timeUps = 0;
+  for (let seed = 1; seed <= SOAK; seed++) {
+    let firstOut = -1;
+    const w = play(seed, seats, {
+      each: (w) => {
+        checkRules(w, seed);
+        if (firstOut < 0 && w.events.some((e) => e.type === 'death')) firstOut = w.tick;
+        if (w.events.some((e) => e.type === 'timeUp')) timeUps++;
+      },
+    });
+    assert.equal(w.phase, 'over', `seed ${seed}: still going at tick ${w.tick}`);
+    if (w.result!.winner === null) draws++;
+    else wins[w.result!.winner]!++;
+    seconds += w.tick / TICK_HZ;
+    if (firstOut >= 0 && firstOut < START + 10 * TICK_HZ) early++;
+  }
+  t.diagnostic(
+    `wins by seat ${wins.join(' ')}, draws ${draws} (${timeUps} by time up), ${(seconds / SOAK).toFixed(0)} s a round, someone out in the first 10 s in ${early} rounds`,
+  );
+  assert.ok(draws < SOAK * 0.4, `${draws} draws`);
+  for (const n of wins) assert.ok(n > SOAK * 0.1 && n < SOAK * 0.35, `no corner is favoured: ${wins.join(' ')}`);
+  assert.ok(early < SOAK * 0.05, `${early} rounds with a knock-out in the first ten seconds`);
+});

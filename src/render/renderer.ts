@@ -4,13 +4,39 @@
  * the finished picture enlarged by a whole factor with hard pixel edges.
  */
 
-import { COLS, POWERUPS, POWERUP_LABELS, ROWS, TILE, TUNING } from '../config.ts';
-import { CRATE, DOWN, FLOOR, LEFT, UP, idx } from '../sim/world.ts';
-import type { Bomb, GameEvent, Player, RoundResult, World } from '../sim/world.ts';
-import { drawSmallNumber, drawTextCentred } from './font.ts';
+import { COLS, JINX_LABELS, POWERUP_LABELS, ROWS, SEATS, TICK_HZ, TILE, TUNING } from '../config.ts';
+import type { Match } from '../match.ts';
 import {
+  MAX_LEVEL,
+  MAX_ROUNDS,
+  MIN_LEVEL,
+  MIN_ROUNDS,
+  MODES,
+  MODE_LABELS,
+  ROW_LEVEL,
+  ROW_MODE,
+  ROW_ROUNDS,
+  ROW_START,
+  ROW_TEAMS,
+  SEAT_CHOICES,
+  SEAT_CHOICE_LABELS,
+  TEAM_SETS,
+  canStart,
+  teamOfSeat,
+} from '../menu.ts';
+import type { Menu } from '../menu.ts';
+import { CRATE, DOWN, FLOOR, LEFT, UP, WALL, hasStarted, idx, isClosingIn, playerInSeat } from '../sim/world.ts';
+import type { Bomb, Flag, GameEvent, Player, World } from '../sim/world.ts';
+import { drawText, drawTextCentred, textWidth } from './font.ts';
+import {
+  ANGEL_H,
+  ANGEL_PAD,
+  ANGEL_W,
   BOMB_H,
   BOMB_W,
+  FLAG_H,
+  FLAG_W,
+  HEAD_H,
   HEAD_W,
   HERO_BACK,
   HERO_FRONT,
@@ -26,6 +52,8 @@ import {
   TILE_SHADE,
   TILE_SHADE_ALT,
   TILE_WALL,
+  colourOfLook,
+  lookOf,
 } from './sprites.ts';
 import type { Sprites } from './sprites.ts';
 
@@ -52,8 +80,35 @@ const BLAST_STEP_LEVEL = [0, 1, 2, 3, 4, 3, 2, 1, 0];
 const CRATE_BURN_AT = [2, 14, 24, 32];
 
 const HUD_BG = '#181830';
-const RESULT_TEXT: Record<RoundResult, string> = { win: 'YOU WIN!', lose: 'KNOCKED OUT!', draw: 'DRAW!' };
-const RESULT_COLOUR: Record<RoundResult, string> = { win: '#f8c820', lose: '#f04030', draw: '#a0a8c8' };
+const PANEL = '#283058';
+const PANEL_EDGE = '#404878';
+const DIM = '#5c6488';
+const PALE = '#c0c8e8';
+const GOLD = '#f8c820';
+const RED = '#f04030';
+const DRAW_COLOUR = '#a0a8c8';
+/** Where each seat's face sits in the status bar: two either side of the clock. */
+const HUD_SEAT_X = [6, 40, 184, 218];
+/** How high a punched bomb rises, and one that is bouncing on. Measured: about 16 and 8 px. */
+const PUNCH_RISE = 16;
+const BOUNCE_RISE = 8;
+/** Pixels a dropping wall block falls each tick. */
+const BLOCK_FALL = 3;
+/** Knocked out: ticks of white flash before the angel rises. */
+const KNOCK_FLASH = 16;
+/** How long "HURRY!" and "TIME UP!" stay up, in frames. Measured for the first: about 193. */
+const BANNER_FRAMES = 193;
+/** How high the flag rises on a jump, and on a bounce. */
+const FLAG_RISE = 22;
+const FLAG_BOUNCE_RISE = 10;
+
+/** Which of a team's players this is: 0 for the first in seat order. It picks the shade of the team's colour. */
+const memberOf = (w: World, p: Player): number => w.players.filter((q) => q.team === p.team).indexOf(p);
+const lookOfPlayer = (w: World, p: Player): number => lookOf(p.team, memberOf(w, p));
+
+const isBorderTile = (tx: number, ty: number): boolean => tx === 0 || ty === 0 || tx === COLS - 1 || ty === ROWS - 1;
+/** Border wall and pillars: the part of the arena that is painted once. */
+const isBuiltIn = (tx: number, ty: number): boolean => isBorderTile(tx, ty) || (tx % 2 === 0 && ty % 2 === 0);
 
 /** Which lawn tile goes where: two variants in a checkerboard, each with a shaded twin. */
 function floorCell(tx: number, ty: number, shaded: boolean): number {
@@ -92,6 +147,10 @@ export class Renderer {
   private floaters: Floater[] = [];
   private lastTime = 0;
   private frame = 0;
+  /** "HURRY!", "TIME UP!" and the like across the arena, its colour, and the frames it has left. */
+  private banner = '';
+  private bannerColour = RED;
+  private bannerFrames = 0;
 
   constructor(canvas: HTMLCanvasElement, sprites: Sprites) {
     this.canvas = canvas;
@@ -118,6 +177,7 @@ export class Renderer {
   reset(): void {
     this.particles.length = 0;
     this.floaters.length = 0;
+    this.bannerFrames = 0;
   }
 
   private tile(g: CanvasRenderingContext2D, cell: number, tx: number, ty: number): void {
@@ -129,13 +189,11 @@ export class Renderer {
     canvas.width = COLS * T;
     canvas.height = ROWS * T;
     const g = canvas.getContext('2d')!;
-    const border = (tx: number, ty: number): boolean => tx === 0 || ty === 0 || tx === COLS - 1 || ty === ROWS - 1;
-    const solid = (tx: number, ty: number): boolean => border(tx, ty) || (tx % 2 === 0 && ty % 2 === 0);
     for (let ty = 0; ty < ROWS; ty++) {
       for (let tx = 0; tx < COLS; tx++) {
-        if (border(tx, ty)) this.tile(g, TILE_WALL, tx, ty);
-        else if (solid(tx, ty)) this.tile(g, TILE_PILLAR, tx, ty);
-        else this.tile(g, floorCell(tx, ty, solid(tx, ty - 1)), tx, ty);
+        if (isBorderTile(tx, ty)) this.tile(g, TILE_WALL, tx, ty);
+        else if (isBuiltIn(tx, ty)) this.tile(g, TILE_PILLAR, tx, ty);
+        else this.tile(g, floorCell(tx, ty, isBuiltIn(tx, ty - 1)), tx, ty);
       }
     }
     // A dark lip where the wall meets the lawn.
@@ -151,10 +209,17 @@ export class Renderer {
 
   /** Turn what just happened in the simulation into debris, sparkles and labels. */
   handleEvents(w: World): void {
-    for (const e of w.events) this.handleEvent(e);
+    for (const e of w.events) this.handleEvent(w, e);
   }
 
-  private handleEvent(e: GameEvent): void {
+  private say(text: string, colour: string = RED): void {
+    this.banner = text;
+    this.bannerColour = colour;
+    this.bannerFrames = BANNER_FRAMES;
+  }
+
+  private handleEvent(w: World, e: GameEvent): void {
+    const teamColour = (seat: number): string => PLAYER_COLOURS[playerInSeat(w, seat)?.team ?? seat]!.css;
     const cx = 'tx' in e ? e.tx * T + T / 2 : 0;
     const cy = 'ty' in e ? e.ty * T + T / 2 : 0;
     switch (e.type) {
@@ -164,16 +229,61 @@ export class Renderer {
       case 'itemBurned':
         this.burst(cx, cy, 6, 30, 0.5, ['#707888', '#a0a8b8', '#404850'], 2, -40);
         break;
+      case 'itemDropped':
+        this.burst(cx, cy, 5, 40, 0.3, ['#ffffff', '#f8e060'], 1, 0);
+        break;
       case 'pickup':
         this.burst(cx, cy, 8, 55, 0.35, ['#ffffff', '#f8e060', '#a0f0f8'], 1, 0);
-        this.floaters.push({ x: cx, y: cy - 4, text: POWERUP_LABELS[e.kind], age: 0, colour: '#ffffff' });
+        // A jinx names its handicap instead (see 'jinxed').
+        if (e.kind !== 'jinx') this.floaters.push({ x: cx, y: cy - 4, text: POWERUP_LABELS[e.kind], age: 0, colour: '#ffffff' });
+        break;
+      case 'jinxed':
+        this.burst(e.x / SUB, e.y / SUB - 6, 10, 50, 0.5, ['#9048d8', '#c890f8', '#402068'], 2, -60);
+        this.floaters.push({ x: e.x / SUB, y: e.y / SUB - 12, text: JINX_LABELS[e.jinx], age: 0, colour: '#d8a0ff' });
+        break;
+      case 'shieldUsed':
+        this.burst(e.x / SUB, e.y / SUB - 6, 12, 70, 0.4, ['#4088f8', '#ffffff', '#a0d0ff'], 2, 0);
+        this.floaters.push({ x: e.x / SUB, y: e.y / SUB - 12, text: 'Shield', age: 0, colour: '#a0d0ff' });
+        break;
+      case 'kick':
+      case 'bombLanded':
+      case 'bounce':
+        this.burst(cx, cy + 5, 4, 30, 0.25, ['#d8e0b0', '#90a868'], 1, -30);
+        break;
+      case 'wallDrop':
+        this.burst(cx, cy + 4, 8, 55, 0.35, ['#a0a8b8', '#707888', '#d0d8e0'], 2, 160);
+        break;
+      case 'hurry':
+        this.say('HURRY!');
+        break;
+      case 'timeUp':
+        this.say('TIME UP!');
+        break;
+      case 'suddenDeath':
+        this.say('SUDDEN DEATH!');
+        break;
+      case 'flagJump':
+        this.burst(cx, cy, 8, 60, 0.35, ['#ffffff', '#ff60b0', '#f8e060'], 2, 60);
+        break;
+      case 'flagLand':
+        this.burst(cx, cy + 5, 5, 30, 0.25, ['#d8e0b0', '#90a868'], 1, -30);
+        break;
+      case 'capture':
+        this.say(`${PLAYER_COLOURS[e.team]!.name} SCORES!`, PLAYER_COLOURS[e.team]!.css);
+        this.burst(cx, cy, 30, 110, 0.9, [PLAYER_COLOURS[e.team]!.css, '#ffffff', '#f8e060'], 2, 120);
+        break;
+      case 'respawn':
+        this.burst(e.x / SUB, e.y / SUB - 6, 12, 60, 0.4, [teamColour(e.player), '#ffffff', '#a0f0f8'], 1, 0);
         break;
       case 'death':
-        this.burst(e.x / SUB, e.y / SUB - 6, 14, 75, 0.6, [PLAYER_COLOURS[e.player]!.css, '#ffffff', '#f8e060'], 2, 120);
+        this.burst(e.x / SUB, e.y / SUB - 6, 14, 75, 0.6, [teamColour(e.player), '#ffffff', '#f8e060'], 2, 120);
         break;
       case 'explosion':
       case 'bombPlaced':
       case 'crateBurning':
+      case 'punch':
+      case 'detonate':
+      case 'jinxOver':
       case 'roundOver':
         break;
       default:
@@ -214,7 +324,7 @@ export class Renderer {
    * @param blend how far we are between the previous tick and the current one, 0..1
    * @param time  seconds, for effects that are not tied to the simulation
    */
-  draw(w: World, blend: number, time: number): void {
+  draw(w: World, match: Match, blend: number, time: number): void {
     const dt = Math.min(0.05, Math.max(0, time - this.lastTime));
     this.lastTime = time;
     this.frame++;
@@ -230,12 +340,21 @@ export class Renderer {
     g.clip();
     g.translate(ORIGIN_X, ORIGIN_Y);
     g.drawImage(this.background, 0, 0);
+    this.drawGoals(w);
     this.drawTiles(w);
     this.drawFlames(w);
 
-    // Bombs and players, back to front.
+    // Bombs, players and the flag, back to front. Whatever is in the air goes over what is under it.
     const things: { y: number; draw: () => void }[] = [];
-    for (const b of w.bombs) things.push({ y: b.ty * T + T / 2, draw: () => this.drawBomb(b) });
+    const flag = w.flag;
+    if (flag && flag.state !== 'gone') {
+      const y = Math.floor((flag.prevY + (flag.y - flag.prevY) * blend) / SUB) + (flag.state === 'air' ? T : 0);
+      things.push({ y, draw: () => this.drawFlag(w, flag, blend) });
+    }
+    for (const b of w.bombs) {
+      const y = Math.floor((b.prevY + (b.y - b.prevY) * blend) / SUB) + (b.state === 'air' ? T : 0);
+      things.push({ y, draw: () => this.drawBomb(b, blend) });
+    }
     for (const p of w.players) {
       const y = Math.floor((p.prevY + (p.y - p.prevY) * blend) / SUB);
       things.push({ y, draw: () => this.drawPlayer(w, p, blend) });
@@ -243,17 +362,60 @@ export class Renderer {
     things.sort((a, b) => a.y - b.y);
     for (const t of things) t.draw();
 
+    this.drawFallingBlock(w);
     this.drawParticles(dt);
     this.drawFloaters(dt);
     g.restore();
 
-    this.drawHud(w);
-    if (w.tick <= TUNING.roundStartTicks) {
+    this.drawHud(w, match);
+    const centreY = HUD_H + (SCREEN_H - HUD_H) / 2 - 7;
+    if (!hasStarted(w)) {
       // Nobody can move yet.
       const text = w.tick <= TUNING.roundStartTicks - 32 ? 'READY' : 'GO!';
-      drawTextCentred(g, text, SCREEN_W / 2, HUD_H + (SCREEN_H - HUD_H) / 2 - 7, '#ffffff', 2);
+      drawTextCentred(g, text, SCREEN_W / 2, centreY, '#ffffff', 2);
     }
-    if (w.phase === 'over' && w.result) this.drawResult(w.result);
+    if (this.bannerFrames > 0) {
+      this.bannerFrames--;
+      if (w.phase !== 'over' && this.frame % 16 < 10) drawTextCentred(g, this.banner, SCREEN_W / 2, centreY, this.bannerColour, 2);
+    }
+    if (w.phase === 'over' && w.result) this.drawResult(w, match);
+  }
+
+  /** Capture the flag: each team's goal, as a gate in its colour set in the outer wall. */
+  private drawGoals(w: World): void {
+    if (w.mode !== 'ctf') return;
+    const g = this.g;
+    for (let i = 0; i < w.goals.length; i++) {
+      const team = w.goals[i]!;
+      if (team < 0) continue;
+      const x = (i % COLS) * T;
+      const y = Math.floor(i / COLS) * T;
+      g.fillStyle = '#101020';
+      g.fillRect(x, y, T, T);
+      g.fillStyle = PLAYER_COLOURS[team]!.css;
+      g.fillRect(x + 1, y + 1, T - 2, T - 2);
+      g.fillStyle = '#101020';
+      g.fillRect(x + 4, y + 4, T - 8, T - 8);
+    }
+  }
+
+  /** The flag: fluttering on its tile, or in the air on an arc over its shadow. */
+  private drawFlag(w: World, f: Flag, blend: number): void {
+    const g = this.g;
+    let x = Math.floor((f.prevX + (f.x - f.prevX) * blend) / SUB);
+    let y = Math.floor((f.prevY + (f.y - f.prevY) * blend) / SUB);
+    let rise = 0;
+    if (f.state === 'air') {
+      // Over the outer wall it leaves on one side and comes in on the other.
+      x = ((x % (COLS * T)) + COLS * T) % (COLS * T);
+      y = ((y % (ROWS * T)) + ROWS * T) % (ROWS * T);
+      const at = Math.min(1, Math.max(0, (f.airTicks + blend) / Math.max(1, f.airTotal)));
+      rise = Math.floor(4 * (f.airTotal > TUNING.flagBounceTicks ? FLAG_RISE : FLAG_BOUNCE_RISE) * at * (1 - at));
+      g.fillStyle = 'rgba(0, 0, 0, 0.3)';
+      g.fillRect(x - 5, y + 5, 10, 2);
+    }
+    const frame = (w.tick >> 3) & 3;
+    g.drawImage(this.sprites.flag, frame * FLAG_W, 0, FLAG_W, FLAG_H, x - T / 2, y + T / 2 - FLAG_H - rise, FLAG_W, FLAG_H);
   }
 
   /** Crates, the shadows they cast, and pickups lying on the lawn. */
@@ -262,6 +424,11 @@ export class Renderer {
     for (let ty = 1; ty < ROWS - 1; ty++) {
       for (let tx = 1; tx < COLS - 1; tx++) {
         const i = idx(tx, ty);
+        if (w.tiles[i] === WALL) {
+          // A block dropped by the closing arena; the pillars are in the background.
+          if (!isBuiltIn(tx, ty)) this.tile(g, TILE_PILLAR, tx, ty);
+          continue;
+        }
         if (w.tiles[i] === CRATE) {
           const burning = w.burn[i]!;
           if (burning === 0) {
@@ -281,7 +448,8 @@ export class Renderer {
           continue;
         }
         if (w.tiles[i] !== FLOOR) continue;
-        if (w.tiles[idx(tx, ty - 1)] === CRATE) this.tile(g, floorCell(tx, ty, true), tx, ty);
+        const above = w.tiles[idx(tx, ty - 1)];
+        if (above === CRATE || (above === WALL && !isBuiltIn(tx, ty - 1))) this.tile(g, floorCell(tx, ty, true), tx, ty);
         const k = w.items[i]!;
         if (k >= 0) g.drawImage(this.sprites.items, k * T, 0, T, T, tx * T, ty * T, T, T);
       }
@@ -301,10 +469,44 @@ export class Renderer {
     }
   }
 
-  private drawBomb(b: Bomb): void {
+  /** The bomb sprite with its bottom-centre at (x, feet), in arena pixels. */
+  private bombSprite(b: Bomb, x: number, feet: number): void {
     // Pulse big, medium, small, medium: a new frame every 16 ticks (measured).
     const frame = [0, 1, 2, 1][(b.age >> 4) & 3]!;
-    this.g.drawImage(this.sprites.bomb, frame * BOMB_W, 0, BOMB_W, BOMB_H, b.tx * T, b.ty * T + T - BOMB_H, BOMB_W, BOMB_H);
+    const sheet = b.remote ? this.sprites.bombRemote : this.sprites.bomb;
+    this.g.drawImage(sheet, frame * BOMB_W, 0, BOMB_W, BOMB_H, x - BOMB_W / 2, feet - BOMB_H, BOMB_W, BOMB_H);
+  }
+
+  private drawBomb(b: Bomb, blend: number): void {
+    const g = this.g;
+    let x = Math.floor((b.prevX + (b.x - b.prevX) * blend) / SUB);
+    let y = Math.floor((b.prevY + (b.y - b.prevY) * blend) / SUB);
+    if (b.state !== 'air') {
+      this.bombSprite(b, x, y + T / 2);
+      return;
+    }
+    // In the air: an arc over its shadow. Over the outer wall it leaves on one side and
+    // comes in on the other.
+    x = ((x % (COLS * T)) + COLS * T) % (COLS * T);
+    y = ((y % (ROWS * T)) + ROWS * T) % (ROWS * T);
+    const at = Math.min(1, Math.max(0, (b.airTicks + blend) / Math.max(1, b.airTotal)));
+    const rise = Math.floor(4 * (b.airTotal > TUNING.bounceTicks ? PUNCH_RISE : BOUNCE_RISE) * at * (1 - at));
+    g.fillStyle = 'rgba(0, 0, 0, 0.3)';
+    g.fillRect(x - 4, y + 5, 8, 2);
+    this.bombSprite(b, x, y + T / 2 - rise);
+  }
+
+  /** The next wall block of the closing arena, on its way down, and its shadow. */
+  private drawFallingBlock(w: World): void {
+    // Not during the wait between "HURRY!" and the first block.
+    if (!isClosingIn(w) || w.phase !== 'playing' || w.closeWait > TUNING.closeInTicksPerTile) return;
+    const i = w.closeOrder[w.closeNext]!;
+    const tx = i % COLS;
+    const ty = Math.floor(i / COLS);
+    const g = this.g;
+    g.fillStyle = 'rgba(0, 0, 0, 0.3)';
+    g.fillRect(tx * T + 2, ty * T + 2, T - 4, T - 4);
+    g.drawImage(this.sprites.tiles, TILE_PILLAR * T, 0, T, T, tx * T, ty * T - (w.closeWait - 1) * BLOCK_FALL, T, T);
   }
 
   private drawPlayer(w: World, p: Player, blend: number): void {
@@ -313,15 +515,22 @@ export class Renderer {
     const x = Math.floor((p.prevX + (p.x - p.prevX) * blend) / SUB);
     const y = Math.floor((p.prevY + (p.y - p.prevY) * blend) / SUB);
     const top = y + T / 2 - h; // feet on the bottom edge of the tile
+    const look = lookOfPlayer(w, p);
 
     if (!p.alive) {
       if (p.deadTicks >= TUNING.deathTicks) return;
-      // Flash white, then blink away while drifting up.
-      const flashing = p.deadTicks < 24;
-      if (!flashing && (p.deadTicks >> 1) % 2 === 1) return;
-      const sheet = flashing && (p.deadTicks >> 2) % 2 === 0 ? this.sprites.heroFlash : this.sprites.heroes[p.id]!;
-      const rise = flashing ? 0 : Math.floor((p.deadTicks - 24) / 3);
-      g.drawImage(sheet, HERO_W, HERO_FRONT * h, HERO_W, h, x - HERO_W / 2, top - rise, HERO_W, h);
+      if (p.deadTicks < KNOCK_FLASH) {
+        // The hit: a white flash.
+        const sheet = (p.deadTicks >> 2) % 2 === 0 ? this.sprites.heroFlash : this.sprites.heroes[look]!;
+        g.drawImage(sheet, HERO_W, HERO_FRONT * h, HERO_W, h, x - HERO_W / 2, top, HERO_W, h);
+        return;
+      }
+      // Then up and away as an angel, half see-through (a flat 50 %, not a fade), wings beating.
+      const rise = Math.floor((p.deadTicks - KNOCK_FLASH) / 2);
+      const beat = (p.deadTicks >> 3) & 1;
+      g.globalAlpha = 0.5;
+      g.drawImage(this.sprites.angels[look]!, beat * ANGEL_W, 0, ANGEL_W, ANGEL_H, x - ANGEL_W / 2, top - ANGEL_PAD - rise, ANGEL_W, ANGEL_H);
+      g.globalAlpha = 1;
       return;
     }
 
@@ -331,40 +540,47 @@ export class Renderer {
     g.fillRect(x - 7, y + 6, 14, 2);
     g.fillRect(x - 5, y + 8, 10, 1);
 
+    // A shield that has just been used up: blink. A jinx: flicker purple - or, for the
+    // "unseen" one, show for two ticks in every sixteen.
+    const hidden = (p.invulnTicks > 0 && (w.tick >> 1) % 2 === 1) || (p.jinx === 'unseen' && (w.tick & 15) >= 2);
+    const sheet = p.jinx !== null && (w.tick >> 2) % 2 === 0 ? this.sprites.heroJinx : this.sprites.heroes[look]!;
     const row = p.facing === UP ? HERO_BACK : p.facing === DOWN ? HERO_FRONT : HERO_SIDE;
     // Step, stand, other step, stand - a new pose every 7 ticks.
     const col = p.moving ? [0, 1, 2, 1][Math.floor(p.walkTicks / 7) & 3]! : 1;
-    if (p.facing === LEFT) {
+    if (hidden) {
+      // nothing this frame
+    } else if (p.facing === LEFT) {
       g.save();
       g.translate(x, 0);
       g.scale(-1, 1);
-      g.drawImage(this.sprites.heroes[p.id]!, col * HERO_W, row * h, HERO_W, h, -HERO_W / 2, top, HERO_W, h);
+      g.drawImage(sheet, col * HERO_W, row * h, HERO_W, h, -HERO_W / 2, top, HERO_W, h);
       g.restore();
     } else {
-      g.drawImage(this.sprites.heroes[p.id]!, col * HERO_W, row * h, HERO_W, h, x - HERO_W / 2, top, HERO_W, h);
+      g.drawImage(sheet, col * HERO_W, row * h, HERO_W, h, x - HERO_W / 2, top, HERO_W, h);
     }
 
-    // Point out the human for the first few seconds of a round.
-    if (p.id === 0 && w.tick < 240 && (w.tick < 180 || (w.tick >> 3) % 2 === 0)) {
-      this.drawYouMarker(x, top, y + T / 2, (w.tick >> 4) % 2);
+    // Point out the humans for the first few seconds of a round.
+    if (!p.cpu && w.tick < 240 && (w.tick < 180 || (w.tick >> 3) % 2 === 0)) {
+      const alone = w.players.filter((q) => !q.cpu).length === 1;
+      this.drawMarker(alone ? 'YOU' : `P${p.id + 1}`, PLAYER_COLOURS[p.team]!.css, x, top, y + T / 2, (w.tick >> 4) % 2);
     }
   }
 
-  /** "YOU" and an arrow: above the head, or under the feet when the status bar is in the way. */
-  private drawYouMarker(x: number, top: number, feet: number, bob: number): void {
+  /** A label and an arrow: above the head, or under the feet when the status bar is in the way. */
+  private drawMarker(text: string, colour: string, x: number, top: number, feet: number, bob: number): void {
     const g = this.g;
     const ceiling = HUD_H - ORIGIN_Y; // the status bar's lower edge, in arena pixels
     const above = top - 15 >= ceiling;
     const arrowY = above ? top - 5 - bob : feet + 2 + bob;
     const textY = above ? top - 14 - bob : feet + 8 + bob;
-    for (const [colour, grow] of [['#101020', 1], ['#ffffff', 0]] as const) {
-      g.fillStyle = colour;
+    for (const [fill, grow] of [['#101020', 1], [colour, 0]] as const) {
+      g.fillStyle = fill;
       for (let r = 0; r < 4; r++) {
         const half = above ? 3 - r : r; // a triangle pointing at the player
         g.fillRect(x - half - grow, arrowY + r - grow, half * 2 + 1 + grow * 2, 1 + grow * 2);
       }
     }
-    drawTextCentred(g, 'YOU', x, textY, '#ffffff');
+    drawTextCentred(g, text, x, textY, '#ffffff');
   }
 
   private drawParticles(dt: number): void {
@@ -391,58 +607,201 @@ export class Renderer {
 
   // ------------------------------------------------------------------- hud
 
-  private drawHud(w: World): void {
+  /**
+   * A face on a plate in its team's colour. 'out' is a red cross on a dark plate, for
+   * someone knocked out; 'empty' is the dark plate alone, for a seat nobody has taken.
+   */
+  private drawFace(look: number, x: number, y: number, how: 'up' | 'out' | 'empty'): void {
+    const g = this.g;
+    g.fillStyle = how === 'up' ? colourOfLook(look).css : '#404050';
+    g.fillRect(x - 1, y - 1, HEAD_W + 2, HEAD_H + 2);
+    g.fillStyle = how === 'up' ? PANEL : '#202030';
+    g.fillRect(x, y, HEAD_W, HEAD_H);
+    if (how === 'up') g.drawImage(this.sprites.heads[look]!, x, y);
+    if (how !== 'out') return;
+    g.fillStyle = RED;
+    for (let n = 0; n < 8; n++) {
+      g.fillRect(x + 4 + n, y + 2 + n, 2, 2);
+      g.fillRect(x + 11 - n, y + 2 + n, 2, 2);
+    }
+  }
+
+  /** Faces with their team's rounds won, two either side of the clock. */
+  private drawHud(w: World, match: Match): void {
     const g = this.g;
     g.fillStyle = HUD_BG;
     g.fillRect(0, 0, SCREEN_W, HUD_H);
-    g.fillStyle = '#404878';
+    g.fillStyle = PANEL_EDGE;
     g.fillRect(0, HUD_H - 1, SCREEN_W, 1);
 
-    // The four faces, each on a plate in the player's colour.
     for (const p of w.players) {
-      const x = 4 + p.id * 20;
-      g.fillStyle = p.alive ? PLAYER_COLOURS[p.id]!.css : '#404050';
-      g.fillRect(x - 1, 0, HEAD_W + 2, HUD_H);
-      g.fillStyle = p.alive ? '#283058' : '#202030';
-      g.fillRect(x, 1, HEAD_W, HUD_H - 2);
+      const x = HUD_SEAT_X[p.id]!;
+      const look = lookOfPlayer(w, p);
       if (p.alive) {
-        g.drawImage(this.sprites.heads[p.id]!, x, 1);
+        this.drawFace(look, x, 1, 'up');
+      } else if (p.respawnIn > 0) {
+        // Capture the flag: seconds until they are back.
+        this.drawFace(look, x, 1, 'empty');
+        drawTextCentred(g, String(Math.ceil(p.respawnIn / TICK_HZ)), x + HEAD_W / 2, 4, PLAYER_COLOURS[p.team]!.css);
       } else {
-        // Knocked out: a red cross on an empty plate.
-        g.fillStyle = '#f04030';
-        for (let n = 0; n < 8; n++) {
-          g.fillRect(x + 4 + n, 3 + n, 2, 2);
-          g.fillRect(x + 11 - n, 3 + n, 2, 2);
-        }
+        this.drawFace(look, x, 1, 'out');
       }
+      drawText(g, String(match.wins[p.team]!), x + HEAD_W + 4, 5, p.alive ? '#ffffff' : DIM);
     }
 
-    // What the human has picked up: every kind has its own place.
-    const human = w.players[0]!;
-    POWERUPS.forEach((kind, n) => {
-      const count = human.pickups[kind];
-      if (count === 0) return;
-      const x = 92 + n * T;
-      g.drawImage(this.sprites.items, n * T, 0, T, T, x, 0, T, T);
-      if (count > 1) drawSmallNumber(g, count, x + T - 1, 9, '#ffffff');
-    });
+    // The clock: whole seconds left, rounded up, so it reads 2:00 until a second has gone.
+    const seconds = Math.ceil(w.clock / TICK_HZ);
+    const text = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    const closing = isClosingIn(w) || w.clock === 0;
+    if (!closing || this.frame % 30 < 20) drawTextCentred(g, text, SCREEN_W / 2, 5, closing || seconds <= 10 ? RED : '#ffffff');
   }
 
-  private drawResult(result: RoundResult): void {
+  /** A window on the game screen: dark outline, a coloured frame, a panel inside. */
+  private drawWindow(x: number, y: number, w: number, h: number, frame: string): void {
     const g = this.g;
-    const w = 168;
-    const h = 52;
-    const x = (SCREEN_W - w) / 2;
-    const y = HUD_H + (SCREEN_H - HUD_H - h) / 2;
     g.fillStyle = '#101020';
     g.fillRect(x - 1, y - 1, w + 2, h + 4);
-    g.fillStyle = RESULT_COLOUR[result];
+    g.fillStyle = frame;
     g.fillRect(x, y, w, h);
-    g.fillStyle = '#283058';
+    g.fillStyle = PANEL;
     g.fillRect(x + 2, y + 2, w - 4, h - 4);
     g.fillStyle = '#384478';
     g.fillRect(x + 2, y + 2, w - 4, 1);
-    drawTextCentred(g, RESULT_TEXT[result], SCREEN_W / 2, y + 11, '#ffffff', 2);
-    if (this.frame % 60 < 40) drawTextCentred(g, 'PRESS ANY KEY', SCREEN_W / 2, y + 35, '#c0c8e8');
+  }
+
+  /** End of a round: who took it, and the score so far, a face for each team. */
+  private drawResult(world: World, match: Match): void {
+    const g = this.g;
+    const winner = world.result!.winner;
+    const w = 184;
+    const h = 94;
+    const x = (SCREEN_W - w) / 2;
+    const y = HUD_H + (SCREEN_H - HUD_H - h) / 2;
+    const colour = winner === null ? DRAW_COLOUR : PLAYER_COLOURS[winner]!.css;
+    this.drawWindow(x, y, w, h, colour);
+
+    // A capture "scores"; being the last one standing "wins".
+    const title = winner === null ? 'DRAW!' : `${PLAYER_COLOURS[winner]!.name} ${world.scored >= 0 ? 'SCORES' : 'WINS'}!`;
+    drawTextCentred(g, title, SCREEN_W / 2, y + 9, '#ffffff', 2);
+    const champion = match.champion !== null;
+    if (champion) drawTextCentred(g, 'AND TAKES THE MATCH!', SCREEN_W / 2, y + 29, GOLD);
+
+    const teams: number[] = [];
+    for (const p of world.players) if (!teams.includes(p.team)) teams.push(p.team);
+    const pitch = 40;
+    let sx = SCREEN_W / 2 - (teams.length * pitch) / 2 + 6;
+    for (const team of teams) {
+      this.drawFace(lookOf(team, 0), sx, y + 43, 'up');
+      drawText(g, String(match.wins[team]!), sx + HEAD_W + 4, y + 47, team === winner ? GOLD : '#ffffff');
+      sx += pitch;
+    }
+    drawTextCentred(g, `FIRST TO ${match.roundsToWin}`, SCREEN_W / 2, y + 64, DIM);
+    if (this.frame % 60 < 40) drawTextCentred(g, champion ? 'PRESS ANY KEY FOR THE MENU' : 'PRESS ANY KEY', SCREEN_W / 2, y + 78, PALE);
+  }
+
+  // ----------------------------------------------------------------- title
+
+  /** The title screen: the logo over the garden, the four raccoons marking time. */
+  drawTitle(time: number): void {
+    this.lastTime = time;
+    this.frame++;
+    const g = this.g;
+    const h = this.sprites.heroH;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.imageSmoothingEnabled = false;
+    g.drawImage(this.background, ORIGIN_X, ORIGIN_Y - T);
+    const logo = this.sprites.logo;
+    g.drawImage(logo, Math.floor((SCREEN_W - logo.width) / 2), 44);
+
+    // Step, stand, other step, stand - on the spot, each a little out of time with the next.
+    for (let n = 0; n < PLAYER_COLOURS.length; n++) {
+      const x = 50 + n * 52;
+      const col = [0, 1, 2, 1][((this.frame >> 3) + n) & 3]!;
+      g.fillStyle = 'rgba(0, 0, 0, 0.3)';
+      g.fillRect(x - 7, 150, 14, 2);
+      g.drawImage(this.sprites.heroes[lookOf(n, 0)]!, col * HERO_W, HERO_FRONT * h, HERO_W, h, x - HERO_W / 2, 152 - h, HERO_W, h);
+      if (n > 0) {
+        const pulse = [0, 1, 2, 1][((this.frame >> 4) + n) & 3]!;
+        g.drawImage(this.sprites.bomb, pulse * BOMB_W, 0, BOMB_W, BOMB_H, x - 26 - BOMB_W / 2, 152 - BOMB_H, BOMB_W, BOMB_H);
+      }
+    }
+    if (this.frame % 60 < 40) drawTextCentred(g, 'PRESS ANY BUTTON', SCREEN_W / 2, 184, '#ffffff');
+  }
+
+  // ------------------------------------------------------------------ menu
+
+  /**
+   * The join screen, on the arena's lawn.
+   * @param controls what each human seat is played with (null: nothing to play with), by seat
+   */
+  drawMenu(menu: Menu, controls: ReadonlyArray<string | null>, time: number): void {
+    this.lastTime = time;
+    this.frame++;
+    const g = this.g;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.imageSmoothingEnabled = false;
+    g.drawImage(this.background, ORIGIN_X, ORIGIN_Y - T);
+    this.drawWindow(20, 12, SCREEN_W - 40, 216, PANEL_EDGE);
+    drawTextCentred(g, 'BOOMYARD', SCREEN_W / 2, 19, GOLD);
+
+    const blink = this.frame % 40 < 32;
+    const cursor = (y: number): void => {
+      // A triangle pointing at the row.
+      g.fillStyle = '#ffffff';
+      for (let r = 0; r < 4; r++) g.fillRect(30 + r, y + r, 1, 7 - r * 2);
+    };
+
+    const pitch = 24;
+    const top = 33;
+    const choiceX = [66, 96, 144];
+    for (let seat = 0; seat < SEATS; seat++) {
+      const y = top + seat * pitch;
+      const kind = menu.seats[seat]!;
+      // In capture the flag the plate shows the team: its colour, and a shade for each of its players.
+      const team = teamOfSeat(menu, seat);
+      let member = 0;
+      for (let other = 0; other < seat; other++) if (teamOfSeat(menu, other) === team) member++;
+      const look = team < 0 ? 0 : lookOf(team, member);
+      if (menu.cursor === seat && blink) cursor(y + 4);
+      this.drawFace(look, 42, y, kind === 'off' ? 'empty' : 'up');
+      SEAT_CHOICES.forEach((choice, n) => {
+        const chosen = choice === kind;
+        const label = SEAT_CHOICE_LABELS[choice];
+        drawText(g, label, choiceX[n]!, y, chosen ? '#ffffff' : DIM);
+        if (chosen) {
+          g.fillStyle = team < 0 ? DIM : PLAYER_COLOURS[team]!.css;
+          g.fillRect(choiceX[n]!, y + 9, textWidth(label), 1);
+        }
+      });
+      if (kind === 'human') {
+        const how = controls[seat] ?? null;
+        drawText(g, how ?? 'PLUG IN A GAMEPAD', choiceX[0]!, y + 13, how ? PALE : RED);
+      }
+    }
+
+    // A value to step through: "< 3 >", the arrows dimmed at either end.
+    const choice = (row: number, y: number, label: string, value: string, valueX: number, less: boolean, more: boolean, live = true): void => {
+      if (menu.cursor === row && blink) cursor(y);
+      drawText(g, label, choiceX[0]!, y, !live ? PANEL_EDGE : menu.cursor === row ? '#ffffff' : PALE);
+      if (!live) return;
+      drawText(g, '<', valueX, y, less ? PALE : PANEL_EDGE);
+      drawText(g, value, valueX + 10, y, '#ffffff');
+      drawText(g, '>', valueX + 14 + textWidth(value), y, more ? PALE : PANEL_EDGE);
+    };
+    const flag = menu.mode === 'ctf';
+    const modeAt = MODES.indexOf(menu.mode);
+    const rowsY = top + SEATS * pitch + 2;
+    choice(ROW_MODE, rowsY, 'MODE', MODE_LABELS[menu.mode], 100, modeAt > 0, modeAt < MODES.length - 1);
+    choice(ROW_TEAMS, rowsY + 12, 'TEAMS', TEAM_SETS[menu.teams]!.label, 106, menu.teams > 0, menu.teams < TEAM_SETS.length - 1, flag);
+    choice(ROW_LEVEL, rowsY + 24, 'CPU LEVEL', String(menu.cpuLevel), 166, menu.cpuLevel > MIN_LEVEL, menu.cpuLevel < MAX_LEVEL);
+    choice(ROW_ROUNDS, rowsY + 36, flag ? 'CAPTURES TO WIN' : 'ROUNDS TO WIN', String(menu.roundsToWin), 166, menu.roundsToWin > MIN_ROUNDS, menu.roundsToWin < MAX_ROUNDS);
+
+    const startY = rowsY + 50;
+    if (menu.cursor === ROW_START && blink) cursor(startY);
+    if (canStart(menu)) drawText(g, 'START', choiceX[0]!, startY, menu.cursor === ROW_START ? GOLD : PALE);
+    else drawText(g, flag ? 'NEEDS TWO TEAMS' : 'NEEDS TWO TO PLAY', choiceX[0]!, startY, RED);
+
+    drawTextCentred(g, 'FIRST BUTTON OR ENTER STARTS', SCREEN_W / 2, 198, DIM);
+    drawTextCentred(g, 'BUTTONS: BOMB MITT REMOTE STOP', SCREEN_W / 2, 209, DIM);
   }
 }

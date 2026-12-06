@@ -1,0 +1,906 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boomyard - game design document</title>
+<style>
+  :root {
+    --bg: #14162a; --card: #1d2040; --edge: #2f3466; --text: #e6e8f4; --muted: #b9bed8;
+    --gold: #ffd23a; --green: #7be07b; --blue: #8fbaff; --red: #ff7a6a;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 system-ui, "Segoe UI", sans-serif; }
+  .page { display: grid; grid-template-columns: 230px minmax(0, 1fr); max-width: 1240px; margin: 0 auto; }
+  nav { position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto; padding: 28px 8px 28px 24px; font-size: 14px; }
+  nav b { display: block; color: var(--gold); letter-spacing: .08em; margin-bottom: 10px; }
+  nav a { display: block; color: var(--muted); text-decoration: none; padding: 3px 0; }
+  nav a:hover { color: var(--text); }
+  nav .group { margin: 12px 0 2px; color: #7d84a8; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+  main { padding: 28px 24px 80px; min-width: 0; }
+  header h1 { font-size: 34px; margin: 0; letter-spacing: .02em; }
+  header h1 span { color: var(--gold); }
+  header p { margin: 6px 0 0; color: var(--muted); max-width: 72ch; }
+  section { background: var(--card); border: 1px solid var(--edge); border-radius: 10px; padding: 20px 22px 22px; margin-top: 22px; }
+  h2 { font-size: 22px; margin: 0 0 8px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  h3 { font-size: 16px; margin: 20px 0 6px; color: var(--gold); }
+  p, li { max-width: 78ch; }
+  p { margin: 8px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font: 13px/1 ui-monospace, "DejaVu Sans Mono", Menlo, Consolas, monospace; background: #151833; border: 1px solid var(--edge); border-radius: 4px; padding: 1px 5px; }
+  kbd { font: 12px/1 ui-monospace, "DejaVu Sans Mono", Menlo, Consolas, monospace; background: #2a2f5c; border: 1px solid #454c8a; border-bottom-width: 2px; border-radius: 4px; padding: 2px 6px; white-space: nowrap; }
+  .chip { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; border-radius: 4px; padding: 2px 7px; color: var(--bg); white-space: nowrap; }
+  .built { background: var(--green); } .planned { background: var(--blue); } .open { background: var(--gold); }
+  .src { font-size: 11px; font-weight: 700; letter-spacing: .04em; border-radius: 4px; padding: 1px 6px; white-space: nowrap; border: 1px solid; }
+  .measured { color: var(--green); border-color: #3f7a45; } .mine { color: var(--muted); border-color: #4a5080; } .owner { color: var(--gold); border-color: #8a7420; }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: 15px; }
+  th, td { text-align: left; vertical-align: top; padding: 7px 10px; border-bottom: 1px solid var(--edge); }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; }
+  td.n, th.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  tr:last-child td { border-bottom: 0; }
+  .scroll { overflow-x: auto; }
+  .figs { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; margin: 12px 0 4px; }
+  figure { margin: 0; }
+  figcaption { color: var(--muted); font-size: 14px; margin-top: 5px; max-width: 46ch; }
+  svg { display: block; max-width: 100%; height: auto; }
+  svg text { font: 10px system-ui, sans-serif; fill: #fff; }
+  img.shot { display: block; width: 384px; max-width: 100%; height: auto; image-rendering: pixelated; image-rendering: crisp-edges; border: 1px solid var(--edge); }
+  .icon { display: inline-block; width: 32px; height: 32px; vertical-align: middle; image-rendering: pixelated; image-rendering: crisp-edges;
+          background: url(../src/assets/items.png) calc(var(--i) * -32px) 0 / auto 32px no-repeat; }
+  .seat { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 14px 0 4px; }
+  .facts div { background: #171a36; border: 1px solid var(--edge); border-radius: 8px; padding: 10px 12px; }
+  .facts b { display: block; color: var(--gold); font-size: 13px; letter-spacing: .04em; text-transform: uppercase; }
+  .note { border-left: 3px solid var(--gold); padding: 2px 0 2px 12px; margin: 12px 0; color: var(--muted); }
+  .flow { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; margin: 12px 0; }
+  .flow div { background: #171a36; border: 1px solid var(--edge); border-radius: 8px; padding: 8px 12px; flex: 1 1 150px; }
+  .flow b { display: block; color: var(--gold); }
+  .flow small { color: var(--muted); }
+  @media (max-width: 900px) { .page { grid-template-columns: 1fr; } nav { position: static; height: auto; padding: 20px 24px 0; columns: 2; } }
+</style>
+</head>
+<body>
+
+<!-- Shapes shared by the drawings below. A tile is 24 x 24. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="floor" viewBox="0 0 24 24"><rect width="24" height="24" fill="#3f8f3a" stroke="#357d31"/></symbol>
+    <symbol id="pillar" viewBox="0 0 24 24"><rect width="24" height="24" fill="#a9afbd" stroke="#2a2e45"/><rect y="18" width="24" height="6" fill="#7c8394"/></symbol>
+    <symbol id="wall" viewBox="0 0 24 24"><rect width="24" height="24" fill="#56607c" stroke="#2a2e45"/><path d="M0 8h24M0 16h24M8 0v8M16 8v8M8 16v8" stroke="#3d4560" fill="none"/></symbol>
+    <symbol id="crate" viewBox="0 0 24 24"><rect width="24" height="24" fill="#b5651d" stroke="#2a2e45"/><rect x="3" y="3" width="18" height="18" fill="none" stroke="#7a3f0e" stroke-width="2"/><path d="M5 5l14 14" stroke="#e08a30" stroke-width="2"/></symbol>
+    <symbol id="bomb" viewBox="0 0 24 24"><circle cx="12" cy="14" r="8" fill="#3146b1" stroke="#0d1535" stroke-width="1.5"/><path d="M14 7l3-4" stroke="#6a5a6c" stroke-width="2"/><circle cx="18" cy="3" r="2" fill="#f0b753"/></symbol>
+    <symbol id="pickup" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" fill="#f8e8a8" stroke="#38241a" stroke-width="1.5"/><path d="M12 7l1.6 3.4 3.7.4-2.8 2.5.8 3.7-3.3-1.9-3.3 1.9.8-3.7-2.8-2.5 3.7-.4z" fill="#f08020"/></symbol>
+    <symbol id="player" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="currentColor" stroke="#101020" stroke-width="1.5"/><circle cx="9" cy="10" r="1.5" fill="#101020"/><circle cx="15" cy="10" r="1.5" fill="#101020"/></symbol>
+    <symbol id="blast" viewBox="0 0 24 24"><rect y="6" width="24" height="12" fill="#f87818"/><rect y="9" width="24" height="6" fill="#ffe040"/></symbol>
+    <symbol id="flag" viewBox="0 0 24 24"><path d="M8 4v17" stroke="#f0f0f0" stroke-width="2"/><path d="M9 4l10 4-10 4z" fill="#ffd23a" stroke="#101020"/></symbol>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0l10 5-10 5z" fill="#fff"/></marker>
+  </defs>
+</svg>
+
+<div class="page">
+<nav>
+  <b>BOOMYARD GDD</b>
+  <a href="#brief">The game in brief</a>
+  <a href="#round">A round</a>
+  <div class="group">Rules</div>
+  <a href="#arena">The arena</a>
+  <a href="#players">Players and controls</a>
+  <a href="#walking">Walking</a>
+  <a href="#bombs">Bombs and blasts</a>
+  <a href="#pickups">Pickups</a>
+  <a href="#kick">Kick and punch</a>
+  <a href="#jinx">The jinx</a>
+  <a href="#ko">Knock-out, clock, score</a>
+  <a href="#ctf">Capture the flag</a>
+  <a href="#cpu">CPU players</a>
+  <div class="group">Presentation</div>
+  <a href="#screens">Screens</a>
+  <a href="#look">Look</a>
+  <a href="#sound">Sound</a>
+  <div class="group">Ahead</div>
+  <a href="#roadmap">Roadmap</a>
+  <a href="#questions">Open questions</a>
+  <div class="group">Reference</div>
+  <a href="#tech">Under the hood</a>
+  <a href="#numbers">Every number</a>
+</nav>
+
+<main>
+<header>
+  <h1><span>BOOMYARD</span> game design document</h1>
+  <p>How the game plays, why, and what is still to come. Written on 6 December 2026, and
+  brought up to date after plan steps S5 to S7 the same day. Each section says whether it describes something
+  <span class="chip built">built</span>, <span class="chip planned">planned</span> or still
+  <span class="chip open">open</span>. <code>PLAN.md</code> has the order of work;
+  <code>src/config.ts</code> has every number, and wins if this page disagrees with it.</p>
+</header>
+
+<section id="brief">
+  <h2>The game in brief <span class="chip built">built</span></h2>
+  <p>Boomyard (working title) is a grid-bomber arena game in 16-bit console style: raccoons in
+  ponchos lay firework bombs in a walled garden. Two to four players, human or CPU, share one
+  screen. You burn crates to find pickups and grow stronger. In a <b>battle</b> you knock the
+  others out, and the last one standing takes the round. In <b>capture the flag</b>, the mode
+  the whole thing was heading for, teams blast a flag across the arena and out through their
+  own corner. Either way, the first to win enough rounds takes the match.</p>
+  <div class="facts">
+    <div><b>Players</b>2 to 4 on one machine: two on the keyboard, the rest on gamepads; empty seats can be CPUs.</div>
+    <div><b>A round</b>Two minutes on the clock at most. Rounds between CPUs average a minute and a half.</div>
+    <div><b>Screen</b>256 x 240 pixels, 16 px tiles, enlarged by whole numbers.</div>
+    <div><b>Runs on</b>Any current browser, from one self-contained HTML file of 0.8 MB. No installing, no network.</div>
+  </div>
+  <h3>What the design holds on to</h3>
+  <ol>
+    <li><b>Feel first.</b> Walking, lane snapping, fuses and blasts follow numbers measured frame
+    by frame from the owner's own cartridge of the 16-bit game this one is modelled on. Where
+    the owner's hands disagree with a measurement, the owner wins - and the config says so.</li>
+    <li><b>An original game.</b> Own name, characters, art and arena. Only mechanics numbers
+    were taken from the cartridge: no graphics, music, level data, text or code.</li>
+    <li><b>A 16-bit picture.</b> Low resolution, sprites on whole pixels, frame animation,
+    bitmap text. Nothing is smoothed, rotated or scaled.</li>
+    <li><b>Friends on a sofa.</b> Short rounds, a join screen anyone can drive, and rules you
+    can read off the screen.</li>
+    <li><b>A simulation you can trust.</b> Fixed 60 ticks a second, integers only, seeded.
+    The same inputs always give the same round, so rules are tested without a browser, CPU
+    players are soak-tested by the thousand, and online play stays possible later.</li>
+  </ol>
+</section>
+
+<section id="round">
+  <h2>A round <span class="chip built">built</span></h2>
+  <p>A round of a battle goes like this. (Capture the flag has the same start and the same
+  clock, but no closing arena and its own ending: see its section.)</p>
+  <div class="flow">
+    <div><b>READY</b><small>2.5 s. Nobody can move.</small></div>
+    <div><b>Open play, 2:00 to 1:00</b><small>Burn crates, collect pickups, pick fights.</small></div>
+    <div><b>HURRY!, from 1:00</b><small>The outer two rings fill with wall blocks. CPUs go looking for a fight.</small></div>
+    <div><b>Time up, 0:00</b><small>Everyone still standing is knocked out. Nobody wins.</small></div>
+  </div>
+  <p>The round ends 4.3 s after the knock-out that leaves one player (or none). That one
+  player wins it; a knock-out during those 4.3 s still counts, so the survivor can lose the
+  win to a bomb already ticking. The result window shows the score, and any key starts the
+  next round.</p>
+  <div class="figs">
+    <figure><img class="shot" src="img/round.png" width="256" height="240" alt="Four CPU players early in a round: bombs laid, one blast burning, crates everywhere.">
+      <figcaption>Open play: four CPUs clearing their corners.</figcaption></figure>
+    <figure><img class="shot" src="img/closing.png" width="256" height="240" alt="Wall blocks along the top row, the clock in red at 0:53.">
+      <figcaption>After "HURRY!": wall blocks have taken the top row and are coming round.</figcaption></figure>
+  </div>
+</section>
+
+<section id="arena">
+  <h2>The arena <span class="chip built">built</span></h2>
+  <div class="figs">
+    <figure>
+      <svg viewBox="0 0 340 300" width="510" role="img" aria-label="The arena: 17 by 15 tiles with a border wall, pillars on every other tile, four spawn corners, and the two outer rings that the closing arena fills.">
+        <defs>
+          <pattern id="lawn" width="40" height="40" patternUnits="userSpaceOnUse"><rect width="40" height="40" fill="#3f8f3a"/><rect width="20" height="20" fill="#388535"/><rect x="20" y="20" width="20" height="20" fill="#388535"/></pattern>
+          <pattern id="pillars" x="40" y="40" width="40" height="40" patternUnits="userSpaceOnUse"><rect width="20" height="20" fill="#a9afbd"/><rect y="15" width="20" height="5" fill="#7c8394"/></pattern>
+        </defs>
+        <rect width="340" height="300" fill="#56607c"/>
+        <rect x="20" y="20" width="300" height="260" fill="url(#lawn)"/>
+        <rect x="30" y="30" width="280" height="240" fill="none" stroke="#ff3020" stroke-opacity=".62" stroke-width="20"/>
+        <rect x="50" y="50" width="240" height="200" fill="none" stroke="#ff3020" stroke-opacity=".4" stroke-width="20"/>
+        <rect x="40" y="40" width="260" height="220" fill="url(#pillars)"/>
+        <path d="M30 30H310V270H30V50H290V250H50V72" fill="none" stroke="#fff" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+        <g stroke="#101020" stroke-width="1.5">
+          <rect x="21" y="21" width="18" height="18" fill="#f04030"/><rect x="301" y="261" width="18" height="18" fill="#4088f8"/>
+          <rect x="301" y="21" width="18" height="18" fill="#f8c820"/><rect x="21" y="261" width="18" height="18" fill="#40c048"/>
+        </g>
+        <g text-anchor="middle" style="font-weight:700"><text x="30" y="34">1</text><text x="310" y="274">2</text><text x="310" y="34" style="fill:#101020">3</text><text x="30" y="274">4</text></g>
+      </svg>
+      <figcaption>17 x 15 tiles with the border wall. Grey: pillars. Numbers: where each seat
+      starts. Red bands: the two rings the closing arena fills, in the order of the dashed line.</figcaption>
+    </figure>
+    <div style="flex:1 1 300px">
+      <ul>
+        <li><b>Border wall</b> all round, one tile thick; the screen crops half a tile of it left and right.</li>
+        <li><b>Pillars</b> on every tile where column and row are both even. They never burn.
+        What is left is a lattice of lanes one tile wide.</li>
+        <li><b>Crates</b> on 80 % of the free tiles, placed at random from the round's seed:
+        113 of them. 37 hide a pickup.</li>
+        <li><b>Spawn corners.</b> Each corner tile and its two neighbours start clear, so
+        there is room to dodge your first bomb. All four are kept clear whoever plays, so a
+        seed always gives the same arena.</li>
+        <li><b>One arena.</b> There are no other maps and none are planned.</li>
+      </ul>
+      <p class="note">The size, the crate share and the look are this game's own. The spiral
+      order of the closing blocks is too: the cartridge's order was deliberately not copied.</p>
+    </div>
+  </div>
+</section>
+
+<section id="players">
+  <h2>Players and controls <span class="chip built">built</span></h2>
+  <p>Four seats. Each is off, a human or a CPU, chosen on the join screen. A match needs at
+  least two seats taken.</p>
+  <div class="scroll"><table>
+    <tr><th>Seat</th><th>Colour</th><th>Starts</th></tr>
+    <tr><td>1</td><td><span class="seat" style="background:#f04030"></span>Red</td><td>top-left</td></tr>
+    <tr><td>2</td><td><span class="seat" style="background:#4088f8"></span>Blue</td><td>bottom-right</td></tr>
+    <tr><td>3</td><td><span class="seat" style="background:#f8c820"></span>Yellow</td><td>top-right</td></tr>
+    <tr><td>4</td><td><span class="seat" style="background:#40c048"></span>Green</td><td>bottom-left</td></tr>
+  </table></div>
+  <h3>Four buttons, the same on every device</h3>
+  <div class="scroll"><table>
+    <tr><th>Button</th><th>Does</th><th>First keyboard player</th><th>Second keyboard player</th><th>Gamepad</th></tr>
+    <tr><td>Move</td><td>Walk; push against a bomb to kick it</td><td>arrow keys</td><td><kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd></td><td>d-pad or left stick</td></tr>
+    <tr><td>1 Bomb</td><td>Lay a bomb on your tile</td><td><kbd>Z</kbd></td><td><kbd>Q</kbd></td><td>bottom face button</td></tr>
+    <tr><td>2 Mitt</td><td>Punch the bomb in front of you (needs the Mitt)</td><td><kbd>X</kbd></td><td><kbd>W</kbd></td><td>left face button</td></tr>
+    <tr><td>3 Remote</td><td>Set off your oldest bomb (needs the Remote)</td><td><kbd>C</kbd></td><td><kbd>E</kbd></td><td>top face button</td></tr>
+    <tr><td>4 Stop</td><td>Stop a bomb you kicked</td><td><kbd>V</kbd></td><td><kbd>R</kbd></td><td>right face button</td></tr>
+  </table></div>
+  <p><b>Who holds what.</b> The first human in seat order gets the first keyboard set, the
+  second human the second. Connected gamepads go first to humans who have no keys, then to the
+  first two as an alternative. So four humans need two gamepads, and two humans with two
+  gamepads can both put the keyboard down. The join screen shows what each player holds, and
+  says "PLUG IN A GAMEPAD" for one who has nothing.</p>
+  <p><kbd>M</kbd> turns the sound off and on.</p>
+  <p class="note">Not tried with real hardware: gamepads, and two people on one keyboard
+  (some keyboards drop keys when many are held). Key rebinding is planned (S8).</p>
+</section>
+
+<section id="walking">
+  <h2>Walking <span class="chip built">built</span></h2>
+  <p>You walk at <b>1 pixel a tick</b> (3.75 tiles a second), at once, with no speeding up or
+  slowing down. Each Speed pickup adds a quarter of a pixel, up to 1.75. Players do not block
+  each other. What matters for every rule is the tile under your <b>centre point</b>: that is
+  where your bomb goes, and what a blast or a wall block has to hit.</p>
+  <p>The lanes are one tile wide, and the game helps you on to them. Call the tile under your
+  centre T:</p>
+  <div class="figs">
+    <figure>
+      <svg viewBox="0 0 72 72" width="144" role="img" aria-label="The way ahead is open: the player moves forward and across at once.">
+        <use href="#floor" width="24" height="24"/><use href="#floor" x="24" width="24" height="24"/><use href="#pillar" x="48" width="24" height="24"/>
+        <use href="#floor" y="24" width="24" height="24"/><use href="#floor" x="24" y="24" width="24" height="24"/><use href="#floor" x="48" y="24" width="24" height="24"/>
+        <use href="#floor" y="48" width="24" height="24"/><use href="#pillar" x="24" y="48" width="24" height="24"/><use href="#floor" x="48" y="48" width="24" height="24"/>
+        <path d="M0 36H72" stroke="#fff" stroke-opacity=".35" stroke-dasharray="2 3"/>
+        <use href="#player" x="0" y="30" width="24" height="24" style="color:#f04030"/>
+        <path d="M22 40L40 36" stroke="#fff" stroke-width="2" marker-end="url(#arrow)"/>
+      </svg>
+      <figcaption><b>Open ahead:</b> you walk on and, in the same tick, drift on to T's lane
+      at full speed - a diagonal cut round the corner.</figcaption>
+    </figure>
+    <figure>
+      <svg viewBox="0 0 72 72" width="144" role="img" aria-label="A pillar ahead: the player only moves across, on to the lane.">
+        <use href="#floor" width="24" height="24"/><use href="#floor" x="24" width="24" height="24"/><use href="#floor" x="48" width="24" height="24"/>
+        <use href="#floor" y="24" width="24" height="24"/><use href="#pillar" x="24" y="24" width="24" height="24"/><use href="#floor" x="48" y="24" width="24" height="24"/>
+        <use href="#floor" y="48" width="24" height="24"/><use href="#floor" x="24" y="48" width="24" height="24"/><use href="#floor" x="48" y="48" width="24" height="24"/>
+        <path d="M0 36H24" stroke="#fff" stroke-opacity=".35" stroke-dasharray="2 3"/>
+        <use href="#player" x="0" y="30" width="24" height="24" style="color:#f04030"/>
+        <path d="M12 58V52" stroke="#fff" stroke-width="2" marker-end="url(#arrow)"/>
+      </svg>
+      <figcaption><b>A pillar ahead:</b> you are lined up with your own tile and no more. No
+      sliding round it.</figcaption>
+    </figure>
+    <figure>
+      <svg viewBox="0 0 72 72" width="144" role="img" aria-label="A crate ahead: nothing happens.">
+        <use href="#floor" width="24" height="24"/><use href="#floor" x="24" width="24" height="24"/><use href="#floor" x="48" width="24" height="24"/>
+        <use href="#floor" y="24" width="24" height="24"/><use href="#crate" x="24" y="24" width="24" height="24"/><use href="#floor" x="48" y="24" width="24" height="24"/>
+        <use href="#floor" y="48" width="24" height="24"/><use href="#floor" x="24" y="48" width="24" height="24"/><use href="#floor" x="48" y="48" width="24" height="24"/>
+        <use href="#player" x="0" y="30" width="24" height="24" style="color:#f04030"/>
+        <path d="M8 58l8 8M16 58l-8 8" stroke="#ff7a6a" stroke-width="2"/>
+      </svg>
+      <figcaption><b>A crate, a bomb or the outer wall ahead:</b> nothing at all happens until
+      you are on the lane yourself.</figcaption>
+    </figure>
+  </div>
+  <ul>
+    <li>With the way ahead blocked you walk only as far as the middle of T.</li>
+    <li><b>Two directions held:</b> you keep going the way you face until the other key's lane
+    opens from the tile you are in, then turn into it - once per tile, so two keys held on
+    open ground make a staircase, not a jitter. While the key you face is held hard against
+    something, the other key is ignored.</li>
+    <li><b>Your own bomb:</b> you can move freely on the tile you laid it on, but once your
+    centre has left that tile the bomb is solid.</li>
+  </ul>
+  <p class="note">The walking speed is the owner's choice, one step below the measured 1.25
+  px, which felt too fast to start with; the first Speed pickup brings you to the measured
+  speed. Everything else in this section is measured. One thing is unresolved: a later trace
+  suggests a pillar sometimes slides you sideways depending on the tile diagonally ahead.</p>
+</section>
+
+<section id="bombs">
+  <h2>Bombs and blasts <span class="chip built">built</span></h2>
+  <p>You start with one bomb and a blast two tiles long each way. A bomb goes off <b>2
+  seconds</b> after you lay it. The blast is there at full length at once, stays for half a
+  second, and is deadly for all of it, the last tick included.</p>
+  <div class="figs">
+    <figure>
+      <svg viewBox="0 0 216 84" width="432" role="img" aria-label="Two rows of tiles showing what stops a blast.">
+        <!-- row A: outer wall on the left, a pickup on the right -->
+        <use href="#wall" width="24" height="24"/><use href="#floor" x="24" width="24" height="24"/><use href="#floor" x="48" width="24" height="24"/><use href="#floor" x="72" width="24" height="24"/><use href="#floor" x="96" width="24" height="24"/><use href="#floor" x="120" width="24" height="24"/><use href="#floor" x="144" width="24" height="24"/><use href="#floor" x="168" width="24" height="24"/><use href="#floor" x="192" width="24" height="24"/>
+        <use href="#blast" x="24" width="24" height="24"/><use href="#blast" x="48" width="24" height="24"/><use href="#blast" x="96" width="24" height="24"/><use href="#blast" x="120" width="24" height="24"/>
+        <circle cx="84" cy="12" r="9" fill="#ffe040" stroke="#f87818" stroke-width="3"/>
+        <use href="#pickup" x="120" width="24" height="24" opacity=".55"/>
+        <!-- row B: a crate on the left, another bomb on the right -->
+        <g transform="translate(0 44)">
+          <use href="#floor" width="24" height="24"/><use href="#crate" x="24" width="24" height="24"/><use href="#floor" x="48" width="24" height="24"/><use href="#floor" x="72" width="24" height="24"/><use href="#floor" x="96" width="24" height="24"/><use href="#floor" x="120" width="24" height="24"/><use href="#floor" x="144" width="24" height="24"/><use href="#floor" x="168" width="24" height="24"/><use href="#floor" x="192" width="24" height="24"/>
+          <use href="#blast" x="48" width="24" height="24"/><use href="#blast" x="96" width="24" height="24"/><use href="#blast" x="120" width="24" height="24"/>
+          <circle cx="84" cy="12" r="9" fill="#ffe040" stroke="#f87818" stroke-width="3"/>
+          <rect x="24" width="24" height="24" fill="#ffb040" opacity=".45"/>
+          <use href="#bomb" x="144" width="24" height="24"/>
+        </g>
+        <g style="font-weight:700" text-anchor="middle"><text x="12" y="36">1</text><text x="132" y="36">2</text><text x="36" y="80">3</text><text x="156" y="80">4</text></g>
+      </svg>
+      <figcaption>A blast three tiles long, twice. The numbers are what stops it.</figcaption>
+    </figure>
+    <ol style="flex:1 1 300px">
+      <li><b>A wall or pillar</b> stops it dead.</li>
+      <li><b>A pickup</b> lying in the way burns, and the blast goes no further.</li>
+      <li><b>A crate</b> stops it and burns. The blast does not enter the crate's tile. The
+      crate stays solid while it burns and is gone 44 ticks after the blast - 13 ticks after
+      the blast itself is over - leaving its pickup, if it hid one.</li>
+      <li><b>Another bomb</b> stops it, and goes off 7 ticks after that blast began: a chain
+      reaction. A bomb lying in a blast that is already burning does the same.</li>
+    </ol>
+  </div>
+  <p>A blast knocks out anyone whose centre is on one of its tiles. The tick after it ends is safe.</p>
+</section>
+
+<section id="pickups">
+  <h2>Pickups <span class="chip built">built</span></h2>
+  <p>Eight kinds, hidden under crates. You collect one the tick your centre enters its tile,
+  and a label pops up to say what it was. A pickup left lying can be burned by a blast.</p>
+  <div class="scroll"><table>
+    <tr><th></th><th>Pickup</th><th>What it does</th><th class="n">Per round</th><th>From</th></tr>
+    <tr><td><span class="icon" style="--i:0"></span></td><td><b>+1&nbsp;Bomb</b></td><td>One more bomb out at a time, up to 10.</td><td class="n">10</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td><span class="icon" style="--i:1"></span></td><td><b>Blast</b></td><td>The blast one tile longer each way, up to 10.</td><td class="n">10</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td><span class="icon" style="--i:2"></span></td><td><b>Speed</b></td><td>A quarter of a pixel a tick faster. The first three count: 1, 1.25, 1.5, 1.75 px.</td><td class="n">6</td><td><span class="src measured">steps</span> <span class="src owner">start</span></td></tr>
+    <tr><td><span class="icon" style="--i:3"></span></td><td><b>Kick</b></td><td>Push against a bomb and it slides away along the lane. See below.</td><td class="n">3</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td><span class="icon" style="--i:4"></span></td><td><b>Mitt</b></td><td>Button 2 punches the bomb in front of you three tiles on, over anything. See below.</td><td class="n">2</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td><span class="icon" style="--i:5"></span></td><td><b>Remote</b></td><td>Your bombs have no fuse (and are red). Button 3 sets off the oldest, at once, one per press. Another blast still sets them off. If you are knocked out, each goes off by itself 148 ticks later.</td><td class="n">1</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td><span class="icon" style="--i:6"></span></td><td><b>Shield</b></td><td>The blast that would knock you out uses it up instead, and nothing hurts you for 2 s while you blink. No help against a wall block or time up. Each one collected is one blast survived.</td><td class="n">2</td><td><span class="src mine">mine</span></td></tr>
+    <tr><td><span class="icon" style="--i:7"></span></td><td><b>Jinx</b></td><td>A random handicap for 17 s. See below.</td><td class="n">3</td><td><span class="src measured">measured</span></td></tr>
+  </table></div>
+  <p>37 pickups a round, under 113 crates: about one crate in three pays. How many of each
+  there are is this game's own choice and the main balance lever.</p>
+  <p class="note">Two pickups were built and then removed at the owner's wish: Ghost (walk
+  through crates) and Pierce (a blast that goes through crates). In the one round that was
+  sampled, the cartridge's battle mode handed out neither a remote nor a vest; both are this
+  game's own additions to the mix. The cartridge's vest is 11 s of being untouchable, which
+  is a different pickup from this shield.</p>
+</section>
+
+<section id="kick">
+  <h2>Kick and punch <span class="chip built">built</span></h2>
+  <h3>Kick</h3>
+  <div class="figs">
+    <figure>
+      <svg viewBox="0 0 192 40" width="384" role="img" aria-label="A player pushes a bomb, which slides four tiles and stops on the tile before a crate.">
+        <g transform="translate(0 8)">
+          <use href="#floor" width="24" height="24"/><use href="#floor" x="24" width="24" height="24"/><use href="#floor" x="48" width="24" height="24"/><use href="#floor" x="72" width="24" height="24"/><use href="#floor" x="96" width="24" height="24"/><use href="#floor" x="120" width="24" height="24"/><use href="#floor" x="144" width="24" height="24"/><use href="#crate" x="168" width="24" height="24"/>
+          <use href="#player" width="24" height="24" style="color:#f04030"/>
+          <use href="#bomb" x="24" width="24" height="24"/>
+          <use href="#bomb" x="144" width="24" height="24" opacity=".45"/>
+          <path d="M50 12H140" stroke="#fff" stroke-width="2" marker-end="url(#arrow)"/>
+        </g>
+        <g style="font-weight:700"><text x="8" y="8">1</text><text x="92" y="8">2</text><text x="152" y="8">3</text></g>
+      </svg>
+      <figcaption>Kick: push, slide, stop one tile short.</figcaption>
+    </figure>
+    <ol style="flex:1 1 300px">
+      <li><b>Push for four ticks.</b> With your centre on the tile next to the bomb, hold the
+      direction towards it for four ticks running. You need not be lined up. A shorter tap
+      does nothing.</li>
+      <li><b>It slides at 2 px a tick</b>, twice your walking speed, with its fuse still
+      running. The tile it leaves stays taken until it is half-way out, so you cannot follow
+      at once: seven ticks pass from a standing start before you move again.</li>
+      <li><b>It stops centred on the tile before</b> a wall, crate, bomb, player or lying
+      pickup. A player who steps into its path stops it the same way.</li>
+    </ol>
+  </div>
+  <p><b>Button 4</b> stops every bomb <em>you</em> kicked, there and then, snapped to the middle of
+  the tile its centre is over. You can kick anybody's bomb.</p>
+
+  <h3>Punch (the Mitt)</h3>
+  <div class="figs">
+    <figure>
+      <svg viewBox="0 0 192 96" width="384" role="img" aria-label="A punched bomb flies three tiles over a crate; another bounces on over a crate and a pickup until it finds a free tile.">
+        <g transform="translate(0 22)">
+          <use href="#floor" width="24" height="24"/><use href="#floor" x="24" width="24" height="24"/><use href="#crate" x="48" width="24" height="24"/><use href="#floor" x="72" width="24" height="24"/><use href="#floor" x="96" width="24" height="24"/><use href="#floor" x="120" width="24" height="24"/><use href="#floor" x="144" width="24" height="24"/><use href="#floor" x="168" width="24" height="24"/>
+          <use href="#player" width="24" height="24" style="color:#f04030"/>
+          <use href="#bomb" x="24" width="24" height="24" opacity=".45"/>
+          <use href="#bomb" x="96" width="24" height="24"/>
+          <path d="M36 6Q72 -26 106 4" fill="none" stroke="#fff" stroke-width="2" marker-end="url(#arrow)"/>
+        </g>
+        <g transform="translate(0 70)">
+          <use href="#floor" width="24" height="24"/><use href="#floor" x="24" width="24" height="24"/><use href="#floor" x="48" width="24" height="24"/><use href="#floor" x="72" width="24" height="24"/><use href="#crate" x="96" width="24" height="24"/><use href="#pickup" x="120" width="24" height="24"/><use href="#floor" x="144" width="24" height="24"/><use href="#floor" x="168" width="24" height="24"/>
+          <use href="#player" width="24" height="24" style="color:#f04030"/>
+          <use href="#bomb" x="24" width="24" height="24" opacity=".45"/>
+          <use href="#bomb" x="144" width="24" height="24"/>
+          <path d="M36 6Q72 -26 106 2" fill="none" stroke="#fff" stroke-width="2"/>
+          <path d="M108 2Q120 -12 131 2" fill="none" stroke="#fff" stroke-width="2"/>
+          <path d="M133 2Q145 -12 155 3" fill="none" stroke="#fff" stroke-width="2" marker-end="url(#arrow)"/>
+        </g>
+      </svg>
+      <figcaption>Top: three tiles on, over a crate. Bottom: the landing tile is taken, so it
+      bounces on a tile at a time until one is free.</figcaption>
+    </figure>
+    <ul style="flex:1 1 300px">
+      <li><b>Button 2</b>, one press. The bomb on the tile 13.5 px ahead of your centre flies
+      off the way you face. So it has to be in front of you: not under you, not behind you.</li>
+      <li><b>You stand still for 11 ticks</b> after the press, hit or miss.</li>
+      <li><b>Three tiles</b>, over whatever is in between. 17 ticks in the air sideways, 19
+      down, 24 up.</li>
+      <li><b>In the air its fuse stands still</b> and no blast can set it off. It carries on
+      from where it was when it lands.</li>
+      <li><b>Landing on a wall, crate, bomb or lying pickup,</b> it bounces one tile further,
+      12 ticks a bounce, as often as it takes. The pickup is unharmed.</li>
+      <li><b>Landing on a player,</b> it just lands at their feet. They can walk off it, as off
+      a bomb of their own. Nothing else happens to them.</li>
+      <li><b>Through the outer wall</b> it comes in again on the opposite side, bouncing over
+      the wall tiles.</li>
+    </ul>
+  </div>
+  <div class="figs">
+    <figure><img class="shot" src="img/kick.png" width="256" height="240" alt="A red remote bomb sliding along the top row away from the red player.">
+      <figcaption>A kicked bomb on its way (red: laid with the Remote).</figcaption></figure>
+    <figure><img class="shot" src="img/punch.png" width="256" height="240" alt="A bomb in the air over its shadow, in front of the red player.">
+      <figcaption>A punched bomb in the air, over its shadow.</figcaption></figure>
+  </div>
+  <p class="note">The Mitt was first built as lift-and-throw. The cartridge has no such move:
+  its glove is a punch, so that is what the Mitt is. "Landing on a player" was seen in two
+  runs only.</p>
+</section>
+
+<section id="jinx">
+  <h2>The jinx <span class="chip built">built</span></h2>
+  <p>The one pickup you do not want. It gives one of six handicaps, picked at random with
+  equal odds, for 17 seconds (1022 ticks). You flicker purple while it lasts.</p>
+  <div class="scroll"><table>
+    <tr><th>Handicap</th><th>What happens</th></tr>
+    <tr><td><b>Weak</b></td><td>Your blast is one tile long, and you can have one bomb out at a time.</td></tr>
+    <tr><td><b>Unseen</b></td><td>You are drawn for two ticks in every sixteen. The rules do not change; you are just hard to see - for yourself too.</td></tr>
+    <tr><td><b>Slow</b></td><td>You walk at 0.375 px a tick.</td></tr>
+    <tr><td><b>Hasty</b></td><td>You walk at 4 px a tick <em>and</em> lay a bomb whenever you can.</td></tr>
+    <tr><td><b>Dropsy</b></td><td>You lay a bomb whenever you can, at your normal speed.</td></tr>
+    <tr><td><b>No bombs</b></td><td>You cannot lay bombs.</td></tr>
+  </table></div>
+  <ul>
+    <li><b>It is catching.</b> Come within 15 px of a jinxed player, on both axes, and you
+    have the same handicap for the time they have left. They keep theirs.</li>
+    <li>A second jinx replaces the first and starts the time again.</li>
+    <li>You can still collect pickups and kick while jinxed.</li>
+    <li>Being knocked out ends it. Jinxes are the one pickup that does not come back into the
+    arena when its owner is knocked out.</li>
+  </ul>
+  <p class="note">The effects and numbers are measured, with one change at the owner's wish:
+  on the cartridge "too fast" comes both with and without the bomb-laying; here Hasty always
+  lays bombs. A "reversed directions" handicap of this game's own was built and removed.</p>
+</section>
+
+<section id="ko">
+  <h2>Knock-out, clock and score <span class="chip built">built</span></h2>
+  <h3>Knocked out</h3>
+  <ul>
+    <li>You flash white, then float up as a half see-through angel and are gone after two seconds.</li>
+    <li>Everything you collected is scattered over free tiles all round the arena, one pickup
+    for each collected, for the others to take. (Not jinxes, and not shields already used up.)</li>
+    <li>You stay out until the next round. (In capture the flag you come back, and what you had does not drop; see below.)</li>
+  </ul>
+  <h3>The clock and the closing arena</h3>
+  <div class="scroll"><table>
+    <tr><th class="n">Clock</th><th>What happens</th></tr>
+    <tr><td class="n">2:00</td><td>The round starts counting when players can move.</td></tr>
+    <tr><td class="n">1:00</td><td>"HURRY!" for about three seconds.</td></tr>
+    <tr><td class="n">0:56</td><td>The first wall block lands, top-left. Then one every 16 ticks, in a spiral, clockwise: the outer ring first, then the next one in.</td></tr>
+    <tr><td class="n">0:36</td><td>The 74th and last block. The middle 11 x 9 tiles stay open.</td></tr>
+    <tr><td class="n">0:00</td><td>"TIME UP!" Everyone still standing is knocked out. Nobody wins the round.</td></tr>
+  </table></div>
+  <p>A wall block knocks out whoever is under it - no shield helps - and removes a bomb
+  (without a blast), a crate with whatever it hid, or a lying pickup. The next block is shown
+  falling, over its shadow, for a quarter of a second before it lands. Once only one player is
+  left the blocks stop.</p>
+  <div class="figs">
+    <figure><img class="shot" src="img/timeup.png" width="256" height="240" alt="TIME UP across the arena, four half-transparent angels with wings and halos rising, pickups scattered.">
+      <figcaption>Time up: four angels, and their pickups scattered over the arena. (The
+      test that took this ran the clock down early, so the two rings are not full.)</figcaption></figure>
+    <figure><img class="shot" src="img/result.png" width="256" height="240" alt="The result window: RED WINS, the score one to nil, first to two.">
+      <figcaption>The result window, drawn on the game screen.</figcaption></figure>
+  </div>
+  <h3>Score</h3>
+  <ul>
+    <li><b>Last one standing</b> wins the round. With nobody left - a shared blast, or time
+    up - it is a draw and nobody gets a point.</li>
+    <li><b>A match</b> is first to a number of rounds, 1 to 9, chosen on the join screen (3 to
+    begin with). The match winner is announced in the result window, and any key goes back to
+    the join screen.</li>
+  </ul>
+  <p class="note">The clock, the timings, the two rings, the draw at 0:00 and what a block
+  does are measured. The spiral order and the falling block with its shadow are this game's
+  own; on the cartridge a block simply appears.</p>
+</section>
+
+<section id="cpu">
+  <h2>CPU players <span class="chip built">built</span></h2>
+  <p>A CPU sees the same arena a player does and presses the same buttons. It has no access a
+  human lacks. Every 8 ticks, and within 6 of a bomb, a blast or a wall block, it:</p>
+  <ol>
+    <li><b>Draws a danger map:</b> for every tile, when a blast will be on it - fuses, chain
+    reactions, sliding bombs, crates that will have burned away by then - and when a wall
+    block lands.</li>
+    <li><b>Searches the lanes</b> tile by tile from where it stands, timing each step against
+    the map, so that a path never crosses a blast while it burns.</li>
+    <li><b>Flees</b> if its own tile is going to burn: to the nearest tile that is not, and
+    it keeps to that choice.</li>
+    <li><b>Farms</b> otherwise: goes for pickups and for spots where a bomb burns crates. It
+    lays a bomb only if, with that bomb added to the map, there is still a way out with time
+    to spare.</li>
+    <li><b>Hunts:</b> lays at once the bomb that would leave a rival nowhere to go; with
+    nothing left to burn, closes in on the nearest rival. From "HURRY!" on every CPU goes
+    looking for a fight, so careful players do not just wait for time up.</li>
+  </ol>
+  <p>CPUs do not punch or use the stop button, and never pick up a jinx on purpose. (They
+  will burn one that is in the way.)</p>
+  <p><b>In capture the flag</b> a bomb is also worth what it does to the flag: a lot for
+  sending it out through the team's own goal, something for every tile nearer the team's
+  corner, and as much against for every tile further away or for someone else's goal. So
+  CPUs head for the flag and blast it homewards, and do not blast it away. Team-mates are
+  not treated as rivals. That is all they know of the mode: nobody guards a goal.</p>
+  <h3>Levels</h3>
+  <p>One level for all CPUs, chosen on the join screen: <b>1 to 4, starting on 2</b>. Level 4
+  is everything above; the lower levels take things away.</p>
+  <div class="scroll"><table>
+    <tr><th>Level</th><th>Notices someone else's bomb after</th><th>Sees chain reactions coming</th><th>Lays the trapping bomb</th><th>Bombs a rival in reach</th><th>Between errands</th></tr>
+    <tr><td><b>1</b></td><td>0.8 s</td><td>no</td><td>no</td><td>1 look in 10</td><td>stands about up to 1.5 s; wanders rather than stalks</td></tr>
+    <tr><td><b>2</b></td><td>0.5 s</td><td>no</td><td>no</td><td>1 look in 3</td><td>stands about up to 0.75 s</td></tr>
+    <tr><td><b>3</b></td><td>0.2 s</td><td>yes</td><td>no</td><td>always</td><td>hardly pauses</td></tr>
+    <tr><td><b>4</b></td><td>at once</td><td>yes</td><td>yes</td><td>always</td><td>never</td></tr>
+    <tr><td><b>5</b></td><td colspan="5"><span class="chip planned">planned</span> A stronger player, to be designed as its own step. The join screen stops at 4 until then.</td></tr>
+  </table></div>
+  <p><b>How they measure up.</b> In 60-round duels, swapping corners, level 4 beats level 1 by
+  51 to 4 and level 2 by 38 to 14; level 2 beats level 1 by 41 to 6. Left alone for 40
+  seconds, level 1 clears 19 crates and level 4 clears 35. Over 5000 battle rounds of four
+  level-4 CPUs, each corner wins 20 or 21 %, a round lasts 93 s on average, and someone is
+  out in the first ten seconds in five rounds.</p>
+  <p class="note">Known weak spots. Left to themselves, careful CPUs draw on time a lot:
+  about one four-CPU battle round in six at level 4, one in three at level 2. They are slow to hunt before
+  "HURRY!". The Hasty and Dropsy jinxes can get one killed by its own chain. And the levels
+  are a first guess: whether 2 is the right place to start is for the owner to say after
+  playing them.</p>
+</section>
+
+<section id="screens">
+  <h2>Screens <span class="chip built">built</span></h2>
+  <div class="figs">
+    <figure><img class="shot" src="img/title.png" width="256" height="240" alt="The title screen: the BOOMYARD logo over the garden, four raccoons in red, blue, yellow and green with bombs between them, PRESS ANY BUTTON.">
+      <figcaption>The title screen. Any key or button goes on - and is what lets the browser play sound.</figcaption></figure>
+    <figure><img class="shot" src="img/join.png" width="256" height="240" alt="The join screen: four seat rows, then MODE: CAPTURE THE FLAG, TEAMS: 1+3 V 2+4, CPU LEVEL, CAPTURES TO WIN, START.">
+      <figcaption>The join screen, which is also the menu. Here set to capture the flag.</figcaption></figure>
+  </div>
+  <h3>Join screen</h3>
+  <ul>
+    <li>Four seat rows: OFF, PLAYER or CPU. Under a PLAYER it says what they hold.</li>
+    <li>Then MODE (battle or capture the flag), TEAMS, CPU LEVEL, ROUNDS TO WIN and START.
+    The teams row is there only for capture the flag, where the last row reads CAPTURES TO WIN.</li>
+    <li><b>Teams</b> is one of eight sets: everyone alone, the three ways of two against two,
+    and the four ways of three against one. A seat's plate takes its team's colour.</li>
+    <li><b>One cursor</b>, moved by every keyboard set and gamepad. Up and down go round
+    from the last row to the first; left and right change the row and stop at either end.</li>
+    <li>The first button, Enter, or Start on a gamepad begins the match from any row.
+    Without two sides it says "NEEDS TWO TO PLAY" (or "NEEDS TWO TEAMS") instead.</li>
+    <li>The cursor starts on START, so one press gives a battle against three CPUs.</li>
+  </ul>
+  <h3>In a round</h3>
+  <ul>
+    <li><b>Status bar</b>, 16 px: each player's face on a plate in their team's colour, with
+    the team's score; two either side of the clock. A knocked-out player's plate shows a red
+    cross - or, in capture the flag, the seconds until they are back. The clock turns red
+    for the last ten seconds and blinks while the arena closes and in sudden death.</li>
+    <li><b>"YOU"</b> over a lone human for the first four seconds, or "P1" to "P4" when
+    there are several.</li>
+    <li><b>Words on the arena:</b> READY, GO!, HURRY!, TIME UP!, SUDDEN DEATH!, and
+    "RED SCORES!" in the team's colour; and a small label when someone collects a pickup,
+    uses a shield or catches a jinx.</li>
+    <li><b>Result window</b> after each round: who won (or scored), a face and a score for
+    each team, "FIRST TO n". A key press in the first 0.6 s is ignored, so mashing the bomb
+    key cannot skip it.</li>
+  </ul>
+  <p class="note">The strip that showed player one's pickups in the first slice is gone:
+  there is no room for four of them at 256 px. Whether players need to see what they hold -
+  the Kick, the Mitt and the Remote above all - is an open question.</p>
+</section>
+
+<section id="look">
+  <h2>Look <span class="chip built">built</span></h2>
+  <ul>
+    <li><b>256 x 240</b>, 16 px tiles, enlarged by the biggest whole number that fits the
+    window, with hard pixel edges.</li>
+    <li><b>Sprites on whole pixels</b>, animated by frames: a three-pose walk cycle, the bomb's
+    pulse, nine stages of blast, a crate crumbling in four. Nothing is rotated, scaled or faded.</li>
+    <li><b>One see-through thing:</b> the angel, at a flat 50 % - the half-transparency a
+    16-bit console does - at the owner's wish.</li>
+    <li><b>Text</b> is a 5 x 7 bitmap font with a dark outline. Menus and windows are drawn on
+    the game screen, not by the browser.</li>
+    <li><b>Players differ by poncho colour</b>: one hero sheet, re-dyed at load time. In
+    capture the flag team-mates wear their team's colour in three shades: as it is, paler,
+    darker. A remote bomb is the bomb re-dyed red the same way.</li>
+    <li><b>A goal</b> is a gate in its team's colour set in the outer wall, drawn by the game.</li>
+  </ul>
+  <p><b>Where the art comes from.</b> An image model draws "pixel art" as big squares in a
+  large picture; <code>tools/process_art.py</code> finds that grid, reads one colour per
+  square and reduces each sheet to a small palette, giving real low-resolution sprites. Blast
+  tiles and the angel's wings and halo are drawn by rule in the same script. Nothing in
+  <code>src/assets/</code> is edited by hand.</p>
+  <p><b>S6, more art.</b> <span class="chip built">built</span> the title logo and the flag
+  (both from the image model, through the same script), the title screen, and the
+  browser-tab icon (the bomb, doubled). <span class="chip planned">not done</span> blast
+  frames drawn rather than made by rule, and a hand clean-up of the hero sheet. The
+  knock-out is the angel, wings and halo by rule; the gold knob on the flagpole came out
+  beige when its palette was reduced.</p>
+</section>
+
+<section id="sound">
+  <h2>Sound <span class="chip built">built</span></h2>
+  <p>27 effects and two tunes, generated with ElevenLabs (its sound-effects and music
+  endpoints) by <code>tools/gen_sound.py</code>, trimmed, levelled and shrunk to small mono
+  MP3s with ffmpeg, and inlined in the page like the art. They are played with WebAudio
+  once a key or button has been pressed - a browser allows no sound before that, which is
+  one reason there is a title screen.</p>
+  <ul>
+    <li><b>Every effect is an event the simulation already announces</b>, so sound added no
+    rules: bomb laid, blast, crate gone, pickup, jinx, kick, punch (quieter for a miss),
+    bounce, remote, shield, HURRY!, wall block, time up, sudden death, flag jump, flag
+    landing, capture, coming back, knock-out. The game adds READY and GO!, a jingle for a
+    round won, a draw and a match won, and three small sounds for the join screen.</li>
+    <li><b>Music:</b> one tune for the title and join screen (16 bars, 32 s), one for a round
+    (32 bars, 51.2 s). Each is cut on a bar line and loops on it: the next lap starts exactly
+    one loop later, so the beat does not slip, while the last lap's tail dies away. From
+    "HURRY!" in a battle, and in sudden death, the round's tune plays 12 % faster. It stops
+    for the result jingle.</li>
+    <li><b>Many of one thing at once is one sound:</b> ten blasts in the same instant are
+    one bang.</li>
+    <li><b>Size:</b> effects 127 kB, music 422 kB; with them the page is 795 kB. The budget
+    was 200 and 600.</li>
+    <li><kbd>M</kbd> mutes. The setting is not remembered between visits (S8).</li>
+  </ul>
+  <p class="note">The style asked for was early-1990s 16-bit console sound, to go with the
+  picture. Every file was measured - length, level, pitch, not silent - and all of them
+  decode in the browser, but <b>nobody has listened to any of them yet</b>. The owner is the
+  first. What the measurements already make doubtful: the shield (a low tone under its
+  ting), the bounce (mostly bass), the draw jingle (falls, where down-and-up was asked) and
+  the punch (falls, where a rise was asked); five jingles stop before their slot is up; and
+  the bass-heavy ones may be faint on laptop speakers. A cue that is wrong is one line in
+  the script's table and one command to redo.</p>
+</section>
+
+<section id="ctf">
+  <h2>Capture the flag <span class="chip built">built</span></h2>
+  <p>The mode the game is for. A flag stands in the middle of the arena. Bombs move it. Each
+  team owns a corner and scores by blasting the flag out of the arena through its own
+  corner. Knocked-out players come back. The rules are the owner's; where a number or a
+  detail was left open it is marked.</p>
+  <div class="figs">
+    <figure>
+      <svg viewBox="0 0 272 240" width="544" role="img" aria-label="The arena with a goal at each corner in the team's colour, the flag in the middle, and a bomb two tiles to its left sending it two tiles to the right.">
+        <defs>
+          <pattern id="lawn2" width="32" height="32" patternUnits="userSpaceOnUse"><rect width="32" height="32" fill="#3f8f3a"/><rect width="16" height="16" fill="#388535"/><rect x="16" y="16" width="16" height="16" fill="#388535"/></pattern>
+          <pattern id="pillars2" x="32" y="32" width="32" height="32" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="#a9afbd"/><rect y="12" width="16" height="4" fill="#7c8394"/></pattern>
+        </defs>
+        <rect width="272" height="240" fill="#56607c"/>
+        <rect x="16" y="16" width="240" height="208" fill="url(#lawn2)"/>
+        <rect x="32" y="32" width="208" height="176" fill="url(#pillars2)"/>
+        <!-- goals: the two wall pieces next to each corner tile, and the corner between them -->
+        <g stroke="#101020"><path d="M0 0h32v16H16v16H0z" fill="#f04030"/><path d="M272 240h-32v-16h16v-16h16z" fill="#4088f8"/><path d="M272 0h-32v16h16v16h16z" fill="#f8c820"/><path d="M0 240h32v-16H16v-16H0z" fill="#40c048"/></g>
+        <!-- a bomb at (6,7), the flag at (8,7), landing at (10,7) -->
+        <use href="#bomb" x="96" y="112" width="16" height="16"/>
+        <rect x="112" y="116" width="16" height="8" fill="#ffe040" stroke="#f87818"/>
+        <use href="#flag" x="128" y="112" width="16" height="16"/>
+        <use href="#flag" x="160" y="112" width="16" height="16" opacity=".5"/>
+        <path d="M138 110Q152 92 166 110" fill="none" stroke="#fff" stroke-width="1.5" marker-end="url(#arrow)"/>
+        <!-- scoring: a flag at (1,2) sent two tiles up, out through red's goal -->
+        <use href="#flag" x="16" y="32" width="16" height="16"/>
+        <use href="#bomb" x="16" y="64" width="16" height="16"/>
+        <path d="M30 34Q40 16 26 6" fill="none" stroke="#fff" stroke-width="1.5" marker-end="url(#arrow)"/>
+      </svg>
+      <figcaption>Each corner's goal is drawn in its team's colour. Middle: a blast reaches
+      the flag and it jumps two tiles on. Top-left: a jump that leaves through red's goal
+      scores for red.</figcaption>
+    </figure>
+    <div style="flex:1 1 300px">
+      <h3 style="margin-top:0">Teams and corners</h3>
+      <ul>
+        <li><b>Two to four teams</b> of one to three players, up to four players in all, chosen
+        on the join screen. Seats without a human can be CPUs.</li>
+        <li><b>Each team has a corner</b>, taken in order: two teams get top-left and
+        bottom-right. A team's players start on the corner tile and the two clear tiles next
+        to it, and wear its colour in different shades.</li>
+        <li><b>Your own team's bombs hurt you.</b></li>
+        <li><b>A team's goal</b> is the two pieces of outer wall next to its corner tile, and
+        the corner of the wall between them.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="figs">
+    <figure><img class="shot" src="img/flag-start.png" width="256" height="240" alt="Capture the flag at the start: two red raccoons top-left by a red gate in the wall, two blue ones bottom-right by a blue gate, the flag in the middle.">
+      <figcaption>Two against two. Red's gate is top-left, blue's bottom-right; the flag is in the middle.</figcaption></figure>
+    <figure><img class="shot" src="img/flag-jump.png" width="256" height="240" alt="A blast has reached the flag, which is in the air on its way to the next tiles.">
+      <figcaption>A blast has reached the flag: it is in the air, two tiles to go.</figcaption></figure>
+  </div>
+  <h3>The flag</h3>
+  <ul>
+    <li><b>It stands on the middle tile</b>, which never starts with a crate on it.</li>
+    <li><b>It is solid</b>, like a bomb. Nobody can walk on to its tile, so no bomb can be laid
+    there; a kicked bomb stops before it and a punched one bounces over it.</li>
+    <li><b>Only a blast that reaches its tile moves it.</b> The blast stops there, and the
+    flag jumps two tiles the way that blast was travelling. A bomb that is merely near -
+    round a corner, behind a pillar or crate, out of reach - does nothing.</li>
+    <li><b>The jump takes 40 ticks</b>, longer than a blast lasts, so the blast that launched
+    it is over before it comes down. Nothing touches it in the air.</li>
+    <li><b>Down in another blast that is still burning,</b> it jumps again, the way that
+    blast is travelling.</li>
+    <li><b>Two blasts in the same tick:</b> at right angles it jumps diagonally, two tiles on
+    each axis; from opposite sides they cancel, and it hops straight up and comes down on
+    its own tile.</li>
+    <li><b>It flies over whatever is beside it</b> - a player too. <b>Coming down on</b> a
+    wall, pillar, crate, bomb, pickup or player, it bounces on a tile at a time (20 ticks a
+    bounce) until it finds a free one.</li>
+    <li><b>Through the outer wall</b> it comes in on the opposite side - unless the piece of
+    wall is a goal.</li>
+  </ul>
+  <h3>Scoring and the round</h3>
+  <div class="figs">
+    <figure><img class="shot" src="img/flag-capture.png" width="256" height="240" alt="Sparks in red by the top-left gate: the flag has just gone out through it.">
+      <figcaption>Out through red's gate: a capture.</figcaption></figure>
+    <figure><img class="shot" src="img/flag-out.png" width="256" height="240" alt="A knocked-out player rising as an angel; in the status bar its plate shows a 7.">
+      <figcaption>Knocked out: an angel, and on the status bar the seconds until that player is back.</figcaption></figure>
+  </div>
+  <ul>
+    <li><b>A capture:</b> the flag leaving through a team's goal scores for <em>that</em> team,
+    whoever's bomb sent it. From the corner tile one step is enough.</li>
+    <li><b>A capture ends the round.</b> The next one starts afresh: the flag back in the
+    middle, new crates, and everyone back with no pickups.</li>
+    <li><b>First to the captures needed</b> (1 to 9, 3 to begin with) wins the match.</li>
+    <li><b>Knocked out,</b> you are back 8 seconds later with nothing, on a free tile picked
+    at random within three tiles of your team's corner. What you had is gone: it does not
+    drop. The tile may be about to burn. That is the luck of it.</li>
+    <li><b>The clock</b> runs for two minutes. The arena does not close in. At 0:00 it is
+    <b>sudden death</b>: nobody comes back any more, and the last team with a player
+    standing takes the round - unless a capture comes first.</li>
+    <li><b>If sudden death has not settled it after two more minutes,</b> everyone left is
+    knocked out and the round is a draw.</li>
+  </ul>
+  <p class="note">Mine, and worth a look: the 40 and 20 ticks; the three tiles for coming
+  back; the two-minute clock (the battle's); and the draw at the very end of sudden death,
+  which is there because without it two careful sides - CPUs above all - could go on for
+  ever. The flag bouncing over pickups is mine too; it follows the bomb.</p>
+  <h3>Not decided <span class="chip open">open</span></h3>
+  <ul>
+    <li><b>Through the outer wall.</b> Coming in on the opposite side was "to be tried, and
+    maybe changed": with four players it may make it too easy to hand the flag to someone
+    else. It is in; nobody has tried it against people yet.</li>
+    <li><b>Goals you cannot see well.</b> A gate is a piece of the outer wall, and the screen
+    shows only part of that wall: 8 px at the sides, 12 px at the top, 4 px at the bottom.
+    The bottom teams' gates are slivers. Should the corner lawn be marked as well?</li>
+    <li><b>Team sets.</b> The join screen offers every two-sided split and "everyone alone",
+    but not two against one against one. Wanted?</li>
+    <li><b>CPUs</b> blast the flag homewards and never guard a goal. With four of them most
+    rounds end with a capture after about a minute and a half. Are they any fun to play
+    with and against?</li>
+    <li><b>Draws on the scoreboard.</b> A drawn round gives nobody a point, here as in a battle.</li>
+  </ul>
+</section>
+
+<section id="roadmap">
+  <h2>Roadmap</h2>
+  <div class="scroll"><table>
+    <tr><th>Step</th><th>What</th><th>State</th></tr>
+    <tr><td>S1</td><td>Feel: walking, lanes, fuses and blasts to measured numbers</td><td><span class="chip built">built</span> waiting on the owner's hands</td></tr>
+    <tr><td>S2</td><td>The pickups</td><td><span class="chip built">built</span></td></tr>
+    <tr><td>S3</td><td>Two to four players, join screen, clock, closing arena, match score</td><td><span class="chip built">built</span> gamepads untried</td></tr>
+    <tr><td>S4</td><td>CPU players, levels 1 to 4</td><td><span class="chip built">built</span></td></tr>
+    <tr><td>S5</td><td>Sound effects and music</td><td><span class="chip built">built</span> waiting on the owner's ears</td></tr>
+    <tr><td>S6</td><td>More art: title screen, logo, flag, favicon</td><td><span class="chip built">built</span> drawn blast frames and the hero clean-up left</td></tr>
+    <tr><td>S7</td><td>Capture the flag</td><td><span class="chip built">built</span></td></tr>
+    <tr><td>S8</td><td>Polish: pause, key rebinding, fullscreen, settings that persist</td><td><span class="chip planned">planned</span></td></tr>
+    <tr><td>S9</td><td>Online play, peer to peer, keeping the single file</td><td><span class="chip planned">later</span></td></tr>
+    <tr><td>-</td><td>CPU level 5</td><td><span class="chip planned">planned</span> its own step, not yet placed</td></tr>
+  </table></div>
+</section>
+
+<section id="questions">
+  <h2>Open questions <span class="chip open">open</span></h2>
+  <p>For the owner. The capture-the-flag ones are listed in that section; these are about
+  the rest.</p>
+  <ol>
+    <li><b>The sound.</b> Nobody has heard it. Which cues are wrong, is the music the right
+    kind, and is the balance between music and effects right?</li>
+    <li><b>CPU levels.</b> Is 2 the right place to start, and is 1 easy enough? What should
+    level 5 be better at?</li>
+    <li><b>Time-up draws</b> in a battle. With the measured rule, rounds between careful
+    CPUs often end with nobody winning. Leave it, or give the CPUs more nerve in the last minute?</li>
+    <li><b>What do I hold?</b> Nothing on screen shows that you have the Kick, the Mitt or
+    the Remote after the label has gone.</li>
+    <li><b>The pickup mix.</b> 10 bombs, 10 blasts, 6 speeds, 3 kicks, 2 mitts, 1 remote, 2
+    shields, 3 jinxes a round. Is one remote too rare to matter, or right?</li>
+    <li><b>The shield.</b> One blast survived, where the cartridge's vest is 11 s of being
+    untouchable. Keep, swap or drop?</li>
+    <li><b>Wall blocks</b> fall with a shadow for a quarter of a second; on the cartridge
+    they simply appear. Is the warning wanted?</li>
+    <li><b>The second keyboard set.</b> I J K L and Q W E R were chosen to keep clear of
+    player one's hands; nobody has sat two people at it yet.</li>
+  </ol>
+</section>
+
+<section id="tech">
+  <h2>Under the hood <span class="chip built">built</span></h2>
+  <div class="scroll"><table>
+    <tr><th>Part</th><th>Where</th><th>What it is</th></tr>
+    <tr><td>The game</td><td><code>src/sim/world.ts</code></td><td>The whole simulation. Pure, integers only, no browser. <code>step(world, inputs)</code> advances one tick and lists what happened as events.</td></tr>
+    <tr><td>CPU players</td><td><code>src/sim/ai.ts</code></td><td>Read the world, return the same input a human gives.</td></tr>
+    <tr><td>Join screen, match, who-holds-what</td><td><code>src/menu.ts</code> <code>match.ts</code> <code>controls.ts</code></td><td>Pure data and functions, tested without a browser.</td></tr>
+    <tr><td>Drawing</td><td><code>src/render/</code></td><td>Reads the world and draws it; turns events into sparks and labels. Never changes the game.</td></tr>
+    <tr><td>Devices</td><td><code>src/input.ts</code></td><td>Keyboards and gamepads into the four buttons and held directions.</td></tr>
+    <tr><td>Sound</td><td><code>src/audio.ts</code></td><td>Turns the tick's events into effects; loops the music.</td></tr>
+    <tr><td>Numbers</td><td><code>src/config.ts</code></td><td>Every tuning value, each marked measured, mine, or the owner's wish.</td></tr>
+  </table></div>
+  <ul>
+    <li><b>Time.</b> 60 ticks a second, fixed, however fast the screen refreshes; the picture
+    is blended between ticks.</li>
+    <li><b>Space.</b> 256 sub-units to a tile, 16 to a pixel. A quarter-pixel speed step is
+    4 sub-units, so no fractions are ever needed.</li>
+    <li><b>Chance.</b> One seed per round decides the crates, the pickups under them, each
+    jinx and where scattered pickups land. Each CPU has its own generator, seeded from the
+    round's. <code>?seed=7</code> in the address replays one arena.</li>
+    <li><b>One file.</b> The build inlines the script, the sprite sheets and the sound into
+    <code>out/index.html</code>, 795 kB (75 kB of it is everything but the sound). It makes
+    no network request when it runs.</li>
+    <li><b>Checks.</b> <code>make test</code>: 82 tests of the rules, capture the flag, the
+    join screen and the CPUs, several hundred CPU rounds among them, in under half a minute.
+    <code>make soak</code>: 5000 battle rounds. <code>make smoke</code>: plays the built page
+    in a headless browser - title, join screen, a three-round match with every pickup, four
+    CPUs, the closing arena, time up, then capture the flag with a jump, a knock-out and
+    return, sudden death and a capture - checks that every sound decodes, and saves
+    screenshots. The pictures on this page are those, at the game's own 256 x 240.</li>
+  </ul>
+</section>
+
+<section id="numbers">
+  <h2>Every number</h2>
+  <p>60 ticks are a second. <span class="src measured">measured</span> is read frame by frame
+  from the owner's cartridge; <span class="src mine">mine</span> is a choice made for this
+  game; <span class="src owner">owner</span> is the owner choosing against a measured value.</p>
+  <div class="scroll"><table>
+    <tr><th>What</th><th class="n">Value</th><th>From</th></tr>
+    <tr><td>Walking speed at the start</td><td class="n">1 px a tick</td><td><span class="src owner">owner</span> measured: 1.25</td></tr>
+    <tr><td>Speed pickup</td><td class="n">+0.25 px, three count</td><td><span class="src measured">measured</span> top speed 1.75 px</td></tr>
+    <tr><td>Bombs and blast at the start</td><td class="n">1 bomb, 2 tiles</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td>Most bombs out, longest blast</td><td class="n">10, 10 tiles</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td>Fuse, press to blast</td><td class="n">120 ticks</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td>Blast on screen and deadly</td><td class="n">31 ticks</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td>Chain reaction delay</td><td class="n">7 ticks</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td>Crate gone after the blast</td><td class="n">44 ticks</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td>Kick: pushing needed, slide speed</td><td class="n">4 ticks, 2 px a tick</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td>Punch: reach, distance</td><td class="n">13.5 px, 3 tiles</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td>Punch: air time sideways / down / up</td><td class="n">17 / 19 / 24 ticks</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td>Punch: standing still after, a bounce</td><td class="n">11 ticks, 12 ticks</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td>Remote bomb after its owner is out</td><td class="n">148 ticks</td><td><span class="src measured">measured</span> one set-up only</td></tr>
+    <tr><td>Shield: untouchable after it is used</td><td class="n">120 ticks</td><td><span class="src mine">mine</span></td></tr>
+    <tr><td>Jinx: how long</td><td class="n">1022 ticks</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td>Jinx: slow and fast walking</td><td class="n">0.375 and 4 px a tick</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td>Jinx: catching distance</td><td class="n">15 px</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td>"READY" before anyone can move</td><td class="n">152 ticks</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td>Knocked-out animation</td><td class="n">118 ticks</td><td><span class="src measured">measured</span> the angel is the owner's</td></tr>
+    <tr><td>Round ends after the deciding knock-out</td><td class="n">256 ticks</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td>Round clock</td><td class="n">2:00</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td>"HURRY!", then the first block</td><td class="n">1:00, 256 ticks later</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td>Wall blocks</td><td class="n">one every 16 ticks, 2 rings</td><td><span class="src measured">measured</span> the order is mine</td></tr>
+    <tr><td>Flag: how far a blast sends it</td><td class="n">2 tiles</td><td><span class="src owner">owner</span></td></tr>
+    <tr><td>Flag: a jump, a bounce</td><td class="n">40 ticks, 20 ticks</td><td><span class="src mine">mine</span></td></tr>
+    <tr><td>Capture the flag: back after a knock-out</td><td class="n">8 s, within 3 tiles of the corner</td><td><span class="src owner">owner</span> the 3 tiles are mine</td></tr>
+    <tr><td>Capture the flag: clock, then sudden death at most</td><td class="n">2:00, then 2:00</td><td><span class="src mine">mine</span></td></tr>
+    <tr><td>Arena</td><td class="n">17 x 15 tiles</td><td><span class="src mine">mine</span></td></tr>
+    <tr><td>Crates at the start</td><td class="n">80 % of free tiles</td><td><span class="src mine">mine</span></td></tr>
+    <tr><td>Pickups a round</td><td class="n">10 / 10 / 6 / 3 / 2 / 1 / 2 / 3</td><td><span class="src mine">mine</span> in the order of the table above</td></tr>
+    <tr><td>Rounds to win a match</td><td class="n">1 to 9, starts on 3</td><td><span class="src mine">mine</span></td></tr>
+    <tr><td>CPU level</td><td class="n">1 to 4, starts on 2</td><td><span class="src owner">owner</span> what each level does is mine</td></tr>
+  </table></div>
+</section>
+
+</main>
+</div>
+</body>
+</html>

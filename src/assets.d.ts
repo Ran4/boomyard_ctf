@@ -3,3 +3,9 @@ declare module '*.png' {
   const url: string;
   export default url;
 }
+
+/** So are the sounds. */
+declare module '*.mp3' {
+  const url: string;
+  export default url;
+}

@@ -1,7 +1,10 @@
+import angelUrl from '../assets/angel.png';
 import bombUrl from '../assets/bomb.png';
+import flagUrl from '../assets/flag.png';
 import flamesUrl from '../assets/flames.png';
 import heroUrl from '../assets/hero.png';
 import itemsUrl from '../assets/items.png';
+import logoUrl from '../assets/logo.png';
 import tilesUrl from '../assets/tiles.png';
 
 /** Pixels per tile. Everything is drawn 1:1 on a 256 x 240 screen and scaled up whole. */
@@ -23,6 +26,14 @@ export const BOMB_H = 20;
 export const HERO_W = 32;
 export const HEAD_W = 16;
 export const HEAD_H = 14;
+/** A cell of angel.png: the hero's cell with `ANGEL_PAD` more on each side and on top. */
+export const ANGEL_PAD = 8;
+export const ANGEL_W = HERO_W + 2 * ANGEL_PAD;
+export const ANGEL_H = 36;
+/** A cell of flag.png; the pole stands at `FLAG_POLE_X` in it and the cloth flies to the right. */
+export const FLAG_W = 24;
+export const FLAG_H = 28;
+export const FLAG_POLE_X = 4;
 
 /** Rows of hero.png. The side view faces right; mirror it for left. */
 export const HERO_FRONT = 0;
@@ -51,20 +62,42 @@ export const PLAYER_COLOURS: PlayerColour[] = [
   { name: 'Green', css: '#40c048', hue: 128, sat: 0.9, light: 0.9 },
 ];
 
+/**
+ * Team-mates wear their team's colour in different shades: the first as it is, the second
+ * paler, the third darker. A "look" is a colour and a shade: `lookOf(team, member)`.
+ */
+const SHADES = [
+  { sat: 1, light: 1 },
+  { sat: 0.7, light: 1.35 },
+  { sat: 1, light: 0.68 },
+];
+export const lookOf = (team: number, member: number): number => team * SHADES.length + Math.min(member, SHADES.length - 1);
+export const colourOfLook = (look: number): PlayerColour => PLAYER_COLOURS[Math.floor(look / SHADES.length)]!;
+
 export interface Sprites {
   tiles: Drawable;
   bomb: Drawable;
+  /** The bomb re-dyed red: one waiting on the remote. */
+  bombRemote: Drawable;
   /** Rows = blast thickness 0 (thin) .. 4 (full), columns = connection mask 0..15. */
   flames: Drawable;
-  /** The ten pickups in POWERUPS order. */
+  /** The pickups in POWERUPS order. */
   items: Drawable;
-  /** Per player colour: 3 rows (front, back, side) x 3 columns (left foot, standing, right foot). */
+  /** Per look: 3 rows (front, back, side) x 3 columns (left foot, standing, right foot). */
   heroes: Drawable[];
   /** The same sheet as a white silhouette, for the knocked-out flash. */
   heroFlash: Drawable;
+  /** And as a purple one, flickered over a jinxed player. */
+  heroJinx: Drawable;
+  /** Per look: the knocked-out player as an angel, two frames (wings up, wings down). */
+  angels: Drawable[];
   heroH: number;
-  /** Per player colour: the face, for the status bar. */
+  /** Per look: the face, for the status bar. */
   heads: Drawable[];
+  /** The capture-the-flag flag, four frames of it fluttering. */
+  flag: Drawable;
+  /** The title. */
+  logo: Drawable;
 }
 
 async function loadImage(url: string): Promise<HTMLImageElement> {
@@ -119,15 +152,26 @@ function hslToRgb(h: number, s: number, l: number): [number, number, number] {
 
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 
-/** Palette swap: re-dye the magenta poncho; fur, face and outlines are left alone. */
-function dyed(img: Drawable, colour: PlayerColour): HTMLCanvasElement {
+interface Dye {
+  hue: number;
+  sat: number;
+  light: number;
+}
+
+/** The hero's poncho is drawn magenta, the bomb's shell navy blue. */
+const PONCHO_HUES: readonly [number, number] = [285, 352];
+const BOMB_HUES: readonly [number, number] = [205, 265];
+const BOMB_REMOTE: Dye = { hue: 2, sat: 1.15, light: 1.25 };
+
+/** Palette swap: re-dye every pixel whose hue is in `hues`; everything else is left alone. */
+function dyed(img: Drawable, colour: Dye, hues: readonly [number, number] = PONCHO_HUES): HTMLCanvasElement {
   const [canvas, g] = toCanvas(img);
   const image = g.getImageData(0, 0, canvas.width, canvas.height);
   const d = image.data;
   for (let i = 0; i < d.length; i += 4) {
     if (d[i + 3] === 0) continue;
     const [h, s, l] = rgbToHsl(d[i]!, d[i + 1]!, d[i + 2]!);
-    if (h < 285 || h > 352 || s < 0.35) continue;
+    if (h < hues[0] || h > hues[1] || s < 0.35) continue;
     const [r, gg, b] = hslToRgb(colour.hue, clamp01(s * colour.sat), clamp01(l * colour.light));
     d[i] = r;
     d[i + 1] = gg;
@@ -153,18 +197,36 @@ function head(hero: Drawable, heroH: number): HTMLCanvasElement {
   return canvas;
 }
 
+/** Wings and halo from angel.png with the front-facing hero drawn over them, for both wing frames. */
+function angel(wings: Drawable, hero: Drawable, heroH: number): HTMLCanvasElement {
+  const [canvas, g] = toCanvas(wings);
+  for (let frame = 0; frame * ANGEL_W < canvas.width; frame++) {
+    g.drawImage(hero, HERO_W, HERO_FRONT * heroH, HERO_W, heroH, frame * ANGEL_W + ANGEL_PAD, ANGEL_H - heroH, HERO_W, heroH);
+  }
+  return canvas;
+}
+
 export async function loadSprites(): Promise<Sprites> {
-  const [tiles, bomb, flames, items, hero] = await Promise.all([tilesUrl, bombUrl, flamesUrl, itemsUrl, heroUrl].map(loadImage));
+  const [tiles, bomb, flames, items, hero, wings, flag, logo] = await Promise.all(
+    [tilesUrl, bombUrl, flamesUrl, itemsUrl, heroUrl, angelUrl, flagUrl, logoUrl].map(loadImage),
+  );
   const heroH = hero!.height / 3;
-  const heroes = PLAYER_COLOURS.map((colour) => dyed(hero!, colour));
+  const heroes = PLAYER_COLOURS.flatMap((colour) =>
+    SHADES.map((shade) => dyed(hero!, { hue: colour.hue, sat: colour.sat * shade.sat, light: colour.light * shade.light })),
+  );
   return {
     tiles: tiles!,
     bomb: bomb!,
+    bombRemote: dyed(bomb!, BOMB_REMOTE, BOMB_HUES),
     flames: flames!,
     items: items!,
     heroes,
     heroFlash: silhouette(hero!, '#ffffff'),
+    heroJinx: silhouette(hero!, '#9048d8'),
+    angels: heroes.map((h) => angel(wings!, h, heroH)),
     heroH,
     heads: heroes.map((h) => head(h, heroH)),
+    flag: flag!,
+    logo: logo!,
   };
 }

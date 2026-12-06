@@ -1,9 +1,12 @@
-// Plays the built page in headless Chrome: walks, bombs a crate, wins, restarts, loses.
+// Plays the built page in headless Chrome: title, then a two-player match set up on the
+// join screen and played for three rounds with player one's keys (bombs, pickups, remote,
+// kick, mitt); then four CPU players, the arena closing in and the clock running out; then
+// capture the flag: a jump, a knock-out and return, sudden death, a capture.
 // Saves screenshots to out/shots/ and exits non-zero if anything is off.
 //
 //   make smoke            (CHROME=/path/to/chrome to pick another browser)
 
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -12,6 +15,7 @@ import puppeteer from 'puppeteer-core';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const shots = path.join(root, 'out', 'shots');
 await mkdir(shots, { recursive: true });
+for (const old of await readdir(shots)) await rm(path.join(shots, old));
 
 const browser = await puppeteer.launch({
   executablePath: process.env.CHROME || '/usr/bin/google-chrome',
@@ -25,6 +29,8 @@ const check = (ok, what) => {
   console.log(`${ok ? 'ok  ' : 'FAIL'}  ${what}`);
   if (!ok) problems.push(what);
 };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const pageUrl = (query) => `${pathToFileURL(path.join(root, 'out', 'index.html'))}?${query}`;
 
 try {
   const page = await browser.newPage();
@@ -33,30 +39,46 @@ try {
     if (msg.type() === 'error') problems.push(`console error: ${msg.text()}`);
   });
 
-  await page.goto(`${pathToFileURL(path.join(root, 'out', 'index.html'))}?seed=7`);
+  await page.goto(pageUrl('seed=7'));
   await page.waitForFunction(() => 'game' in window, { timeout: 15000 });
 
-  const shot = (name) => page.screenshot({ path: path.join(shots, `${name}.png`) });
+  let shotNo = 0;
+  const shot = (name) => page.screenshot({ path: path.join(shots, `${String(++shotNo).padStart(2, '0')}-${name}.png`) });
+  const press = async (...keys) => {
+    for (const key of keys) {
+      await page.keyboard.press(key);
+      await sleep(40);
+    }
+  };
+  const menu = () => page.evaluate(() => ({ screen: window.game.screen, ...window.game.menu }));
   const state = () =>
     page.evaluate(() => {
-      const w = window.game.world;
+      const g = window.game;
+      const w = g.world;
       const p = w.players[0];
       return {
+        screen: g.screen,
         tick: w.tick,
         phase: w.phase,
-        result: w.result,
+        winner: w.result ? w.result.winner : undefined,
+        wins: g.match.wins,
+        champion: g.match.champion,
+        seats: w.players.map((q) => q.id),
         tx: Math.floor(p.x / 256),
         ty: Math.floor(p.y / 256),
         alive: p.alive,
         maxBombs: p.maxBombs,
-        bombs: w.bombs.length,
+        range: p.range,
+        pickups: p.pickups,
+        bombs: w.bombs.map((b) => ({ tx: b.tx, ty: b.ty, state: b.state, remote: b.remote, slide: b.slide })),
         flames: w.flameTtl.reduce((n, t) => n + (t > 0 ? 1 : 0), 0),
         crates: w.tiles.reduce((n, t) => n + (t === 2 ? 1 : 0), 0),
       };
     });
+  const until = (predicate, arg, timeout = 5000) => page.waitForFunction(predicate, { timeout, polling: 'raf' }, arg);
   const holdUntil = async (key, predicate, arg) => {
     await page.keyboard.down(key);
-    await page.waitForFunction(predicate, { timeout: 5000, polling: 'raf' }, arg);
+    await until(predicate, arg);
     await page.keyboard.up(key);
   };
   const atTile = ([tx, ty]) => {
@@ -68,17 +90,77 @@ try {
     const p = window.game.world.players[0];
     return Math.floor(p.x / 256) === tx && Math.floor(p.y / 256) === ty;
   };
-  const bombCount = (n) =>
-    page
-      .waitForFunction((want) => window.game.world.bombs.length === want, { timeout: 1000, polling: 'raf' }, n)
-      .then(() => true, () => false);
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const started = () => until(() => window.game.world.tick > 152);
+  const bombCount = (n) => until((want) => window.game.world.bombs.length === want, n, 1500).then(() => true, () => false);
+  const roundOver = () => until(() => window.game.world.phase === 'over', undefined, 12000);
+  /** A blast under everyone but player one. */
+  const knockOutRivals = () =>
+    page.evaluate(() => {
+      const w = window.game.world;
+      for (const p of w.players.slice(1)) w.flameTtl[Math.floor(p.y / 256) * 17 + Math.floor(p.x / 256)] = 3;
+    });
 
+  // ------------------------------------------------------------ title, join screen
+  await sleep(400);
+  await shot('title');
+  check((await menu()).screen === 'title', 'starts on the title screen');
+  await press('KeyZ');
   await sleep(300);
-  await shot('1-start');
+  await shot('menu');
+  const first = await menu();
+  check(first.screen === 'menu', 'any key goes on to the join screen');
+  // That key press also allowed sound: every effect and both tunes should decode.
+  const sounds = await until(() => window.game.sounds[0] === window.game.sounds[1], undefined, 8000).then(
+    () => page.evaluate(() => window.game.sounds),
+    () => page.evaluate(() => window.game.sounds),
+  );
+  check(sounds[0] === sounds[1] && sounds[1] === 29, `all ${sounds[1]} sounds decoded (${sounds[0]})`);
+  check(first.cursor === 8 && first.seats.join() === 'human,cpu,cpu,cpu', 'cursor on START; one player and three CPUs to begin with');
+  check(first.cpuLevel === 2 && first.mode === 'battle', 'CPU level 2 and a battle to begin with');
+
+  await press('ArrowDown');
+  check((await menu()).cursor === 0, 'down from the last row wraps to the first');
+  await press('ArrowLeft', 'ArrowLeft', 'ArrowLeft');
+  check((await menu()).seats[0] === 'off', 'left stops at OFF: no wrapping round');
+  await press('ArrowRight', 'ArrowRight', 'ArrowRight');
+  check((await menu()).seats[0] === 'cpu', 'right stops at CPU');
+  await press('ArrowLeft');
+  await press('ArrowUp');
+  check((await menu()).cursor === 8, 'up from the first row wraps to the last');
+  // The second keyboard set moves the same cursor.
+  await press('KeyK', 'KeyK', 'KeyJ');
+  const second = await menu();
+  check(second.cursor === 1 && second.seats[1] === 'human', 'the second key set (I J K L) moves the same cursor');
+  await press('ArrowDown', 'ArrowLeft', 'ArrowLeft', 'ArrowDown', 'ArrowLeft', 'ArrowLeft');
+  // Mode: capture the flag brings the teams row with it.
+  await press('ArrowDown', 'ArrowRight', 'ArrowDown');
+  const flagMenu = await menu();
+  check(flagMenu.mode === 'ctf' && flagMenu.cursor === 5, 'capture the flag has a teams row');
+  await press('ArrowRight', 'ArrowRight');
+  await sleep(100);
+  await shot('menu-flag');
+  await press('ArrowUp', 'ArrowLeft', 'ArrowDown');
+  check((await menu()).cursor === 6, 'a battle has no teams row to stop on');
+  await press('ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight');
+  check((await menu()).cpuLevel === 4, 'the CPU level goes up to 4 and stops there');
+  await press('ArrowLeft', 'ArrowDown', 'ArrowLeft');
+  const set = await menu();
+  check(set.seats.join() === 'human,human,off,off' && set.roundsToWin === 2 && set.cpuLevel === 3 && set.mode === 'battle', 'two players, a battle, CPU level 3, two rounds to win');
+  await shot('menu-two-players');
+
+  await press('ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowLeft');
+  await sleep(100);
+  await shot('menu-needs-two');
+  await press('Enter');
+  check((await menu()).screen === 'menu', 'a match cannot start with one seat taken');
+  await press('ArrowRight', 'Enter');
+
+  // ------------------------------------------------- round one: the pickups
+  await sleep(300);
+  await shot('round-start');
   const start = await state();
-  check(start.phase === 'playing' && start.tx === 1 && start.ty === 1, 'starts straight in the arena, top-left');
-  check(start.result === null, 'no result at the start');
+  check(start.screen === 'round' && start.phase === 'playing' && start.tx === 1 && start.ty === 1, 'the match starts, player one top-left');
+  check(start.seats.join() === '0,1', 'two players in the arena');
 
   // Nobody moves during the two and a half seconds of "READY".
   await page.keyboard.down('ArrowRight');
@@ -86,82 +168,238 @@ try {
   await page.keyboard.up('ArrowRight');
   const waiting = await state();
   check(waiting.tx === 1 && waiting.tick < 152, 'no moving before the round starts');
-  await page.waitForFunction(() => window.game.world.tick > 152, { timeout: 5000, polling: 'raf' });
+  await started();
 
   // Bomb the crate east of the spawn from (2,1), then duck round the corner to (1,2).
   await holdUntil('ArrowRight', atTile, [2, 1]);
-  await page.keyboard.press('Space');
+  await press('Space');
   await sleep(120);
-  check((await state()).bombs === 0, 'space does nothing');
-  await page.keyboard.press('KeyZ');
+  check((await state()).bombs.length === 0, 'space does nothing');
+  await press('KeyZ');
   check(await bombCount(1), 'Z puts down a bomb');
-  await shot('2-bomb');
+  await shot('bomb');
   await holdUntil('ArrowLeft', atTile, [1, 1]);
   await holdUntil('ArrowDown', atTile, [1, 2]);
-  await page.waitForFunction(() => window.game.world.bombs.length === 0, { timeout: 5000, polling: 'raf' });
+  await until(() => window.game.world.bombs.length === 0);
   const blast = await state(); // read it at once: the blast only lasts half a second
   await sleep(100);
-  await shot('3-blast');
+  await shot('blast');
   check(blast.flames > 0, 'the bomb goes off');
   check(blast.alive, 'round the corner is safe');
   await sleep(1000);
-  const after = await state();
-  check(after.crates === start.crates - 1, 'the blast destroyed one crate');
+  check((await state()).crates === start.crates - 1, 'the blast destroyed one crate');
 
-  // Lay out one of every pickup next to the player and walk over them.
+  // Lay out one of every pickup but the jinx along the top row and walk over them.
   await page.evaluate(() => {
     const w = window.game.world;
-    for (let k = 0; k < 10; k++) {
-      const i = 1 * 17 + (1 + k);
+    for (let x = 1; x <= 12; x++) {
+      const i = 1 * 17 + x;
       w.tiles[i] = 0;
       w.hidden[i] = -1;
-      w.items[i] = k;
+      w.items[i] = x >= 2 && x <= 8 ? x - 2 : -1;
     }
   });
   await holdUntil('ArrowUp', atTile, [1, 1]);
-  await shot('4-pickups');
-  await holdUntil('ArrowRight', inTile, [6, 1]);
-  await shot('5-collected');
+  await shot('pickups');
+  await holdUntil('ArrowRight', inTile, [9, 1]);
   const collected = await state();
-  check(collected.maxBombs === 2, '"one more bomb" raises the bomb limit');
-  await page.keyboard.press('KeyZ');
-  await holdUntil('ArrowRight', inTile, [7, 1]);
-  await page.keyboard.press('KeyZ');
-  check(await bombCount(2), 'two bombs out at once after the pickup');
-  await holdUntil('ArrowRight', inTile, [10, 1]);
-  await page.waitForFunction(() => window.game.world.flameTtl.some((t) => t > 0), { timeout: 5000, polling: 'raf' });
-  await sleep(100);
-  await shot('6-chain');
+  check(collected.maxBombs === 2 && collected.range === 3, '"one more bomb" and "blast" raise the limits');
+  check(['speed', 'kick', 'mitt', 'remote', 'shield'].every((k) => collected.pickups[k] === 1), 'the other pickups are held');
 
-  // Knock out the three rivals: the round should end in a win.
+  // Remote: the bomb waits for C.
+  await holdUntil('ArrowLeft', inTile, [8, 1]);
+  await press('KeyZ');
+  check(await bombCount(1), 'a bomb laid with the remote');
+  await holdUntil('ArrowRight', inTile, [9, 1]);
+  await sleep(2400);
+  const waitingBomb = await state();
+  check(waitingBomb.bombs.length === 1 && waitingBomb.bombs[0].remote, 'it has no fuse');
+
+  // Kick: push back against it and it slides away down the row.
+  await page.keyboard.down('ArrowLeft');
+  await until(() => window.game.world.bombs[0]?.slide === 3);
+  await sleep(60);
+  await shot('kick');
+  await until(() => window.game.world.bombs[0].slide === -1);
+  await page.keyboard.up('ArrowLeft');
+  const kicked = await state();
+  check(kicked.bombs[0].tx === 1, 'kicked, the bomb slides to the end of the row');
+  await holdUntil('ArrowRight', inTile, [10, 1]);
+  await press('KeyC');
+  await until(() => window.game.world.flameTtl.some((t) => t > 0));
+  check((await state()).bombs.length === 0, 'C sets the remote bomb off');
+  await sleep(100);
+  await shot('remote-blast');
+  await sleep(700);
+
+  // Mitt: lay a bomb, step off it, turn to face it, and X punches it three tiles on.
+  // (Without the kick for a moment, so that turning to face it cannot set it sliding.)
   await page.evaluate(() => {
-    const w = window.game.world;
-    for (const p of w.players.slice(1)) w.flameTtl[Math.floor(p.y / 256) * 17 + Math.floor(p.x / 256)] = 3;
+    window.game.world.players[0].pickups.kick = 0;
   });
-  await sleep(350);
-  await shot('7-rivals-out');
-  await page.waitForFunction(() => window.game.world.phase === 'over', { timeout: 9000, polling: 'raf' });
-  // A key press right away is ignored (so mashing the bomb key cannot skip the result); a later one restarts.
-  await page.keyboard.press('KeyK');
+  await holdUntil('ArrowLeft', inTile, [9, 1]);
+  await press('KeyZ');
+  check(await bombCount(1), 'a bomb to punch');
+  await holdUntil('ArrowRight', inTile, [10, 1]);
+  await holdUntil('ArrowLeft', () => window.game.world.players[0].facing === 3);
+  await press('KeyX');
+  await until(() => window.game.world.bombs[0]?.state === 'air');
+  await sleep(80);
+  await shot('mitt-punch');
+  await until(() => window.game.world.bombs[0]?.state === 'ground');
+  check((await state()).bombs[0].tx === 6, 'punched, the bomb comes down three tiles on');
+  await press('KeyC');
+  await sleep(700);
+
+  // Knock out the rival: the round is won, the match is not yet.
+  await knockOutRivals();
+  await sleep(700);
+  await shot('angel');
+  await roundOver();
+  // A key press right away is ignored (so mashing the bomb key cannot skip the result); a later one goes on.
+  await press('KeyK');
   await sleep(100);
   check((await state()).phase === 'over', 'a press straight after the result is ignored');
   await sleep(700);
-  await shot('8-win');
+  await shot('round-won');
   const won = await state();
-  check(won.result === 'win', 'the round is won');
-  await page.keyboard.press('KeyK');
+  check(won.winner === 0 && won.wins.join() === '1,0,0,0' && won.champion === null, 'round one to player one; the match goes on');
+  await press('KeyK');
   await sleep(200);
   const again = await state();
-  check(again.phase === 'playing' && again.result === null && again.tick < 60, 'any key restarts the round');
+  check(again.screen === 'round' && again.phase === 'playing' && again.tick < 60, 'any key starts the next round');
 
-  // Stand on your own bomb: knocked out.
-  await page.waitForFunction(() => window.game.world.tick > 152, { timeout: 5000, polling: 'raf' });
-  await page.keyboard.press('KeyZ');
-  await page.waitForFunction(() => window.game.world.phase === 'over', { timeout: 12000 });
-  await sleep(400);
-  await shot('9-lose');
+  // -------------------------------------- round two: lost to your own bomb
+  await started();
+  await press('KeyZ');
+  await roundOver();
+  await sleep(700);
+  await shot('round-lost');
   const lost = await state();
-  check(lost.result === 'lose', 'standing on your own bomb loses the round');
+  check(lost.winner === 1 && lost.wins.join() === '1,1,0,0', 'standing on your own bomb gives the round to the other player');
+  await press('KeyK');
+
+  // ------------------------------------------- round three: match decided
+  await started();
+  await knockOutRivals();
+  await roundOver();
+  await sleep(700);
+  await shot('match-won');
+  const champion = await state();
+  check(champion.champion === 0 && champion.wins[0] === 2, 'two rounds won: the match is over');
+  await press('KeyK');
+  await sleep(200);
+  check((await menu()).screen === 'menu', 'and any key goes back to the join screen');
+
+  // ------------------------------------------------------------ CPU players
+  await page.goto(pageUrl('seed=11&seats=cccc&rounds=1&level=4'));
+  await page.waitForFunction(() => 'game' in window, { timeout: 15000 });
+  const cpuStart = await state();
+  check(cpuStart.screen === 'round' && cpuStart.seats.join() === '0,1,2,3', '?seats=cccc goes straight to a round of four CPUs');
+  check((await page.evaluate(() => window.game.match.cpuLevel)) === 4, '&level=4 sets the CPU level');
+  await until(() => window.game.world.tick > 152 + 9 * 60, undefined, 20000);
+  await shot('cpu-9s');
+  const cpuLater = await state();
+  check(cpuLater.crates < cpuStart.crates - 3, `the CPUs are clearing crates (${cpuStart.crates} down to ${cpuLater.crates})`);
+  await until(() => window.game.world.bombs.length > 0 && window.game.world.flameTtl.some((t) => t > 0), undefined, 15000).catch(() => {});
+  await shot('cpu-action');
+
+  // Run the clock down to a minute: "HURRY!", and the arena closes in.
+  await page.evaluate(() => {
+    window.game.world.clock = 60 * 60 + 30;
+  });
+  await sleep(1200);
+  await shot('hurry');
+  await until(() => window.game.world.closeNext >= 12 || window.game.world.phase !== 'playing', undefined, 20000);
+  await shot('closing-in');
+  const closing = await page.evaluate(() => {
+    const w = window.game.world;
+    return { dropped: w.closeNext, wallAtCorner: w.tiles[1 * 17 + 1] === 1, playing: w.phase === 'playing' };
+  });
+  check(closing.dropped >= 3 && closing.wallAtCorner, 'wall blocks drop from the top-left once the clock is under a minute');
+
+  // And out: time up, nobody wins.
+  if (closing.playing) {
+    await page.evaluate(() => {
+      window.game.world.clock = 90;
+    });
+    await until(() => window.game.world.clock === 0 || window.game.world.phase !== 'playing', undefined, 8000);
+    await sleep(500);
+    await shot('time-up');
+  }
+  await until(() => window.game.world.phase === 'over', undefined, 20000);
+  await sleep(700);
+  await shot('cpu-result');
+  const cpuEnd = await state();
+  check(cpuEnd.phase === 'over', 'the CPU round ends');
+
+  // ------------------------------------------------------- capture the flag
+  await page.goto(pageUrl('seed=5&seats=cccc&mode=ctf&teams=0101&rounds=2&level=3'));
+  await page.waitForFunction(() => 'game' in window, { timeout: 15000 });
+  const flagStart = await page.evaluate(() => {
+    const w = window.game.world;
+    return { mode: w.mode, flag: [w.flag.tx, w.flag.ty, w.flag.state], teams: w.players.map((p) => p.team), goals: w.goals.filter((g) => g >= 0).length };
+  });
+  check(flagStart.mode === 'ctf' && flagStart.flag.join() === '8,7,ground', 'capture the flag: the flag stands in the middle');
+  check(flagStart.teams.join() === '0,1,0,1' && flagStart.goals === 6, 'two teams of two, a goal each');
+  await sleep(500);
+  await shot('flag-start');
+
+  // The CPUs get to the flag by themselves.
+  const jumped = await until(() => window.game.world.flag.state === 'air', undefined, 100000).then(() => true, () => false);
+  check(jumped, 'a CPU sends the flag flying');
+  await sleep(120);
+  await shot('flag-jump');
+
+  // Knocked out, and back eight seconds later.
+  await until(() => window.game.world.players[0].alive && window.game.world.phase === 'playing');
+  await page.evaluate(() => {
+    const w = window.game.world;
+    const p = w.players[0];
+    p.invulnTicks = 0;
+    p.pickups.shield = 0;
+    w.flameTtl[Math.floor(p.y / 256) * 17 + Math.floor(p.x / 256)] = 3;
+  });
+  await until(() => !window.game.world.players[0].alive);
+  await sleep(1500);
+  await shot('flag-knocked-out');
+  const comingBack = await page.evaluate(() => window.game.world.players[0].respawnIn);
+  check(comingBack > 0, 'knocked out in capture the flag: counting down to come back');
+  const back = await until(() => window.game.world.players[0].alive || window.game.world.phase !== 'playing', undefined, 12000).then(() => true, () => false);
+  check(back, 'and back after eight seconds');
+
+  // Sudden death when the clock runs out.
+  if (await page.evaluate(() => window.game.world.phase === 'playing')) {
+    await page.evaluate(() => {
+      window.game.world.clock = 30;
+    });
+    await sleep(1200);
+    await shot('flag-sudden-death');
+    check(await page.evaluate(() => window.game.world.clock === 0 && window.game.world.players.every((p) => p.respawnIn === 0)), 'at 0:00 nobody comes back any more');
+  }
+
+  // A capture: stand the flag by the top-left goal and strike it upwards.
+  if (await page.evaluate(() => window.game.world.phase === 'playing')) {
+    await until(() => window.game.world.flag.state === 'ground', undefined, 8000);
+    await page.evaluate(() => {
+      const f = window.game.world.flag;
+      f.tx = 1;
+      f.ty = 2;
+      f.x = f.prevX = 1 * 256 + 128;
+      f.y = f.prevY = 2 * 256 + 128;
+      f.hit = 1; // a blast travelling up
+      f.struck = true;
+    });
+    await until(() => window.game.world.scored >= 0, undefined, 5000);
+    await sleep(300);
+    await shot('flag-capture');
+    check(await page.evaluate(() => window.game.world.scored === 0), 'out through the top-left goal: a capture for that team');
+  }
+  await until(() => window.game.world.phase === 'over', undefined, 20000);
+  await sleep(700);
+  await shot('flag-result');
+  const flagEnd = await page.evaluate(() => ({ wins: window.game.match.wins, winner: window.game.world.result.winner }));
+  check(flagEnd.winner === null || flagEnd.wins[flagEnd.winner] === 1, 'the round goes to the team that scored');
 } finally {
   await browser.close();
 }

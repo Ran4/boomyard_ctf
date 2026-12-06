@@ -1,52 +1,153 @@
-import { TICK_HZ } from './config.ts';
-import { createKeyboard } from './input.ts';
+import { createAudio } from './audio.ts';
+import { SEATS, TICK_HZ, TUNING } from './config.ts';
+import { assignControls, controlsLabel } from './controls.ts';
+import { createControls } from './input.ts';
+import { createMatch, recordRound } from './match.ts';
+import type { Match } from './match.ts';
+import { createMenu, pressMenu, teamGroups } from './menu.ts';
 import { Renderer } from './render/renderer.ts';
 import { loadSprites } from './render/sprites.ts';
+import { cpuInput, createCpu } from './sim/ai.ts';
+import type { Cpu } from './sim/ai.ts';
 import { createWorld, step } from './sim/world.ts';
-import type { World } from './sim/world.ts';
+import type { GameMode, SeatKind, World } from './sim/world.ts';
 
 const TICK = 1 / TICK_HZ;
 /** Ignore presses for a moment after the result appears, so mashing the bomb key does not skip it. */
-const RESTART_GRACE_MS = 600;
+const RESULT_GRACE_MS = 600;
 
 async function boot(): Promise<void> {
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const renderer = new Renderer(canvas, await loadSprites());
-  const keyboard = createKeyboard(window);
+  const controls = createControls(window);
+  const audio = createAudio();
   window.addEventListener('resize', () => renderer.resize());
+  // M: sound off and on.
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) audio.toggleMute();
+  });
 
   // `?seed=123` replays one particular arena; otherwise every round is different.
-  const seedParam = new URLSearchParams(location.search).get('seed');
+  // `?seats=hcco` skips the title and the join screen: one letter a seat, h human, c CPU,
+  // o off. With it: `&rounds=2` the rounds to win, `&level=4` the CPU level, `&mode=ctf`
+  // capture the flag, and `&teams=0101` who is with whom (a group number a seat).
+  const params = new URLSearchParams(location.search);
+  const seedParam = params.get('seed');
   const newSeed = (): number => (seedParam !== null ? Number(seedParam) >>> 0 : (Math.random() * 2 ** 32) >>> 0);
 
-  let world: World = createWorld(newSeed());
+  const menu = createMenu();
+  let screen: 'title' | 'menu' | 'round' = 'title';
+  let match: Match = createMatch(menu.seats, menu.roundsToWin, menu.cpuLevel);
+  let world: World = createWorld(0, match.seats);
+  let cpus: Cpu[] = [];
   let overSince = 0;
+  // The title's tune, for when sound is allowed; a round started from the address bar changes it.
+  audio.music('musicMenu');
 
-  const restart = (): void => {
-    world = createWorld(newSeed());
+  const startRound = (): void => {
+    const seed = newSeed();
+    world = createWorld(seed, match.seats, { mode: match.mode, teams: match.teams });
+    cpus = world.players.filter((p) => p.cpu).map((p) => createCpu(seed, p.id, match.cpuLevel));
     renderer.reset();
-    keyboard.clearPresses();
+    controls.clearPresses();
+    audio.musicRate(1);
+    audio.music('musicBattle');
   };
 
-  keyboard.onAnyPress = () => {
-    if (world.phase === 'over' && performance.now() - overSince > RESTART_GRACE_MS) restart();
+  const startMatch = (
+    seats: readonly SeatKind[],
+    roundsToWin: number,
+    cpuLevel: number,
+    mode: GameMode = 'battle',
+    teams: readonly number[] = [0, 1, 2, 3],
+  ): void => {
+    match = createMatch(seats, roundsToWin, cpuLevel, mode, teams);
+    screen = 'round';
+    startRound();
+  };
+
+  const seatsParam = params.get('seats');
+  if (seatsParam !== null) {
+    const kinds: Record<string, SeatKind> = { h: 'human', c: 'cpu' };
+    const seats = Array.from({ length: SEATS }, (_, n) => kinds[seatsParam[n] ?? 'o'] ?? 'off');
+    const teamsParam = params.get('teams') ?? '0123';
+    const teams = Array.from({ length: SEATS }, (_, n) => Number(teamsParam[n] ?? n) || 0);
+    if (seats.filter((s) => s !== 'off').length >= 2) {
+      const mode: GameMode = params.get('mode') === 'ctf' ? 'ctf' : 'battle';
+      startMatch(seats, Number(params.get('rounds')) || menu.roundsToWin, Number(params.get('level')) || menu.cpuLevel, mode, teams);
+    }
+  }
+
+  // Any key or button: on from the title; and on from the result window to the next
+  // round, or back to the join screen once the match is won.
+  controls.onAnyPress = () => {
+    // A browser allows sound only once a key or button has been pressed: this is it.
+    audio.unlock();
+    if (screen === 'title') {
+      screen = 'menu';
+      controls.clearPresses();
+      audio.play('menuPick');
+      return;
+    }
+    if (screen !== 'round' || world.phase !== 'over' || performance.now() - overSince < RESULT_GRACE_MS) return;
+    if (match.champion === null) {
+      startRound();
+    } else {
+      screen = 'menu';
+      controls.clearPresses();
+      audio.music('musicMenu');
+    }
   };
 
   let last = performance.now();
   let owed = 0;
   const frame = (now: number): void => {
-    // Fixed 60 Hz simulation, however fast the screen refreshes.
+    controls.poll();
     owed += Math.min(0.1, (now - last) / 1000);
     last = now;
-    while (owed >= TICK) {
-      owed -= TICK;
-      if (world.phase === 'over') continue;
-      step(world, [keyboard.take()]);
-      renderer.handleEvents(world);
-      if (world.events.some((e) => e.type === 'roundOver')) overSince = now;
+
+    if (screen === 'menu') {
+      owed = 0;
+      for (const press of controls.takeMenu()) {
+        if (pressMenu(menu, press)) {
+          audio.play('menuStart');
+          startMatch(menu.seats, menu.roundsToWin, menu.cpuLevel, menu.mode, teamGroups(menu));
+          break;
+        }
+        audio.play(press === 'up' || press === 'down' ? 'menuMove' : 'menuPick');
+      }
     }
-    // The result window is drawn by the renderer, on the game screen itself.
-    renderer.draw(world, world.phase === 'over' ? 1 : owed / TICK, now / 1000);
+    if (screen === 'title') {
+      owed = 0;
+      renderer.drawTitle(now / 1000);
+    } else if (screen === 'menu') {
+      const labels = assignControls(menu.seats, controls.pads()).map((c) => (c ? controlsLabel(c) : null));
+      renderer.drawMenu(menu, labels, now / 1000);
+    } else {
+      // Fixed 60 Hz simulation, however fast the screen refreshes.
+      while (owed >= TICK) {
+        owed -= TICK;
+        if (world.phase === 'over') continue;
+        const inputs = controls.take(match.seats);
+        for (const cpu of cpus) inputs[cpu.seat] = cpuInput(world, cpu);
+        step(world, inputs);
+        renderer.handleEvents(world);
+        audio.playEvents(world.events);
+        // "READY" as the round opens, "GO!" as the word comes up.
+        if (world.tick === 1) audio.play('ready');
+        if (world.tick === TUNING.roundStartTicks - 31) audio.play('go');
+        for (const e of world.events) {
+          if (e.type !== 'roundOver') continue;
+          recordRound(match, e.winner);
+          overSince = now;
+          // The round's music stops for the jingle: match won, round won, or nobody's.
+          audio.music(null);
+          audio.play(match.champion !== null ? 'match' : e.winner === null ? 'draw' : 'win');
+        }
+      }
+      // The result window is drawn by the renderer, on the game screen itself.
+      renderer.draw(world, match, world.phase === 'over' ? 1 : owed / TICK, now / 1000);
+    }
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
@@ -54,10 +155,23 @@ async function boot(): Promise<void> {
   // Handy from the browser console, and used by the smoke test.
   Object.assign(window, {
     game: {
+      get screen(): string {
+        return screen;
+      },
+      get menu() {
+        return menu;
+      },
+      get match(): Match {
+        return match;
+      },
       get world(): World {
         return world;
       },
-      restart,
+      /** [decoded, in all]. */
+      get sounds(): [number, number] {
+        return audio.loaded();
+      },
+      startMatch,
     },
   });
 }

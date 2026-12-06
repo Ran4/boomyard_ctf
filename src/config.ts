@@ -18,10 +18,19 @@ export const COLS = 17;
 export const ROWS = 15;
 
 export const TUNING = {
-  /** Walking speed in sub-units per tick. Measured: 1.25 px per frame, no acceleration. */
-  baseSpeed: 20,
-  /** Extra speed per speed pickup (not applied yet). Measured for the first pickup: +0.25 px. */
+  /**
+   * Walking speed in sub-units per tick, no acceleration: 1 px per frame. Mine, at the
+   * owner's wish: one step under the measured 1.25 px, which felt too fast to start with.
+   * The first speed pickup brings you to the measured walking speed.
+   */
+  baseSpeed: 16,
+  /** Extra speed per speed pickup. Measured: 0.25 px per frame (1.25, 1.5, 1.75). */
   speedPerPickup: 4,
+  /**
+   * Speed pickups beyond this many do nothing. The top speed is the measured one, 1.75 px
+   * per frame; starting a step lower, it takes three pickups to get there instead of two.
+   */
+  maxSpeedPickups: 3,
 
   /**
    * Lane snapping, as measured. With T the tile under the player's centre:
@@ -29,9 +38,8 @@ export const TUNING = {
    *    towards T's centre line at full speed too - a diagonal cut round the corner;
    *  - the tile ahead is blocked: walk on only as far as T's centre, and still drift across
    *    to T's centre line (so pressing into a pillar off-centre lines you up, no more);
-   *  - the tile ahead is the outer wall: no drift at all.
-   * Whether crates and bombs ahead give the same drift as pillars was not measured; here
-   * they do.
+   *  - the tile ahead is the outer wall, a crate or a bomb: no drift at all (measured for
+   *    all three). Only a pillar lines you up.
    *
    * Two directions held (measured with less certainty): the direction you are facing keeps
    * going until the other one's lane opens from the tile you are in, then that one takes
@@ -48,15 +56,65 @@ export const TUNING = {
   flameTicks: 31,
   /**
    * Ticks from the blast until a crate is gone and its pickup shows. Measured: 44, so the
-   * crate outlasts the blast by 13 ticks. It stays solid meanwhile (mine; not measured).
+   * crate outlasts the blast by 13 ticks. It stays solid meanwhile (measured too).
    */
   crateBurnTicks: 44,
 
   /** Measured: one bomb, and a blast two tiles long each way. */
   startBombs: 1,
   startRange: 2,
-  /** Mine; the cap was not measured. */
-  maxBombs: 8,
+  /** Measured: one more bomb per pickup, up to 10 out at once. */
+  maxBombs: 10,
+  /** Longest blast, in tiles each way. Measured: one more tile per pickup, up to 10. */
+  maxRange: 10,
+
+  /**
+   * Kick, all measured. Push against a bomb in the next tile - lined up or not - for
+   * `kickPushTicks` ticks in a row and on the last of them it starts to slide, at
+   * `kickSpeed` (2 px per frame), with its fuse still running. It stops centred on the
+   * tile before a wall, crate, bomb, player or lying pickup. The tile it leaves stays
+   * taken until it is half-way out, so the kicker cannot follow at once. The fourth
+   * button stops a bomb you kicked there and then, on the centre of the tile it is over.
+   */
+  kickSpeed: 32,
+  kickPushTicks: 4,
+
+  /**
+   * Mitt, all measured: a punch. The second button sends the bomb in front of you - the
+   * one on the tile `punchReach` (13.5 px) ahead of your centre - `punchTiles` tiles the
+   * way you face, over whatever is in between, and holds you still for `punchLockTicks`
+   * ticks, hit or miss. The flight takes `punchTicks` ticks (by direction: up, right,
+   * down, left); the fuse stands still in the air and the bomb cannot be set off.
+   * Coming down on a wall, crate, bomb or lying pickup it bounces one tile further, as
+   * often as it takes, `bounceTicks` a bounce. Coming down on a player it just lands
+   * (measured in two runs only). Through the outer wall it comes in on the opposite side.
+   */
+  punchReach: 216,
+  punchTiles: 3,
+  punchTicks: [24, 17, 19, 17],
+  punchLockTicks: 11,
+  bounceTicks: 12,
+
+  /** Shield: the blast that would knock you out uses it up, and nothing hurts you for this long. Mine. */
+  shieldTicks: 120,
+
+  /**
+   * Jinx, measured: a handicap lasts 1022 ticks; the two walking speeds it can force are
+   * 0.375 and 4 px per frame; and it is caught by coming within 15 px of a jinxed player
+   * on both axes.
+   */
+  jinxTicks: 1022,
+  jinxSlowSpeed: 6,
+  jinxFastSpeed: 64,
+  jinxTouch: 240,
+
+  /**
+   * A knocked-out player's pickups are scattered over free tiles of the arena, one for
+   * each collected. Measured (there they appear over a few frames; here all at once).
+   */
+  pickupsReturn: true,
+  /** A remote bomb whose owner is knocked out goes off by itself this much later. Measured: 148, in one set-up. */
+  remoteOrphanTicks: 148,
 
   /** Ticks at the start of a round before anyone can move. Measured: about 152. */
   roundStartTicks: 152,
@@ -68,20 +126,132 @@ export const TUNING = {
    */
   roundEndDelayTicks: 256,
 
+  /** The round clock. Measured: starts at 2:00 and counts once a second. */
+  roundSeconds: 120,
+  /**
+   * The arena closes in, as measured: with this many seconds left "HURRY!" goes up;
+   * `closeInDelayTicks` later the first wall block lands, then one every
+   * `closeInTicksPerTile`, until the `closeInRings` outer rings of the arena are full. A
+   * block knocks out whoever is under it and removes whatever else is. When the clock
+   * reaches 0:00 everyone still standing is knocked out and nobody wins the round.
+   * The order the blocks come in is mine: a spiral from the top-left, clockwise.
+   */
+  closeInAtSeconds: 60,
+  closeInDelayTicks: 256,
+  closeInTicksPerTile: 16,
+  closeInRings: 2,
+
+  /**
+   * Capture the flag: the owner's rules. A flag stands on the middle tile, solid like a
+   * bomb. A blast that reaches its tile sends it `flagJumpTiles` tiles the way the blast
+   * is travelling, `flagJumpTicks` in the air (longer than a blast lasts, so the blast
+   * that launched it is over when it comes down); nothing touches it up there. Coming
+   * down on a taken tile - wall, crate, bomb, pickup or player - it bounces on a tile at
+   * a time, `flagBounceTicks` a bounce; through the outer wall it comes in on the opposite
+   * side; out through a team's goal it is a capture for that team and the round is over.
+   * A knocked-out player is back `respawnTicks` later (8 s, the owner's number) on a free
+   * tile picked at random within `respawnRadius` tiles of the team's corner, with no
+   * pickups. The round clock is `ctfSeconds`; when it has run out nobody comes back, and
+   * the last team standing takes the round. The arena does not close in. If that has
+   * still not settled it `suddenDeathSeconds` later, everyone left is knocked out and the
+   * round is a draw - so that every round ends.
+   * The owner's: two tiles, 8 s. Mine: the other numbers, and the draw at the very end.
+   */
+  ctfSeconds: 120,
+  suddenDeathSeconds: 120,
+  flagJumpTiles: 2,
+  flagJumpTicks: 40,
+  flagBounceTicks: 20,
+  respawnTicks: 480,
+  respawnRadius: 3,
+
   /** Share of the free tiles that start with a crate on them. Mine. */
   crateFill: 0.8,
 };
+
+/**
+ * How strong the CPU players are: level 1 (easiest) upwards. Level 5 is a place kept for a
+ * stronger player still to be written; until then the scale stops at `CPU_LEVELS.length`.
+ * All mine.
+ */
+export interface CpuLevel {
+  /** Ticks before it notices a bomb somebody else has laid. */
+  notice: number;
+  /** Does it work out chain reactions, or take every bomb at its own fuse? */
+  chains: boolean;
+  /** Does it look for the bomb that leaves a rival nowhere to go? */
+  traps: boolean;
+  /** Chance in 100, each time it looks, that a rival in reach of a bomb makes it lay one. */
+  attack: number;
+  /** With nothing to collect or burn: close in on the nearest rival (true) or just wander. */
+  stalks: boolean;
+  /** Up to this many ticks of standing about after getting where it was going. */
+  dawdle: number;
+  /** How far off its choice of where to go can be: up to this many hundredths knocked off a score. */
+  whim: number;
+}
+
+export const CPU_LEVELS: readonly CpuLevel[] = [
+  { notice: 50, chains: false, traps: false, attack: 10, stalks: false, dawdle: 90, whim: 50 },
+  { notice: 30, chains: false, traps: false, attack: 35, stalks: true, dawdle: 45, whim: 30 },
+  { notice: 12, chains: true, traps: false, attack: 100, stalks: true, dawdle: 10, whim: 10 },
+  { notice: 0, chains: true, traps: true, attack: 100, stalks: true, dawdle: 0, whim: 0 },
+];
+
+/** The level the join screen starts on. */
+export const CPU_LEVEL_DEFAULT = 2;
+
+/** What every CPU player has in common, whatever its level. All mine. */
+export const CPU = {
+  /** Ticks between looks at the arena when nothing has happened. */
+  thinkEvery: 8,
+  /** Ticks before reacting to a bomb, a blast or a wall block. */
+  reaction: 6,
+  /** Ticks kept clear on either side of a blast when timing a walk past it. */
+  safety: 8,
+  /** Extra ticks of margin demanded of the way out before laying a bomb. */
+  bombCaution: 6,
+  /** A tile is somewhere to stand only if no wall block lands on it for this long. */
+  restTicks: 150,
+  /** When a remote bomb will go off is anyone's guess: the CPU assumes this many ticks, for its own and for others'. */
+  ownRemoteTicks: 40,
+  otherRemoteTicks: 25,
+  /** How long a CPU waits before setting off its remote bomb with nobody in reach. */
+  remoteWaitTicks: 45,
+  /** A remote bomb this old gets set off even if its owner cannot get clear of it: better that than sit there for ever. */
+  remoteGiveUpTicks: 900,
+  /**
+   * From "HURRY!" on every CPU goes looking for a fight: it is in the mood at least this
+   * often (chance in 100, each time it looks), and will walk this many tiles to a spot
+   * from which a bomb reaches a rival. Otherwise careful players just wait for time up.
+   */
+  rushAttack: 70,
+  rushReach: 4,
+  /**
+   * Capture the flag: what a bomb is worth for each tile it moves the flag nearer the
+   * team's own corner (and costs for each tile further away), and for sending it out
+   * through the team's own goal (or costs, through somebody else's).
+   */
+  flagValue: 20,
+  captureValue: 400,
+  /** What things are worth when choosing where to go; divided by the distance in tiles plus `nearness`. */
+  itemValue: 50,
+  crateValue: 12,
+  rivalValue: 45,
+  nearness: 3,
+};
+
+/** Number of seats. Each is off, a human or a CPU player. */
+export const SEATS = 4;
 
 export const POWERUPS = [
   'bomb', // one more bomb at a time
   'fire', // longer blast
   'speed', // walk faster
   'kick', // kick bombs along the lane
-  'mitt', // pick up and throw bombs
+  'mitt', // punch bombs through the air
   'remote', // set bombs off by hand
-  'pierce', // blast goes through crates
   'shield', // survive one blast
-  'ghost', // walk through crates
   'jinx', // random handicap
 ] as const;
 
@@ -95,10 +265,33 @@ export const POWERUP_COUNTS: Record<PowerupKind, number> = {
   kick: 3,
   mitt: 2,
   remote: 1,
-  pierce: 1,
   shield: 2,
-  ghost: 1,
   jinx: 3,
+};
+
+/**
+ * What a jinx can do to you; one is picked at random, all equally likely. The effects are
+ * the measured ones, but for one thing: there, walking too fast comes both with and
+ * without laying bombs by itself; here, at the owner's wish, always with.
+ */
+export const JINXES = [
+  'weak', // blast one tile long, and one bomb at a time
+  'unseen', // hard to see: drawn only in flickers
+  'slow', // walk at a crawl
+  'hasty', // walk far too fast, laying a bomb whenever it can
+  'dropsy', // lays a bomb whenever it can
+  'noBombs', // cannot lay bombs
+] as const;
+
+export type JinxKind = (typeof JINXES)[number];
+
+export const JINX_LABELS: Record<JinxKind, string> = {
+  weak: 'Weak',
+  unseen: 'Unseen',
+  slow: 'Slow',
+  hasty: 'Hasty',
+  dropsy: 'Dropsy',
+  noBombs: 'No bombs',
 };
 
 export const POWERUP_LABELS: Record<PowerupKind, string> = {
@@ -108,8 +301,6 @@ export const POWERUP_LABELS: Record<PowerupKind, string> = {
   kick: 'Kick',
   mitt: 'Mitt',
   remote: 'Remote',
-  pierce: 'Pierce',
   shield: 'Shield',
-  ghost: 'Ghost',
   jinx: 'Jinx',
 };

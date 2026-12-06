@@ -88,6 +88,39 @@ ASSETS: dict[str, dict] = {
             f"(10) a round purple potion bottle with a cork. {PIXEL} {ISOLATED}"
         ),
     },
+    "flag": {
+        "size": "1536x1024",
+        "transparent": True,
+        "prompt": (
+            "A sprite sheet of exactly four separate sprites for a top-down 16-bit game, in one "
+            "row with wide empty gaps so that none of them touch: four animation frames of the "
+            "same small flag fluttering in the wind. Each sprite is tiny and very low "
+            "resolution: it is drawn on its own grid of exactly 16 pixels wide by 22 pixels "
+            "tall, so the pixels are large and chunky. The flag is a thin pale wooden pole with "
+            "a small round gold knob on top, standing upright on a tiny dark stone foot, with a "
+            "swallow-tailed pennant flying from the top of the pole to the right. The pennant is "
+            "bright white with one bold hot-pink band along its middle. From frame to frame only "
+            "the cloth changes: it ripples, its tail up, level, down, level. The pole is in the "
+            f"same place in every frame. One-pixel dark outline round each sprite. {PIXEL} {ISOLATED}"
+        ),
+    },
+    "logo": {
+        "size": "1536x1024",
+        "transparent": True,
+        "prompt": (
+            "The title logo of a 16-bit console game: the single word BOOMYARD, spelled "
+            "B-O-O-M-Y-A-R-D, eight letters, in one line of fat, chunky, slightly bouncy block "
+            "capitals. It is very low resolution pixel art: the whole logo is drawn on a grid "
+            "of exactly 112 pixels wide by 28 pixels tall, so the pixels are large and chunky "
+            "and each letter is about 12 pixels wide. The letters are warm yellow with an "
+            "orange lower half and a two-pixel dark navy outline. The first letter O is a round "
+            "indigo-blue bomb with a short fuse and a yellow spark instead of a plain letter. "
+            "Nothing else: no subtitle, no characters, no frame, no background shapes. "
+            "Flat colours only, about six colours in total. Hard square pixels on a strict "
+            "grid, shown enlarged so every pixel is a big uniform square. No anti-aliasing, no "
+            f"gradients, no blur, no glow, no drop shadow, no watermark. {ISOLATED}"
+        ),
+    },
 }
 
 

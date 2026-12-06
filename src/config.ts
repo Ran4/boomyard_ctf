@@ -323,14 +323,3 @@ export const JINX_LABELS: Record<JinxKind, string> = {
   dropsy: 'Dropsy',
   noBombs: 'No bombs',
 };
-
-export const POWERUP_LABELS: Record<PowerupKind, string> = {
-  bomb: '+1 Bomb',
-  fire: 'Blast',
-  speed: 'Speed',
-  kick: 'Kick',
-  mitt: 'Mitt',
-  remote: 'Remote',
-  shield: 'Shield',
-  jinx: 'Jinx',
-};

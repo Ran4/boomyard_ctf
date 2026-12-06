@@ -4,7 +4,7 @@
  * the finished picture enlarged by a whole factor with hard pixel edges.
  */
 
-import { COLS, JINX_LABELS, POWERUP_LABELS, ROWS, SEATS, TICK_HZ, TILE, TUNING } from '../config.ts';
+import { COLS, JINX_LABELS, ROWS, SEATS, TICK_HZ, TILE, TUNING } from '../config.ts';
 import type { Match } from '../match.ts';
 import {
   MAX_LEVEL,
@@ -293,9 +293,8 @@ export class Renderer {
         this.burst(cx, cy, 5, 40, 0.3, ['#ffffff', '#f8e060'], 1, 0);
         break;
       case 'pickup':
+        // No label: you can see what you picked up. A jinx names its handicap (see 'jinxed').
         this.burst(cx, cy, 8, 55, 0.35, ['#ffffff', '#f8e060', '#a0f0f8'], 1, 0);
-        // A jinx names its handicap instead (see 'jinxed').
-        if (e.kind !== 'jinx') this.floaters.push({ x: cx, y: cy - 4, text: POWERUP_LABELS[e.kind], age: 0, colour: '#ffffff' });
         break;
       case 'jinxed':
         this.burst(e.x / SUB, e.y / SUB - 6, 10, 50, 0.5, ['#9048d8', '#c890f8', '#402068'], 2, -60);

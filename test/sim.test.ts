@@ -782,7 +782,8 @@ test('remote: another blast still sets one off, and it goes off by itself 148 ti
   step(chained, []);
   assert.equal(chained.bombs.length, 0);
 
-  const orphan = emptyWorld(DUEL);
+  // Three players, so that the round goes on after its owner is out.
+  const orphan = emptyWorld(['human', 'human', 'human', 'off']);
   orphan.players[0]!.pickups.remote = 1;
   place(orphan, 3, 3);
   step(orphan, [BOMB]);
@@ -999,6 +1000,11 @@ test('round: the last one standing wins, and it goes on while two or more are up
   const tick = w.tick;
   run(w, 10, hold(RIGHT));
   assert.equal(w.tick, tick);
+});
+
+test('round: the result comes a moment after the last angel has gone', () => {
+  assert.ok(TUNING.roundEndDelayTicks > TUNING.deathTicks, 'not while the angel is still rising');
+  assert.ok(TUNING.roundEndDelayTicks <= TUNING.deathTicks + 15, 'and no long wait after it');
 });
 
 test('round: nobody left is a draw, and a knock-out during the wait still counts', () => {

@@ -311,17 +311,15 @@ export function createAudio(): Audio {
           case 'flagLand':
             audio.play('flagLand');
             break;
-          case 'capture':
-            audio.play('capture');
-            break;
           case 'respawn':
             audio.play('respawn');
             break;
           case 'death':
             audio.play('knockout');
             break;
-          // Too quiet a thing for a sound of its own, or (the end of a round) played by
-          // whoever knows the score.
+          // Too quiet a thing for a sound of its own, or (a capture, the end of a round)
+          // played by whoever knows the score, as the one jingle that ends the round.
+          case 'capture':
           case 'crateBurning':
           case 'itemBurned':
           case 'itemDropped':

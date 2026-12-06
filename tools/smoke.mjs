@@ -256,10 +256,16 @@ try {
   await sleep(700);
   await shot('angel');
   await roundOver();
-  // A key press right away is ignored (so mashing the bomb key cannot skip the result); a later one goes on.
+  // For two seconds a key press is ignored (so mashing the bomb key cannot skip the score); then one goes on.
   await press('KeyK');
   await sleep(100);
   check((await state()).phase === 'over', 'a press straight after the result is ignored');
+  await sleep(500);
+  await shot('round-won-early');
+  await sleep(900);
+  await press('KeyK');
+  await sleep(100);
+  check((await state()).phase === 'over', 'and so is one a second and a half later');
   await sleep(700);
   await shot('round-won');
   const won = await state();
@@ -273,7 +279,7 @@ try {
   await started();
   await press('KeyZ');
   await roundOver();
-  await sleep(700);
+  await sleep(2100);
   await shot('round-lost');
   const lost = await state();
   check(lost.winner === 1 && lost.wins.join() === '1,1,0,0', 'standing on your own bomb gives the round to the other player');
@@ -283,7 +289,7 @@ try {
   await started();
   await knockOutRivals();
   await roundOver();
-  await sleep(700);
+  await sleep(2100);
   await shot('match-won');
   const champion = await state();
   check(champion.champion === 0 && champion.wins[0] === 2, 'two rounds won: the match is over');
@@ -391,9 +397,11 @@ try {
       f.struck = true;
     });
     await until(() => window.game.world.scored >= 0, undefined, 5000);
+    const atCapture = await page.evaluate(() => window.game.world.phase);
     await sleep(300);
     await shot('flag-capture');
     check(await page.evaluate(() => window.game.world.scored === 0), 'out through the top-left goal: a capture for that team');
+    check(atCapture === 'over', 'and the score window goes up at once');
   }
   await until(() => window.game.world.phase === 'over', undefined, 20000);
   await sleep(700);

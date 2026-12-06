@@ -121,10 +121,12 @@ export const TUNING = {
   /** Length of the knocked-out animation. Measured: about 118. */
   deathTicks: 118,
   /**
-   * Ticks between the deciding knock-out and the end of the round. Measured: 256. A
-   * knock-out inside this window still counts (mine; not measured).
+   * Ticks between the deciding knock-out and the end of the round. The owner's wish: just
+   * after that player's angel has gone (`deathTicks`), where the measured wait was 256 and
+   * left more than two seconds of nothing. A knock-out inside this window still counts
+   * (mine; not measured).
    */
-  roundEndDelayTicks: 256,
+  roundEndDelayTicks: 130,
 
   /** The round clock. Measured: starts at 2:00 and counts once a second. */
   roundSeconds: 120,

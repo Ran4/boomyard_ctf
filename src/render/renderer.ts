@@ -98,6 +98,11 @@ const BLOCK_FALL = 3;
 const KNOCK_FLASH = 16;
 /** How long "HURRY!" and "TIME UP!" stay up, in frames. Measured for the first: about 193. */
 const BANNER_FRAMES = 193;
+/**
+ * Seconds the result window is up before "PRESS ANY KEY" appears; until then a press does
+ * nothing, so a player still mashing the bomb key cannot skip past the score.
+ */
+export const RESULT_KEY_SECONDS = 2;
 /** How high the flag rises on a jump, and on a bounce. */
 const FLAG_RISE = 22;
 const FLAG_BOUNCE_RISE = 10;
@@ -151,6 +156,8 @@ export class Renderer {
   private banner = '';
   private bannerColour = RED;
   private bannerFrames = 0;
+  /** When the result window went up, in seconds, or -1 while there is none. */
+  private resultAt = -1;
 
   constructor(canvas: HTMLCanvasElement, sprites: Sprites) {
     this.canvas = canvas;
@@ -178,6 +185,7 @@ export class Renderer {
     this.particles.length = 0;
     this.floaters.length = 0;
     this.bannerFrames = 0;
+    this.resultAt = -1;
   }
 
   private tile(g: CanvasRenderingContext2D, cell: number, tx: number, ty: number): void {
@@ -269,7 +277,7 @@ export class Renderer {
         this.burst(cx, cy + 5, 5, 30, 0.25, ['#d8e0b0', '#90a868'], 1, -30);
         break;
       case 'capture':
-        this.say(`${PLAYER_COLOURS[e.team]!.name} SCORES!`, PLAYER_COLOURS[e.team]!.css);
+        // No banner: the result window, with the score, goes up at once.
         this.burst(cx, cy, 30, 110, 0.9, [PLAYER_COLOURS[e.team]!.css, '#ffffff', '#f8e060'], 2, 120);
         break;
       case 'respawn':
@@ -378,7 +386,12 @@ export class Renderer {
       this.bannerFrames--;
       if (w.phase !== 'over' && this.frame % 16 < 10) drawTextCentred(g, this.banner, SCREEN_W / 2, centreY, this.bannerColour, 2);
     }
-    if (w.phase === 'over' && w.result) this.drawResult(w, match);
+    if (w.phase === 'over' && w.result) {
+      if (this.resultAt < 0) this.resultAt = time;
+      this.drawResult(w, match, time - this.resultAt);
+    } else {
+      this.resultAt = -1;
+    }
   }
 
   /** Capture the flag: each team's goal, as a gate in its colour set in the outer wall. */
@@ -669,8 +682,8 @@ export class Renderer {
     g.fillRect(x + 2, y + 2, w - 4, 1);
   }
 
-  /** End of a round: who took it, and the score so far, a face for each team. */
-  private drawResult(world: World, match: Match): void {
+  /** End of a round: who took it, and the score so far, a face for each team. `shownFor` is in seconds. */
+  private drawResult(world: World, match: Match, shownFor: number): void {
     const g = this.g;
     const winner = world.result!.winner;
     const w = 184;
@@ -696,7 +709,9 @@ export class Renderer {
       sx += pitch;
     }
     drawTextCentred(g, `FIRST TO ${match.roundsToWin}`, SCREEN_W / 2, y + 64, DIM);
-    if (this.frame % 60 < 40) drawTextCentred(g, champion ? 'PRESS ANY KEY FOR THE MENU' : 'PRESS ANY KEY', SCREEN_W / 2, y + 78, PALE);
+    // Not until a press would do something; then blinking, on from the moment it appears.
+    const ready = shownFor - RESULT_KEY_SECONDS;
+    if (ready >= 0 && ready % 1 < 0.67) drawTextCentred(g, champion ? 'PRESS ANY KEY FOR THE MENU' : 'PRESS ANY KEY', SCREEN_W / 2, y + 78, PALE);
   }
 
   // ----------------------------------------------------------------- title

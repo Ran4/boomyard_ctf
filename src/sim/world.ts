@@ -1105,12 +1105,12 @@ function tickFlag(w: World): void {
   const i = idx(f.tx, f.ty);
   const goal = w.goals[i]!;
   if (goal >= 0 && w.phase === 'playing') {
-    // Out through a team's goal: a capture, and the round is theirs.
+    // Out through a team's goal: a capture, and the round is theirs there and then - no
+    // wait, as there is after a knock-out. The bookkeeping at the end of this tick closes it.
     f.state = 'gone';
     w.scored = goal;
     w.phase = 'ending';
-    // One more than the wait, because the round's own bookkeeping counts this tick too.
-    w.endTimer = TUNING.roundEndDelayTicks + 1;
+    w.endTimer = 1;
     w.events.push({ type: 'capture', team: goal, tx: f.tx, ty: f.ty });
     return;
   }

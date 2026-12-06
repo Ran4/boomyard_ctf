@@ -158,10 +158,12 @@
     <div><b>HURRY!, from 1:00</b><small>The outer two rings fill with wall blocks. CPUs go looking for a fight.</small></div>
     <div><b>Time up, 0:00</b><small>Everyone still standing is knocked out. Nobody wins.</small></div>
   </div>
-  <p>The round ends 4.3 s after the knock-out that leaves one player (or none). That one
-  player wins it; a knock-out during those 4.3 s still counts, so the survivor can lose the
-  win to a bomb already ticking. The result window shows the score, and any key starts the
-  next round.</p>
+  <p>The round ends 2.2 s after the knock-out that leaves one player (or none): a moment
+  after that player's angel has gone. That one player wins it; a knock-out during those
+  2.2 s still counts, so the survivor can lose the
+  win to a bomb already ticking. The cartridge waits 4.3 s here; the owner found that too
+  long. The result window shows the score, and after two seconds any key starts the next
+  round.</p>
   <div class="figs">
     <figure><img class="shot" src="img/round.png" width="256" height="240" alt="Four CPU players early in a round: bombs laid, one blast burning, crates everywhere.">
       <figcaption>Open play: four CPUs clearing their corners.</figcaption></figure>
@@ -592,12 +594,12 @@
     for the last ten seconds and blinks while the arena closes and in sudden death.</li>
     <li><b>"YOU"</b> over a lone human for the first four seconds, or "P1" to "P4" when
     there are several.</li>
-    <li><b>Words on the arena:</b> READY, GO!, HURRY!, TIME UP!, SUDDEN DEATH!, and
-    "RED SCORES!" in the team's colour; and a small label when someone collects a pickup,
-    uses a shield or catches a jinx.</li>
-    <li><b>Result window</b> after each round: who won (or scored), a face and a score for
-    each team, "FIRST TO n". A key press in the first 0.6 s is ignored, so mashing the bomb
-    key cannot skip it.</li>
+    <li><b>Words on the arena:</b> READY, GO!, HURRY!, TIME UP! and SUDDEN DEATH!; and a
+    small label when someone collects a pickup, uses a shield or catches a jinx.</li>
+    <li><b>Result window</b> after each round: who won (or "RED SCORES!" after a capture), a
+    face and a score for each team, "FIRST TO n". "PRESS ANY KEY" appears after two seconds;
+    until then a press does nothing, so mashing the bomb key cannot skip the score. One
+    jingle goes with it: match won, flag captured, round won, or a draw.</li>
   </ul>
   <p class="note">The strip that showed player one's pickups in the first slice is gone:
   there is no room for four of them at 256 px. Whether players need to see what they hold -
@@ -751,8 +753,9 @@
   <ul>
     <li><b>A capture:</b> the flag leaving through a team's goal scores for <em>that</em> team,
     whoever's bomb sent it. From the corner tile one step is enough.</li>
-    <li><b>A capture ends the round.</b> The next one starts afresh: the flag back in the
-    middle, new crates, and everyone back with no pickups.</li>
+    <li><b>A capture ends the round there and then</b>: the score window goes up at once,
+    with none of the wait that follows a deciding knock-out. The next round starts afresh:
+    the flag back in the middle, new crates, and everyone back with no pickups.</li>
     <li><b>First to the captures needed</b> (1 to 9, 3 to begin with) wins the match.</li>
     <li><b>Knocked out,</b> you are back 8 seconds later with nothing, on a free tile picked
     at random within three tiles of your team's corner. What you had is gone: it does not
@@ -884,7 +887,7 @@
     <tr><td>Jinx: catching distance</td><td class="n">15 px</td><td><span class="src measured">measured</span></td></tr>
     <tr><td>"READY" before anyone can move</td><td class="n">152 ticks</td><td><span class="src measured">measured</span></td></tr>
     <tr><td>Knocked-out animation</td><td class="n">118 ticks</td><td><span class="src measured">measured</span> the angel is the owner's</td></tr>
-    <tr><td>Round ends after the deciding knock-out</td><td class="n">256 ticks</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td>Round ends after the deciding knock-out</td><td class="n">130 ticks</td><td><span class="src owner">owner</span> measured: 256</td></tr>
     <tr><td>Round clock</td><td class="n">2:00</td><td><span class="src measured">measured</span></td></tr>
     <tr><td>"HURRY!", then the first block</td><td class="n">1:00, 256 ticks later</td><td><span class="src measured">measured</span></td></tr>
     <tr><td>Wall blocks</td><td class="n">one every 16 ticks, 2 rings</td><td><span class="src measured">measured</span> the order is mine</td></tr>

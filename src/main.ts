@@ -5,7 +5,7 @@ import { createControls } from './input.ts';
 import { createMatch, recordRound } from './match.ts';
 import type { Match } from './match.ts';
 import { createMenu, pressMenu, teamGroups } from './menu.ts';
-import { Renderer } from './render/renderer.ts';
+import { RESULT_KEY_SECONDS, Renderer } from './render/renderer.ts';
 import { loadSprites } from './render/sprites.ts';
 import { cpuInput, createCpu } from './sim/ai.ts';
 import type { Cpu } from './sim/ai.ts';
@@ -13,8 +13,6 @@ import { createWorld, step } from './sim/world.ts';
 import type { GameMode, SeatKind, World } from './sim/world.ts';
 
 const TICK = 1 / TICK_HZ;
-/** Ignore presses for a moment after the result appears, so mashing the bomb key does not skip it. */
-const RESULT_GRACE_MS = 600;
 
 async function boot(): Promise<void> {
   const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -89,7 +87,8 @@ async function boot(): Promise<void> {
       audio.play('menuPick');
       return;
     }
-    if (screen !== 'round' || world.phase !== 'over' || performance.now() - overSince < RESULT_GRACE_MS) return;
+    // Until "PRESS ANY KEY" shows, a press does nothing: mashing the bomb key does not skip the score.
+    if (screen !== 'round' || world.phase !== 'over' || performance.now() - overSince < RESULT_KEY_SECONDS * 1000) return;
     if (match.champion === null) {
       startRound();
     } else {
@@ -140,9 +139,9 @@ async function boot(): Promise<void> {
           if (e.type !== 'roundOver') continue;
           recordRound(match, e.winner);
           overSince = now;
-          // The round's music stops for the jingle: match won, round won, or nobody's.
+          // The round's music stops for one jingle: match won, flag captured, round won, or nobody's.
           audio.music(null);
-          audio.play(match.champion !== null ? 'match' : e.winner === null ? 'draw' : 'win');
+          audio.play(match.champion !== null ? 'match' : world.scored >= 0 ? 'capture' : e.winner === null ? 'draw' : 'win');
         }
       }
       // The result window is drawn by the renderer, on the game screen itself.

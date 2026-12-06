@@ -290,16 +290,16 @@ test('ctf: out through a team\'s goal is a capture, and the round is theirs', ()
   const boom = bombAt(w, 1, 4, 1);
   run(w, boom - w.tick);
   assert.equal(w.flag!.state, 'air');
-  const events = run(w, JUMP);
+  run(w, JUMP - 1);
+  assert.equal(w.phase, 'playing');
+  // The round is over on the very tick the flag goes out: no wait, unlike after a knock-out.
+  const events = run(w, 1);
   assert.ok(events.some((e) => e.type === 'capture' && e.team === 0));
+  assert.ok(events.some((e) => e.type === 'roundOver' && e.winner === 0));
   assert.equal(w.flag!.state, 'gone');
   assert.equal(w.scored, 0);
-  assert.equal(w.phase, 'ending');
-  run(w, TUNING.roundEndDelayTicks - 1);
-  assert.equal(w.phase, 'ending');
-  const over = run(w, 1);
+  assert.equal(w.phase, 'over');
   assert.deepEqual(w.result, { winner: 0 });
-  assert.ok(over.some((e) => e.type === 'roundOver' && e.winner === 0));
 });
 
 test('ctf: from the corner tile one step is enough, and diagonally the corner of the wall is the goal too', () => {

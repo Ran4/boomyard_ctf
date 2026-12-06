@@ -29,8 +29,9 @@ design of what is still to come. This file is the order of work.
 - **Capture the flag.** Teams blast a flag across the arena and out through their own
   corner's goal; a capture takes the round. Knocked-out players are back after 8 s, until
   the clock runs out; then it is sudden death (S7 below).
-- The result window shows the score; the first to the rounds (or captures) needed takes
-  the match, and any key goes back to the join screen.
+- The result window shows the score; "PRESS ANY KEY" appears after two seconds, and until
+  then a press does nothing. The first to the rounds (or captures) needed takes the match,
+  and any key goes back to the join screen.
 - Eight pickups, all working (S2 below).
 - Seats set to CPU play for themselves, at a level from 1 to 4 (S4 below). The join screen
   starts on 2.
@@ -110,7 +111,7 @@ or "mine":
 | Chain reaction | 7 ticks |
 | Crate | gone, pickup showing, 44 ticks after the blast |
 | Start of round | about 152 ticks before anyone can move |
-| Knock-out | about 118 ticks of animation; round ends 256 ticks after the deciding one |
+| Knock-out | about 118 ticks of animation; round ends 256 ticks after the deciding one (**the game: 130**, at your wish, just after the angel has gone) |
 | Start stats | 1 bomb, blast 2 tiles each way |
 | Hit test, bomb tile | the tile under your centre point |
 
@@ -307,7 +308,8 @@ your answers on 6 December. `docs/gdd.html` has them with drawings; in short:
   the opposite side.
 - **Scoring**: out through a team's goal - the two pieces of wall next to its corner tile
   and the corner between them - is a capture for that team, whoever's bomb it was, and
-  ends the round. The next round starts afresh: flag in the middle, new crates, no pickups.
+  ends the round there and then: the score window goes up at once. The next round starts
+  afresh: flag in the middle, new crates, no pickups.
   First to the captures needed wins the match.
 - **Knocked out**: back 8 s later with nothing, on a free tile picked at random within
   three tiles of the team's corner - possibly one about to burn. Nothing drops.

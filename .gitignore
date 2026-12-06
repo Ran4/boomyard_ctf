@@ -1,0 +1,7 @@
+node_modules/
+out/
+.dev/
+.env
+original_rom/
+art/preview/
+temp/

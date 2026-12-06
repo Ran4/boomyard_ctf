@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boomyard</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: #000;
+    user-select: none;
+  }
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+  }
+  /* The game draws a 256 x 240 screen; it is enlarged by whole pixels, never smoothed. */
+  canvas {
+    display: block;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+  p {
+    margin: 0;
+    font: 12px/1 ui-monospace, "DejaVu Sans Mono", Menlo, Consolas, monospace;
+    letter-spacing: 0.12em;
+    color: #5c6488;
+  }
+</style>
+</head>
+<body>
+<canvas id="game" width="256" height="240"></canvas>
+<p>ARROWS MOVE &nbsp;&middot;&nbsp; Z BOMB</p>
+<!--SCRIPT-->
+</body>
+</html>

@@ -1,7 +1,7 @@
 # Boomyard — plan
 
 Boomyard (working title) is an original grid-bomber arena game in 16-bit console style:
-raccoons in ponchos, firework bombs, a walled garden. It plays in the classic genre way —
+a bear cub, a duck, a fox and a raccoon in ponchos, firework bombs, a walled garden. It plays in the classic genre way —
 lane-snapping movement, fused bombs, chain reactions, crates hiding pickups — but the name,
 characters, arena and art are its own. The end goal is the capture-the-flag mode described
 in `initial_prompt.md`.
@@ -40,7 +40,7 @@ design of what is still to come. This file is the order of work.
 - Sound effects and music (S5 below). Nobody has listened to them yet.
 
 ```
-make build   one self-contained page, out/index.html (795 kB, of which sound 720)
+make build   one self-contained page, out/index.html (818 kB, of which sound 720)
 make run     hot-reloading dev server on port 47816, opens Firefox
 make test    simulation, capture-the-flag, CPU, join-screen and match tests (node, no browser)
 make soak    5000 CPU-against-CPU rounds, about two minutes
@@ -68,8 +68,10 @@ status bar, the join screen and the result window are drawn on the game screen i
 
 The art comes from `gpt-image-2.5-sunburst` and is turned into real low-resolution sprites
 by `tools/process_art.py`: it finds the grid of big squares the model drew, reads one colour
-per square, and reduces each sheet to a small palette. The four player colours are a palette
-swap of the hero's magenta poncho, done at load time; a remote bomb (red) is the same swap
+per square, and reduces each sheet to a small palette. Each seat has its own character
+(bear cub, duck, fox, raccoon, from player one to four; the bear, the duck and the fox
+drawn by the model from the raccoon's sheet, so that they match), and the four player colours are a palette swap of the magenta poncho
+they all wear, done at load time; a remote bomb (red) is the same swap
 on the bomb. Blast tiles, and the wings and halo of a knocked-out player's angel, are drawn
 by rule in the same script. `uv run tools/process_art.py --preview` writes enlarged
 previews to `art/preview/`.
@@ -248,7 +250,7 @@ Known weak spots:
 27 effects and two tunes from ElevenLabs (its sound-effects and music endpoints), made by
 `tools/gen_sound.py`: the API's output is kept in `sound/raw/`, and ffmpeg trims, levels
 and shrinks each to a small mono MP3 in `src/assets/audio/`, which the build inlines.
-Effects 127 kB, music 422 kB (the budget was 200 and 600); the page is 795 kB with them.
+Effects 127 kB, music 422 kB (the budget was 200 and 600); the page is 818 kB with them.
 
 `src/audio.ts` plays them with WebAudio. Every effect is an event the simulation already
 lists, so sound added no rules. The title and join screen have one tune (16 bars), a round
@@ -284,12 +286,15 @@ The sound cost 3,454 ElevenLabs credits (most of it the two tunes); 24,764 were 
 
 ### S6. More art - part built
 
-Built: the title screen (the logo over the garden, the four raccoons marking time), the
-logo and the flag from the image model, and the browser-tab icon.
+Built: the title screen (the logo over the garden, the four characters marking time), the
+logo and the flag from the image model, and the browser-tab icon. Since (your wish, 6
+December): a character for each seat - from player one to four a bear cub, a duck, a fox
+and the raccoon - all in the same poncho, in the player's colour as before. The duck and the
+order were yours; the fox and the bear are mine.
 
 Not done: blast frames drawn rather than made by rule (the rule-made ones read well, and
 drawn ones would need a way to make 80 matching tiles from a few drawn pieces), and the
-hand clean-up of the hero sheet. The knock-out is the angel, wings and halo by rule. One
+hand clean-up of the character sheets. The knock-out is the angel, wings and halo by rule. One
 blemish: the gold knob on the flagpole came out beige when its palette was reduced.
 
 ### S7. Capture the flag - built
@@ -319,6 +324,12 @@ your answers on 6 December. `docs/gdd.html` has them with drawings; in short:
   the last team standing takes the round.
 - **Alone**: when everyone is knocked out at once, the flag says something in a speech
   bubble - one of twenty lines, a new one every four seconds.
+- **Strong crates** (your rule, 6 December): each round some crates are bound in iron and
+  take two blasts. How many: in 95 rounds in 100 between none and 20, in the other 5
+  between 21 and every crate (`?seed=1502&mode=ctf` has them all), each number as likely. The first knocks
+  the iron off and leaves an ordinary crate; two in the same tick burn it. CPUs count one
+  as half a crate. The look (darker wood, iron brackets and a band, drawn by rule) is mine;
+  the sound borrows the wall block's thud for now.
 
 Mine, where you left it open: the 40 ticks of a jump and 20 of a bounce; the three tiles;
 the two-minute clock; that pickups count as "taken" for a landing flag; and one rule you

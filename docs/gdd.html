@@ -119,8 +119,8 @@
 
 <section id="brief">
   <h2>The game in brief <span class="chip built">built</span></h2>
-  <p>Boomyard (working title) is a grid-bomber arena game in 16-bit console style: raccoons in
-  ponchos lay firework bombs in a walled garden. Two to four players, human or CPU, share one
+  <p>Boomyard (working title) is a grid-bomber arena game in 16-bit console style: a bear cub,
+  a duck, a fox and a raccoon in ponchos lay firework bombs in a walled garden. Two to four players, human or CPU, share one
   screen. You burn crates to find pickups and grow stronger. In a <b>battle</b> you knock the
   others out, and the last one standing takes the round. In <b>capture the flag</b>, the mode
   the whole thing was heading for, teams blast a flag across the arena and out through their
@@ -202,7 +202,8 @@
         <li><b>Pillars</b> on every tile where column and row are both even. They never burn.
         What is left is a lattice of lanes one tile wide.</li>
         <li><b>Crates</b> on 80 % of the free tiles, placed at random from the round's seed:
-        113 of them. 37 hide a pickup.</li>
+        113 of them. 37 hide a pickup. In capture the flag some of them - usually no more
+        than 20 - are <a href="#strong">strong crates</a>, bound in iron.</li>
         <li><b>Spawn corners.</b> Each corner tile and its two neighbours start clear, so
         there is room to dodge your first bomb. All four are kept clear whoever plays, so a
         seed always gives the same arena.</li>
@@ -334,7 +335,8 @@
       <li><b>A pickup</b> lying in the way burns, and the blast goes no further.</li>
       <li><b>A crate</b> stops it and burns. The blast does not enter the crate's tile. The
       crate stays solid while it burns and is gone 44 ticks after the blast - 13 ticks after
-      the blast itself is over - leaving its pickup, if it hid one.</li>
+      the blast itself is over - leaving its pickup, if it hid one. A strong crate (capture
+      the flag only) stops it too, but only loses its iron.</li>
       <li><b>Another bomb</b> stops it, and goes off 7 ticks after that blast began: a chain
       reaction. A bomb lying in a blast that is already burning does the same.</li>
     </ol>
@@ -440,7 +442,7 @@
   <div class="figs">
     <figure><img class="shot" src="img/kick.png" width="256" height="240" alt="A red remote bomb sliding along the top row away from the red player.">
       <figcaption>A kicked bomb on its way (red: laid with the Remote).</figcaption></figure>
-    <figure><img class="shot" src="img/punch.png" width="256" height="240" alt="A bomb in the air over its shadow, in front of the red player.">
+    <figure><img class="shot" src="img/punch.png" width="256" height="240" alt="A red remote bomb in the air over its shadow, beside the red player on the top row.">
       <figcaption>A punched bomb in the air, over its shadow.</figcaption></figure>
   </div>
   <p class="note">The Mitt was first built as lift-and-throw. The cartridge has no such move:
@@ -497,7 +499,7 @@
   falling, over its shadow, for a quarter of a second before it lands. Once only one player is
   left the blocks stop.</p>
   <div class="figs">
-    <figure><img class="shot" src="img/timeup.png" width="256" height="240" alt="TIME UP across the arena, four half-transparent angels with wings and halos rising, pickups scattered.">
+    <figure><img class="shot" src="img/timeup.png" width="256" height="240" alt="The clock at 0:00 in red, four half-transparent angels with wings and halos rising, pickups scattered.">
       <figcaption>Time up: four angels, and their pickups scattered over the arena. (The
       test that took this ran the clock down early, so the two rings are not full.)</figcaption></figure>
     <figure><img class="shot" src="img/result.png" width="256" height="240" alt="The result window: RED WINS, the score one to nil, first to two.">
@@ -528,9 +530,10 @@
     the map, so that a path never crosses a blast while it burns.</li>
     <li><b>Flees</b> if its own tile is going to burn: to the nearest tile that is not, and
     it keeps to that choice.</li>
-    <li><b>Farms</b> otherwise: goes for pickups and for spots where a bomb burns crates. It
-    lays a bomb only if, with that bomb added to the map, there is still a way out with time
-    to spare.</li>
+    <li><b>Farms</b> otherwise: goes for pickups and for spots where a bomb burns crates - a
+    strong crate counts for half, since that bomb only knocks its iron off. It lays a bomb
+    only if, with that bomb added to the map, there is still a way out with time to
+    spare.</li>
     <li><b>Hunts:</b> lays at once the bomb that would leave a rival nowhere to go; with
     nothing left to burn, closes in on the nearest rival. From "HURRY!" on every CPU goes
     looking for a fight, so careful players do not just wait for time up.</li>
@@ -568,7 +571,7 @@
 <section id="screens">
   <h2>Screens <span class="chip built">built</span></h2>
   <div class="figs">
-    <figure><img class="shot" src="img/title.png" width="256" height="240" alt="The title screen: the BOOMYARD logo over the garden, four raccoons in red, blue, yellow and green with bombs between them, PRESS ANY BUTTON.">
+    <figure><img class="shot" src="img/title.png" width="256" height="240" alt="The title screen: the BOOMYARD logo over the garden, a red bear cub, a blue duck, a yellow fox and a green raccoon with bombs between them, PRESS ANY BUTTON.">
       <figcaption>The title screen. Any key or button goes on - and is what lets the browser play sound.</figcaption></figure>
     <figure><img class="shot" src="img/join.png" width="256" height="240" alt="The join screen: four seat rows, then MODE: CAPTURE THE FLAG, TEAMS: 1+3 V 2+4, CPU LEVEL, CAPTURES TO WIN, START.">
       <figcaption>The join screen, which is also the menu. Here set to capture the flag.</figcaption></figure>
@@ -613,11 +616,15 @@
     window, with hard pixel edges.</li>
     <li><b>Sprites on whole pixels</b>, animated by frames: a three-pose walk cycle, the bomb's
     pulse, nine stages of blast, a crate crumbling in four. Nothing is rotated, scaled or faded.</li>
+    <li><b>The strong crate</b> is the ordinary crate in a darker wood with iron drawn over
+    it by rule, like the blast tiles.</li>
     <li><b>One see-through thing:</b> the angel, at a flat 50 % - the half-transparency a
     16-bit console does - at the owner's wish.</li>
     <li><b>Text</b> is a 5 x 7 bitmap font with a dark outline. Menus and windows are drawn on
     the game screen, not by the browser.</li>
-    <li><b>Players differ by poncho colour</b>: one hero sheet, re-dyed at load time. In
+    <li><b>Four characters, one for each seat</b>: player one is the bear cub, two the duck,
+    three the fox, four the raccoon. Each wears the same poncho, in the player's colour:
+    every character's sheet is drawn with a magenta poncho and re-dyed at load time. In
     capture the flag team-mates wear their team's colour in three shades: as it is, paler,
     darker. A remote bomb is the bomb re-dyed red the same way.</li>
     <li><b>A goal</b> is a gate in its team's colour set in the outer wall, drawn by the game.</li>
@@ -625,12 +632,14 @@
   <p><b>Where the art comes from.</b> An image model draws "pixel art" as big squares in a
   large picture; <code>tools/process_art.py</code> finds that grid, reads one colour per
   square and reduces each sheet to a small palette, giving real low-resolution sprites. Blast
-  tiles and the angel's wings and halo are drawn by rule in the same script. Nothing in
-  <code>src/assets/</code> is edited by hand.</p>
+  tiles, the angel's wings and halo and the strong crate's iron are drawn by rule in the same
+  script. The duck, the fox and the bear were drawn by the image model from the raccoon's
+  sheet (its edit call, with that sheet as the picture to work from), so that the layout,
+  the poses and the style match. Nothing in <code>src/assets/</code> is edited by hand.</p>
   <p><b>S6, more art.</b> <span class="chip built">built</span> the title logo and the flag
   (both from the image model, through the same script), the title screen, and the
   browser-tab icon (the bomb, doubled). <span class="chip planned">not done</span> blast
-  frames drawn rather than made by rule, and a hand clean-up of the hero sheet. The
+  frames drawn rather than made by rule, and a hand clean-up of the character sheets. The
   knock-out is the angel, wings and halo by rule; the gold knob on the flagpole came out
   beige when its palette was reduced.</p>
 </section>
@@ -646,7 +655,8 @@
     <li><b>Every effect is an event the simulation already announces</b>, so sound added no
     rules: bomb laid, blast, crate gone, pickup, jinx, kick, punch (quieter for a miss),
     bounce, remote, shield, HURRY!, wall block, time up, sudden death, flag jump, flag
-    landing, capture, coming back, knock-out. The game adds READY and GO!, a jingle for a
+    landing, capture, coming back, knock-out. A strong crate losing its iron borrows the
+    wall block's thud. The game adds READY and GO!, a jingle for a
     round won, a draw and a match won, and three small sounds for the join screen.</li>
     <li><b>Music:</b> one tune for the title and join screen (16 bars, 32 s), one for a round
     (32 bars, 51.2 s). Each is cut on a bar line and loops on it: the next lap starts exactly
@@ -655,7 +665,7 @@
     for the result jingle.</li>
     <li><b>Many of one thing at once is one sound:</b> ten blasts in the same instant are
     one bang.</li>
-    <li><b>Size:</b> effects 127 kB, music 422 kB; with them the page is 795 kB. The budget
+    <li><b>Size:</b> effects 127 kB, music 422 kB; with them the page is 818 kB. The budget
     was 200 and 600.</li>
     <li><kbd>M</kbd> mutes. The setting is not remembered between visits (S8).</li>
   </ul>
@@ -718,7 +728,7 @@
     </div>
   </div>
   <div class="figs">
-    <figure><img class="shot" src="img/flag-start.png" width="256" height="240" alt="Capture the flag at the start: two red raccoons top-left by a red gate in the wall, two blue ones bottom-right by a blue gate, the flag in the middle.">
+    <figure><img class="shot" src="img/flag-start.png" width="256" height="240" alt="Capture the flag at the start: the red bear cub and fox top-left by a red gate in the wall, the blue duck and raccoon bottom-right by a blue gate, the flag in the middle, strong crates bound in iron among the others.">
       <figcaption>Two against two. Red's gate is top-left, blue's bottom-right; the flag is in the middle.</figcaption></figure>
     <figure><img class="shot" src="img/flag-jump.png" width="256" height="240" alt="A blast has reached the flag, which is in the air on its way to the next tiles.">
       <figcaption>A blast has reached the flag: it is in the air, two tiles to go.</figcaption></figure>
@@ -744,12 +754,30 @@
     <li><b>Through the outer wall</b> it comes in on the opposite side - unless the piece of
     wall is a goal.</li>
   </ul>
+  <h3 id="strong">Strong crates</h3>
+  <ul>
+    <li><b>Some crates are bound in iron</b>: a darker wood, a bracket on each corner and a
+    band across the middle. They are only in capture the flag.</li>
+    <li><b>How many</b> is thrown afresh each round. In 95 rounds in 100: any number from
+    none to 20, each as likely as the next. In the other 5: any number from 21 to every crate
+    in the arena, again each as likely - so once in about 2000 rounds every crate is a strong
+    one (<code>?seed=1502&amp;mode=ctf</code> is such a round). Which ones is picked at
+    random from the ordinary crates, so a strong crate hides a pickup as often as any
+    other.</li>
+    <li><b>It takes two blasts.</b> The first stops at it, as at any crate, and knocks the
+    iron off in a shower of metal: what is left is an ordinary crate. The second burns it.
+    Two blasts reaching it in the same tick are two blasts: it burns.</li>
+  </ul>
+  <p class="note">The owner's: the strong crate, only in capture the flag, the odds of how
+  many, two blasts. Mine: the look, drawn by rule over the ordinary crate in
+  <code>tools/process_art.py</code>, and the sound - for now the wall block's thud, quieter,
+  until it has one of its own.</p>
   <h3>Scoring and the round</h3>
   <div class="figs">
-    <figure><img class="shot" src="img/flag-capture.png" width="256" height="240" alt="Sparks in red by the top-left gate: the flag has just gone out through it.">
-      <figcaption>Out through red's gate: a capture.</figcaption></figure>
-    <figure><img class="shot" src="img/flag-out.png" width="256" height="240" alt="A knocked-out player rising as an angel; in the status bar its plate shows a 7.">
-      <figcaption>Knocked out: an angel, and on the status bar the seconds until that player is back.</figcaption></figure>
+    <figure><img class="shot" src="img/flag-capture.png" width="256" height="240" alt="RED SCORES! in a window over the arena: the bear and the fox one, the duck nil, first to two.">
+      <figcaption>A capture for red: the score goes up at once.</figcaption></figure>
+    <figure><img class="shot" src="img/flag-out.png" width="256" height="240" alt="Capture the flag with player one knocked out: in the status bar its plate shows a 9.">
+      <figcaption>Knocked out: on the status bar, the seconds until that player is back.</figcaption></figure>
   </div>
   <ul>
     <li><b>A capture:</b> the flag leaving through a team's goal, or coming to rest on its
@@ -776,7 +804,7 @@
   from "I'M LONELY." and "HELLO? ANYONE?" to "IF I HAD LEGS, I'D RUN.", "MOM, COME PICK
   ME UP." and "TEN SECONDS OF ME TIME." (The owner's idea; the lines are in
   <code>src/render/renderer.ts</code>.)</p>
-  <figure><img class="shot" src="img/flag-alone.png" width="256" height="240" alt="Four angels rising, and the flag, alone, saying IF I HAD LEGS, I'D RUN. in a speech bubble.">
+  <figure><img class="shot" src="img/flag-alone.png" width="256" height="240" alt="An empty arena, and the flag, alone, saying THIS IS FINE. in a speech bubble.">
     <figcaption>Everyone out at once.</figcaption></figure>
   <p class="note">Mine, and worth a look: the 40 and 20 ticks; the three tiles for coming
   back; the two-minute clock (the battle's); and the draw at the very end of sudden death,
@@ -861,9 +889,9 @@
     jinx and where scattered pickups land. Each CPU has its own generator, seeded from the
     round's. <code>?seed=7</code> in the address replays one arena.</li>
     <li><b>One file.</b> The build inlines the script, the sprite sheets and the sound into
-    <code>out/index.html</code>, 795 kB (75 kB of it is everything but the sound). It makes
+    <code>out/index.html</code>, 818 kB (about 100 kB of it is everything but the sound). It makes
     no network request when it runs.</li>
-    <li><b>Checks.</b> <code>make test</code>: 82 tests of the rules, capture the flag, the
+    <li><b>Checks.</b> <code>make test</code>: 89 tests of the rules, capture the flag, the
     join screen and the CPUs, several hundred CPU rounds among them, in under half a minute.
     <code>make soak</code>: 5000 battle rounds. <code>make smoke</code>: plays the built page
     in a headless browser - title, join screen, a three-round match with every pickup, four
@@ -909,6 +937,7 @@
     <tr><td>Capture the flag: clock, then sudden death at most</td><td class="n">2:00, then 2:00</td><td><span class="src mine">mine</span></td></tr>
     <tr><td>Arena</td><td class="n">17 x 15 tiles</td><td><span class="src mine">mine</span></td></tr>
     <tr><td>Crates at the start</td><td class="n">80 % of free tiles</td><td><span class="src mine">mine</span></td></tr>
+    <tr><td>Capture the flag: strong crates</td><td class="n">0 to 20 a round; 5 rounds in 100, 21 to all; 2 blasts each</td><td><span class="src owner">owner</span></td></tr>
     <tr><td>Pickups a round</td><td class="n">10 / 10 / 6 / 3 / 2 / 1 / 2 / 3</td><td><span class="src mine">mine</span> in the order of the table above</td></tr>
     <tr><td>Rounds to win a match</td><td class="n">1 to 9, starts on 3</td><td><span class="src mine">mine</span></td></tr>
     <tr><td>CPU level</td><td class="n">1 to 4, starts on 2</td><td><span class="src owner">owner</span> what each level does is mine</td></tr>

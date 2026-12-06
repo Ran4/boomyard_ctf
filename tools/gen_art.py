@@ -10,6 +10,10 @@
 
 Raw images land in art/raw/<name>.png. `tools/process_art.py` turns them into the
 game-ready sprites in src/assets/.
+
+An asset with a "reference" is drawn from another raw image (the image API's edit call):
+the other characters are drawn from the raccoon's sheet, so that the layout, the poses
+and the style match.
 """
 
 import base64
@@ -124,6 +128,45 @@ ASSETS: dict[str, dict] = {
 }
 
 
+def character(looks: str) -> dict:
+    """Another playable character: the raccoon's sheet redrawn with a different animal in it."""
+    return {
+        "size": "1024x1536",
+        "transparent": True,
+        "reference": "hero",
+        "prompt": (
+            "This is a walk-cycle sprite sheet for a top-down 16-bit game: nine separate "
+            "sprites of one character in a grid of three rows and three columns with wide "
+            "empty gaps. Row one: front view, walking towards the viewer. Row two: back view, "
+            "walking away. Row three: side view, walking to the right. In every row the "
+            "columns are: left foot forward, standing still, right foot forward. Draw a new "
+            "sheet with exactly the same layout, the same poses, the same sprite sizes, the "
+            "same large chunky pixel grid (each sprite about 12 pixels wide by 18 tall, each "
+            "eye a single pixel), the same one-pixel dark outline and the same vivid pure "
+            "magenta hood and poncho - but a different character wearing it. The character "
+            f"is {looks} Nothing else in the image is magenta, pink or purple. {PIXEL} {ISOLATED}"
+        ),
+    }
+
+
+# The other playable characters, drawn from the raccoon's sheet (CHARACTERS in src/render/sprites.ts).
+ASSETS["hero_duck"] = character(
+    "a chubby chibi duck with a big round head that is half its height: white feathers, a "
+    "short flat orange bill, small orange webbed feet and a little white tail. No ears."
+)
+ASSETS["hero_fox"] = character(
+    "a chubby chibi fox with a big round head that is half its height: bright orange fur, a "
+    "white muzzle and chest, a pointed snout with a black nose, two tall pointed ears with "
+    "black tips poking out of the hood, small black feet and a bushy orange tail with a "
+    "white tip."
+)
+ASSETS["hero_bear"] = character(
+    "a chubby chibi bear cub with a big round head that is half its height: warm "
+    "chocolate-brown fur, a round light-tan muzzle with a black nose, two small round ears "
+    "poking out of the hood, and small brown paws and feet. A tiny stub of a tail."
+)
+
+
 def load_key() -> str:
     key = os.environ.get("OPENAI_API_KEY")
     if key:
@@ -146,12 +189,14 @@ def generate(name: str, spec: dict, key: str, out: pathlib.Path) -> str:
     if spec["transparent"]:
         body["background"] = "transparent"
     t0 = time.time()
-    r = httpx.post(
-        "https://api.openai.com/v1/images/generations",
-        headers={"Authorization": f"Bearer {key}"},
-        json=body,
-        timeout=600,
-    )
+    headers = {"Authorization": f"Bearer {key}"}
+    if "reference" in spec:
+        ref = RAW / f"{spec['reference']}.png"
+        files = [("image[]", (ref.name, ref.read_bytes(), "image/png"))]
+        data = {k: str(v) for k, v in body.items()}
+        r = httpx.post("https://api.openai.com/v1/images/edits", headers=headers, data=data, files=files, timeout=600)
+    else:
+        r = httpx.post("https://api.openai.com/v1/images/generations", headers=headers, json=body, timeout=600)
     if r.status_code != 200:
         return f"{name}: HTTP {r.status_code} {r.text[:600]}"
     out.write_bytes(base64.b64decode(r.json()["data"][0]["b64_json"]))

@@ -14,10 +14,11 @@ reduced to a small palette, as on a 16-bit console.
 
 Sheets written (all lossless PNG, cells left to right):
   tiles.png   16x16: floor, floor in shadow, wall, pillar, crate, crate burning x4,
-              second floor, second floor in shadow
+              second floor, second floor in shadow, strong crate
   bomb.png    16x20: three pulse frames
   flames.png  16x16: rows = blast thickness 0..4, columns = connection mask 0..15
-  hero.png    32x28: rows = front, back, side; columns = left foot, standing, right foot
+  hero.png    32x28: rows = front, back, side; columns = left foot, standing, right foot.
+              The raccoon; hero_duck.png, hero_fox.png and hero_bear.png are the others
   items.png   16x16: the eight pickups, in POWERUPS order
   angel.png   48x36: wings and halo for a knocked-out player, wings up and wings down
   flag.png    24x28: the capture-the-flag flag, four frames of it fluttering
@@ -302,6 +303,35 @@ def darken(a: np.ndarray, k: float) -> np.ndarray:
 BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]])
 
 
+# A strong crate's iron, drawn by rule: a bracket on each corner (this is the top-left one,
+# from the crate's second pixel in; the others are it mirrored) and a band across the middle.
+# R rivet, L light, M mid, E dark edge, . the crate shows.
+IRON = {"R": (248, 248, 255), "L": (224, 232, 248), "M": (152, 160, 184), "D": (88, 96, 124), "E": (32, 32, 52)}
+IRON_CORNER = ["RLLE", "LMEE", "LE..", "EE.."]
+IRON_BAND = ["E", "L", "M", "E"]
+IRON_BAND_TOP = 6
+IRON_BAND_RIVETS = (3, 12)
+
+
+def iron_bound(crate: np.ndarray) -> np.ndarray:
+    """The strong crate of capture the flag: the crate in a darker wood, bound in iron."""
+    out = darken(crate, 0.82)
+
+    def put(y: int, x: int, key: str) -> None:
+        if key != ".":
+            out[y, x] = (*IRON[key], 255)
+
+    for y, row in enumerate(IRON_CORNER):
+        for x, key in enumerate(row):
+            for yy, xx in ((1 + y, 1 + x), (1 + y, TILE - 2 - x), (TILE - 2 - y, 1 + x), (TILE - 2 - y, TILE - 2 - x)):
+                put(yy, xx, key)
+    for k, key in enumerate(IRON_BAND):
+        y = IRON_BAND_TOP + k
+        for x in range(1, TILE - 1):
+            put(y, x, "D" if key in "LM" and x in IRON_BAND_RIVETS else key)
+    return out
+
+
 def tiles_and_bomb() -> None:
     a = load("tiles")
     boxes = in_reading_order(blobs(a[..., 3] > 0, grow=6), rows=1)[0]
@@ -344,7 +374,8 @@ def tiles_and_bomb() -> None:
         f = f.astype(np.uint8)
         f[BAYER[np.arange(TILE)[:, None] % 4, np.arange(TILE)[None, :] % 4] < gone] = 0
         burning.append(f)
-    save(sheet([[floor, shade, wall, pillar, crate, *burning, floor_alt, shade_alt]]), "tiles", (TILE, TILE))
+    strong = iron_bound(crate)
+    save(sheet([[floor, shade, wall, pillar, crate, *burning, floor_alt, shade_alt, strong]]), "tiles", (TILE, TILE))
 
     # Bomb: full size, then two slightly smaller frames for the pulse.
     bomb = reduce_palette([parts[4]], 10)[0]
@@ -355,14 +386,25 @@ def tiles_and_bomb() -> None:
     save(sheet([[on_canvas(f, *BOMB_CELL) for f in frames]]), "bomb", BOMB_CELL)
 
 
+# The playable characters, one sheet each, in seat order (CHARACTERS in src/render/sprites.ts).
+CHARACTERS = ["hero_bear", "hero_duck", "hero_fox", "hero"]
+
+
 def hero() -> None:
-    a = load("hero")
+    for name in CHARACTERS:
+        character(name)
+
+
+def character(name: str) -> None:
+    a = load(name)
     rows = in_reading_order(blobs(a[..., 3] > 0, grow=10), rows=3)
-    assert [len(r) for r in rows] == [3, 3, 3], f"expected a 3 x 3 hero sheet, got {[len(r) for r in rows]}"
+    assert [len(r) for r in rows] == [3, 3, 3], f"expected a 3 x 3 sheet for {name}, got {[len(r) for r in rows]}"
     crops = [a[y0:y1, x0:x1] for row in rows for x0, y0, x1, y1 in row]
-    pitch = shared_pitch(crops, 5, 24)
-    frames = [recover(c, 5, 24, pitch)[0] for c in crops]
-    print(f"  hero: pitch {pitch:.2f} px, frames {[f'{f.shape[1]}x{f.shape[0]}' for f in frames]}")
+    # A sprite is asked for 12 squares wide on a 1024 px sheet: a square is about 10 px.
+    # Below 7 the search can lock on to half a square (it did, for the fox).
+    pitch = shared_pitch(crops, 7, 24)
+    frames = [recover(c, 7, 24, pitch)[0] for c in crops]
+    print(f"  {name}: pitch {pitch:.2f} px, frames {[f'{f.shape[1]}x{f.shape[0]}' for f in frames]}")
     frames = reduce_palette(frames, 14)
 
     # Console size: at most 28 px tall, so a head on the top row stays clear of the status
@@ -378,14 +420,14 @@ def hero() -> None:
         stack = np.stack([on_canvas(f, wide, tall, head_centre(f)) for f in trio])
         stack = shrink_stack(stack, wide, round(tall * k))
         views.append(stack)
-        print(f"  hero view {v}: {wide}x{tall} -> {stack.shape[2]}x{stack.shape[1]}")
+        print(f"  {name} view {v}: {wide}x{tall} -> {stack.shape[2]}x{stack.shape[1]}")
     cells = []
     for stack in views:
         cx = head_centre(stack[1])
         solid = np.nonzero(stack[..., 3].any(axis=0))
         stack = stack[:, solid[0].min() :]  # drop empty rows above the tallest frame
         cells.append([on_canvas(f, HERO_CELL_W, HERO_H, cx) for f in stack])
-    save(sheet(cells), "hero", (HERO_CELL_W, HERO_H))
+    save(sheet(cells), name, (HERO_CELL_W, HERO_H))
 
 
 def items() -> None:

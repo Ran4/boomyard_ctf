@@ -47,12 +47,14 @@ import {
   T,
   TILE_CRATE,
   TILE_CRATE_BURN,
+  TILE_CRATE_STRONG,
   TILE_FLOOR,
   TILE_FLOOR_ALT,
   TILE_PILLAR,
   TILE_SHADE,
   TILE_SHADE_ALT,
   TILE_WALL,
+  characterOf,
   colourOfLook,
   lookOf,
 } from './sprites.ts';
@@ -310,6 +312,10 @@ export class Renderer {
         break;
       case 'wallDrop':
         this.burst(cx, cy + 4, 8, 55, 0.35, ['#a0a8b8', '#707888', '#d0d8e0'], 2, 160);
+        break;
+      case 'crateCracked':
+        // The iron flies off; an ordinary crate is left.
+        this.burst(cx, cy, 10, 70, 0.45, ['#e0e8f8', '#98a0b8', '#585f7c'], 2, 240);
         break;
       case 'hurry':
         this.say('HURRY!');
@@ -572,7 +578,7 @@ export class Renderer {
         if (w.tiles[i] === CRATE) {
           const burning = w.burn[i]!;
           if (burning === 0) {
-            this.tile(g, TILE_CRATE, tx, ty);
+            this.tile(g, w.armour[i]! > 0 ? TILE_CRATE_STRONG : TILE_CRATE, tx, ty);
           } else {
             // Four frames of the crate glowing and crumbling; the lawn shows through.
             const elapsed = ((TUNING.crateBurnTicks - burning) * 44) / TUNING.crateBurnTicks;
@@ -656,12 +662,14 @@ export class Renderer {
     const y = Math.floor((p.prevY + (p.y - p.prevY) * blend) / SUB);
     const top = y + T / 2 - h; // feet on the bottom edge of the tile
     const look = lookOfPlayer(w, p);
+    const who = characterOf(p.id);
+    const heroes = this.sprites.heroes[who]!;
 
     if (!p.alive) {
       if (p.deadTicks >= TUNING.deathTicks) return;
       if (p.deadTicks < KNOCK_FLASH) {
         // The hit: a white flash.
-        const sheet = (p.deadTicks >> 2) % 2 === 0 ? this.sprites.heroFlash : this.sprites.heroes[look]!;
+        const sheet = (p.deadTicks >> 2) % 2 === 0 ? this.sprites.heroFlash[who]! : heroes[look]!;
         g.drawImage(sheet, HERO_W, HERO_FRONT * h, HERO_W, h, x - HERO_W / 2, top, HERO_W, h);
         return;
       }
@@ -669,7 +677,7 @@ export class Renderer {
       const rise = Math.floor((p.deadTicks - KNOCK_FLASH) / 2);
       const beat = (p.deadTicks >> 3) & 1;
       g.globalAlpha = 0.5;
-      g.drawImage(this.sprites.angels[look]!, beat * ANGEL_W, 0, ANGEL_W, ANGEL_H, x - ANGEL_W / 2, top - ANGEL_PAD - rise, ANGEL_W, ANGEL_H);
+      g.drawImage(this.sprites.angels[who]![look]!, beat * ANGEL_W, 0, ANGEL_W, ANGEL_H, x - ANGEL_W / 2, top - ANGEL_PAD - rise, ANGEL_W, ANGEL_H);
       g.globalAlpha = 1;
       return;
     }
@@ -683,7 +691,7 @@ export class Renderer {
     // A shield that has just been used up: blink. A jinx: flicker purple - or, for the
     // "unseen" one, show for two ticks in every sixteen.
     const hidden = (p.invulnTicks > 0 && (w.tick >> 1) % 2 === 1) || (p.jinx === 'unseen' && (w.tick & 15) >= 2);
-    const sheet = p.jinx !== null && (w.tick >> 2) % 2 === 0 ? this.sprites.heroJinx : this.sprites.heroes[look]!;
+    const sheet = p.jinx !== null && (w.tick >> 2) % 2 === 0 ? this.sprites.heroJinx[who]! : heroes[look]!;
     const row = p.facing === UP ? HERO_BACK : p.facing === DOWN ? HERO_FRONT : HERO_SIDE;
     // Step, stand, other step, stand - a new pose every 7 ticks.
     const col = p.moving ? [0, 1, 2, 1][Math.floor(p.walkTicks / 7) & 3]! : 1;
@@ -748,16 +756,17 @@ export class Renderer {
   // ------------------------------------------------------------------- hud
 
   /**
-   * A face on a plate in its team's colour. 'out' is a red cross on a dark plate, for
-   * someone knocked out; 'empty' is the dark plate alone, for a seat nobody has taken.
+   * A face - the seat's character in that look - on a plate in its team's colour. 'out' is
+   * a red cross on a dark plate, for someone knocked out; 'empty' is the dark plate alone,
+   * for a seat nobody has taken.
    */
-  private drawFace(look: number, x: number, y: number, how: 'up' | 'out' | 'empty'): void {
+  private drawFace(seat: number, look: number, x: number, y: number, how: 'up' | 'out' | 'empty'): void {
     const g = this.g;
     g.fillStyle = how === 'up' ? colourOfLook(look).css : '#404050';
     g.fillRect(x - 1, y - 1, HEAD_W + 2, HEAD_H + 2);
     g.fillStyle = how === 'up' ? PANEL : '#202030';
     g.fillRect(x, y, HEAD_W, HEAD_H);
-    if (how === 'up') g.drawImage(this.sprites.heads[look]!, x, y);
+    if (how === 'up') g.drawImage(this.sprites.heads[characterOf(seat)]![look]!, x, y);
     if (how !== 'out') return;
     g.fillStyle = RED;
     for (let n = 0; n < 8; n++) {
@@ -778,13 +787,13 @@ export class Renderer {
       const x = HUD_SEAT_X[p.id]!;
       const look = lookOfPlayer(w, p);
       if (p.alive) {
-        this.drawFace(look, x, 1, 'up');
+        this.drawFace(p.id, look, x, 1, 'up');
       } else if (p.respawnIn > 0) {
         // Capture the flag: seconds until they are back.
-        this.drawFace(look, x, 1, 'empty');
+        this.drawFace(p.id, look, x, 1, 'empty');
         drawTextCentred(g, String(Math.ceil(p.respawnIn / TICK_HZ)), x + HEAD_W / 2, 4, PLAYER_COLOURS[p.team]!.css);
       } else {
-        this.drawFace(look, x, 1, 'out');
+        this.drawFace(p.id, look, x, 1, 'out');
       }
       drawText(g, String(match.wins[p.team]!), x + HEAD_W + 4, 5, p.alive ? '#ffffff' : DIM);
     }
@@ -831,7 +840,8 @@ export class Renderer {
     const pitch = 40;
     let sx = SCREEN_W / 2 - (teams.length * pitch) / 2 + 6;
     for (const team of teams) {
-      this.drawFace(lookOf(team, 0), sx, y + 43, 'up');
+      // A team is named by its lowest seat, and shows that player's face.
+      this.drawFace(team, lookOf(team, 0), sx, y + 43, 'up');
       drawText(g, String(match.wins[team]!), sx + HEAD_W + 4, y + 47, team === winner ? GOLD : '#ffffff');
       sx += pitch;
     }
@@ -843,7 +853,7 @@ export class Renderer {
 
   // ----------------------------------------------------------------- title
 
-  /** The title screen: the logo over the garden, the four raccoons marking time. */
+  /** The title screen: the logo over the garden, the four characters marking time. */
   drawTitle(time: number): void {
     this.lastTime = time;
     this.frame++;
@@ -861,7 +871,7 @@ export class Renderer {
       const col = [0, 1, 2, 1][((this.frame >> 3) + n) & 3]!;
       g.fillStyle = 'rgba(0, 0, 0, 0.3)';
       g.fillRect(x - 7, 150, 14, 2);
-      g.drawImage(this.sprites.heroes[lookOf(n, 0)]!, col * HERO_W, HERO_FRONT * h, HERO_W, h, x - HERO_W / 2, 152 - h, HERO_W, h);
+      g.drawImage(this.sprites.heroes[characterOf(n)]![lookOf(n, 0)]!, col * HERO_W, HERO_FRONT * h, HERO_W, h, x - HERO_W / 2, 152 - h, HERO_W, h);
       if (n > 0) {
         const pulse = [0, 1, 2, 1][((this.frame >> 4) + n) & 3]!;
         g.drawImage(this.sprites.bomb, pulse * BOMB_W, 0, BOMB_W, BOMB_H, x - 26 - BOMB_W / 2, 152 - BOMB_H, BOMB_W, BOMB_H);
@@ -905,7 +915,7 @@ export class Renderer {
       for (let other = 0; other < seat; other++) if (teamOfSeat(menu, other) === team) member++;
       const look = team < 0 ? 0 : lookOf(team, member);
       if (menu.cursor === seat && blink) cursor(y + 4);
-      this.drawFace(look, 42, y, kind === 'off' ? 'empty' : 'up');
+      this.drawFace(seat, look, 42, y, kind === 'off' ? 'empty' : 'up');
       SEAT_CHOICES.forEach((choice, n) => {
         const chosen = choice === kind;
         const label = SEAT_CHOICE_LABELS[choice];

@@ -127,6 +127,29 @@ test('danger map: a bomb marks its cross with the ticks left on its fuse, and a 
   assert.equal(naive[idx(7, 3)], second.fuse);
 });
 
+test('danger map: the first blast to reach a strong crate leaves it standing, so a later one does not get through', () => {
+  // Bomb A's blast reaches the crate at (5,3) from the left; bomb B's, 50 ticks later, from
+  // above. An ordinary crate is gone by then and B's blast goes on into its tile; a strong
+  // one has only lost its iron to A, and stops B.
+  for (const strong of [false, true]) {
+    const w = emptyWorld(VERSUS);
+    w.tiles[idx(5, 3)] = CRATE;
+    w.armour[idx(5, 3)] = strong ? 1 : 0;
+    w.players[0]!.maxBombs = 2;
+    place(w, 0, 3, 3);
+    step(w, [BOMB]);
+    for (let i = 0; i < 50; i++) step(w, []);
+    place(w, 0, 5, 1);
+    step(w, [BOMB]);
+    place(w, 0, 1, 13);
+    const later = w.bombs[1]!;
+    assert.ok(later.fuse > w.bombs[0]!.fuse + TUNING.crateBurnTicks);
+    const danger = dangerMap(w, 1);
+    assert.equal(danger[idx(5, 2)], later.fuse);
+    assert.equal(danger[idx(5, 3)], strong ? NEVER : later.fuse, strong ? 'strong crate' : 'ordinary crate');
+  }
+});
+
 test('levels: a weaker CPU takes a while to notice a bomb somebody else has laid', () => {
   const w = emptyWorld(VERSUS);
   place(w, 0, 3, 3);
@@ -300,6 +323,7 @@ test('capture the flag: a CPU sends the flag towards its own corner, not away fr
     for (let i = 0; i < w.tiles.length; i++) {
       if (w.tiles[i] === CRATE) w.tiles[i] = FLOOR;
       w.hidden[i] = -1;
+      w.armour[i] = 0;
     }
     const cpus = cpusFor(w, seed);
     const home = w.homes[1]!;

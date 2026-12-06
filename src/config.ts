@@ -171,6 +171,20 @@ export const TUNING = {
 
   /** Share of the free tiles that start with a crate on them. Mine. */
   crateFill: 0.8,
+
+  /**
+   * Capture the flag only: strong crates, bound in iron, picked at random from the
+   * ordinary crates, pickups and all. How many: usually between none and
+   * `ctfStrongCratesUsual`, each number as likely as the next; but `ctfStrongCratesRare`
+   * rounds in 100 between one more than that and every crate in the arena, again each as
+   * likely - so once in a long while every crate is a strong one. One takes
+   * `strongCrateBlasts` blasts: each blast but the last knocks the iron off and stops
+   * there; after the first it is an ordinary crate.
+   * The owner's numbers: 0 to 20, in 5 rounds in 100 21 to all, and two blasts.
+   */
+  ctfStrongCratesUsual: 20,
+  ctfStrongCratesRare: 5,
+  strongCrateBlasts: 2,
 };
 
 /**

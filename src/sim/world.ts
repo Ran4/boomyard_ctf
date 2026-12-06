@@ -171,6 +171,8 @@ export type GameEvent =
   | { type: 'bombPlaced'; tx: number; ty: number; player: number }
   | { type: 'explosion'; tx: number; ty: number }
   | { type: 'crateBurning'; tx: number; ty: number }
+  /** A blast has knocked the iron off a strong crate; it still stands. */
+  | { type: 'crateCracked'; tx: number; ty: number }
   | { type: 'crateGone'; tx: number; ty: number }
   | { type: 'itemBurned'; tx: number; ty: number; kind: PowerupKind }
   | { type: 'itemDropped'; tx: number; ty: number; kind: PowerupKind }
@@ -217,6 +219,11 @@ export interface World {
   tiles: Uint8Array;
   /** Pickup hidden under a crate: index into POWERUPS, or -1. */
   hidden: Int8Array;
+  /**
+   * On a crate: how many more blasts it shrugs off before one burns it. 0 is an ordinary
+   * crate; a strong one (capture the flag only) starts on `strongCrateBlasts` - 1.
+   */
+  armour: Uint8Array;
   /** Pickup lying on the floor: index into POWERUPS, or -1. */
   items: Int8Array;
   /** Ticks a blast stays on this tile; 0 = no blast. */
@@ -299,6 +306,18 @@ export function createWorld(seed: number, seats: readonly SeatKind[] = DEFAULT_S
     for (let c = 0; c < POWERUP_COUNTS[kind] && next < crates.length; c++) hidden[crates[next++]!] = k;
   });
 
+  // Capture the flag: some crates are strong ones. How many is a throw of the dice (two,
+  // see `ctfStrongCratesRare`), and which is a second shuffle, so that a strong crate may or
+  // may not hide a pickup. The generator is drawn on only here, after everything else, so
+  // the crates and pickups are the same as without them.
+  const armour = new Uint8Array(n);
+  if (mode === 'ctf') {
+    const usual = TUNING.ctfStrongCratesUsual;
+    const rare = rng.int(100) < TUNING.ctfStrongCratesRare && crates.length > usual;
+    const strong = rare ? usual + 1 + rng.int(crates.length - usual) : rng.int(usual + 1);
+    for (const i of rng.shuffle([...crates]).slice(0, strong)) armour[i] = TUNING.strongCrateBlasts - 1;
+  }
+
   // Teams. A team is named by its lowest seat. In a battle every seat is its own team and
   // starts in its own corner; in capture the flag the teams take the corners in order
   // (two teams: top-left and bottom-right) and a team's players start on its corner tile
@@ -361,6 +380,7 @@ export function createWorld(seed: number, seats: readonly SeatKind[] = DEFAULT_S
     tick: 0,
     tiles,
     hidden,
+    armour,
     items: new Int8Array(n).fill(-1),
     flameTtl: new Uint8Array(n),
     flameMask: new Uint8Array(n),
@@ -893,7 +913,8 @@ function explode(w: World, bomb: Bomb): void {
   let centreMask = 0;
   for (const d of DIRS) {
     // How far the blast gets in this direction: it stops at a wall, at the first crate
-    // (which burns), at a bomb (which it sets off), and on a pickup (which burns).
+    // (which burns, or if it is a strong one loses its iron), at a bomb (which it sets
+    // off), and on a pickup (which burns).
     let reach = 0;
     for (let n = 1; n <= bomb.range; n++) {
       const x = tx + DX[d] * n;
@@ -902,7 +923,10 @@ function explode(w: World, bomb: Bomb): void {
       const tile = w.tiles[i];
       if (tile === WALL) break;
       if (tile === CRATE) {
-        if (w.burn[i] === 0) {
+        if (w.armour[i]! > 0) {
+          w.armour[i]--;
+          w.events.push({ type: 'crateCracked', tx: x, ty: y });
+        } else if (w.burn[i] === 0) {
           w.burn[i] = TUNING.crateBurnTicks;
           w.events.push({ type: 'crateBurning', tx: x, ty: y });
         }
@@ -1264,6 +1288,7 @@ function dropWall(w: World, i: number): void {
   for (const b of w.bombs) if (b.tail === i) b.tail = -1;
   w.tiles[i] = WALL;
   w.hidden[i] = -1;
+  w.armour[i] = 0;
   w.items[i] = -1;
   w.burn[i] = 0;
   w.flameTtl[i] = 0;

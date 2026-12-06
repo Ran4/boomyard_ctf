@@ -305,6 +305,10 @@ export function createAudio(): Audio {
           case 'wallDrop':
             audio.play('wall', 0.7);
             break;
+          case 'crateCracked':
+            // No sound of its own yet: the wall block's thud, quieter.
+            audio.play('wall', 0.5);
+            break;
           case 'flagJump':
             audio.play('flagJump');
             break;

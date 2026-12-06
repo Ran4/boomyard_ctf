@@ -14,19 +14,22 @@ const THREE: SeatKind[] = ['human', 'human', 'human', 'off'];
 const FOUR: SeatKind[] = ['human', 'human', 'human', 'human'];
 const JUMP = TUNING.flagJumpTicks;
 const BOUNCE = TUNING.flagBounceTicks;
+/** A capture-the-flag arena in which every crate is a strong one (about one in 2000 is). */
+const ALL_STRONG_SEED = 1502;
 
 const hold = (...dirs: Dir[]): PlayerInput => ({ dirs, bomb: false });
 const BOMB: PlayerInput = { dirs: [], bomb: true };
 const PUNCH: PlayerInput = { dirs: [], bomb: false, punch: true };
 const item = (kind: PowerupKind): number => POWERUPS.indexOf(kind);
 
-/** A capture-the-flag world past its start delay, with the crates and pickups removed. */
+/** A capture-the-flag world past its start delay, with the crates (strong ones too) and pickups removed. */
 function ctfWorld(seats: SeatKind[] = DUEL, teams?: number[]): World {
   const w = createWorld(1, seats, { mode: 'ctf', teams });
   w.tick = TUNING.roundStartTicks;
   for (let i = 0; i < w.tiles.length; i++) {
     if (w.tiles[i] === CRATE) w.tiles[i] = FLOOR;
     w.hidden[i] = -1;
+    w.armour[i] = 0;
   }
   return w;
 }
@@ -459,6 +462,100 @@ test('ctf: your own team\'s bombs hurt, and a team wins with one of its players 
   for (const p of w.players) if (p.team === 1) w.flameTtl[idx(tileOf(p.x), tileOf(p.y))] = 3;
   run(w, 1 + TUNING.roundEndDelayTicks);
   assert.deepEqual(w.result, { winner: 0 });
+});
+
+test('ctf: strong crates - none to 20 a round, or in 5 rounds in 100 more, up to all; picked from the crates, pickups and all; a battle has none', () => {
+  assert.equal(TUNING.ctfStrongCratesUsual, 20);
+  assert.equal(TUNING.ctfStrongCratesRare, 5);
+  assert.equal(TUNING.strongCrateBlasts, 2);
+  const rounds = 2000;
+  const usual = new Set<number>();
+  let rare = 0;
+  let most = 0;
+  let hiding = 0;
+  let empty = 0;
+  for (let seed = 1; seed <= rounds; seed++) {
+    const w = createWorld(seed, DUEL, { mode: 'ctf' });
+    let strong = 0;
+    let crates = 0;
+    w.armour.forEach((a, i) => {
+      if (w.tiles[i] === CRATE) crates++;
+      if (a === 0) return;
+      assert.equal(a, 1, 'one blast to shrug off');
+      assert.equal(w.tiles[i], CRATE, 'only ever on a crate');
+      strong++;
+      if (w.hidden[i]! >= 0) hiding++;
+      else empty++;
+    });
+    if (strong <= 20) usual.add(strong);
+    else rare++;
+    most = Math.max(most, strong / crates);
+    if (seed <= 5) assert.deepEqual(createWorld(seed, DUEL, { mode: 'ctf' }).armour, w.armour, 'a seed gives one arena');
+    if (seed <= 300) assert.ok(createWorld(seed, DUEL).armour.every((a) => a === 0), `seed ${seed}: a strong crate in a battle`);
+  }
+  assert.equal(usual.size, 21, `every number from 0 to 20 comes up: ${[...usual].sort((a, b) => a - b)}`);
+  // 100 expected; well outside 60 to 140 would not be chance.
+  assert.ok(rare > 60 && rare < 140, `more than 20 in ${rare} rounds of ${rounds}`);
+  assert.ok(most > 0.9, `at most ${Math.round(most * 100)} % of the crates strong in a round`);
+  assert.ok(hiding > 0 && empty > 0, 'some hide a pickup, some do not');
+});
+
+test(`ctf: once in a long while every crate is a strong one (seed ${ALL_STRONG_SEED})`, () => {
+  const w = createWorld(ALL_STRONG_SEED, DUEL, { mode: 'ctf' });
+  w.tiles.forEach((t, i) => {
+    if (t === CRATE) assert.equal(w.armour[i], 1);
+  });
+});
+
+test('ctf: a strong crate stops the first blast and loses its iron; the second burns it', () => {
+  const w = ctfWorld();
+  const strong = idx(3, 1);
+  const behind = idx(4, 1);
+  w.tiles[strong] = w.tiles[behind] = CRATE;
+  w.armour[strong] = 1;
+  w.hidden[strong] = item('fire');
+
+  let at = bombAt(w, 1, 1);
+  let seen = run(w, at - w.tick);
+  assert.ok(seen.some((e) => e.type === 'explosion'));
+  assert.deepEqual(
+    seen.filter((e) => e.type === 'crateCracked'),
+    [{ type: 'crateCracked', tx: 3, ty: 1 }],
+  );
+  assert.ok(!seen.some((e) => e.type === 'crateBurning'));
+  assert.equal(w.tiles[strong], CRATE, 'still standing');
+  assert.equal(w.armour[strong], 0, 'an ordinary crate now');
+  assert.equal(w.burn[strong], 0);
+  assert.equal(w.flameTtl[strong], 0, 'the blast stopped short of it');
+  assert.ok(w.flameTtl[idx(2, 1)]! > 0);
+  assert.equal(w.burn[behind], 0, 'and the crate behind is untouched');
+
+  run(w, TUNING.flameTicks);
+  at = bombAt(w, 1, 1);
+  seen = run(w, at - w.tick);
+  assert.ok(seen.some((e) => e.type === 'crateBurning' && e.tx === 3 && e.ty === 1));
+  assert.ok(!seen.some((e) => e.type === 'crateCracked'));
+  run(w, TUNING.crateBurnTicks);
+  assert.equal(w.tiles[strong], FLOOR);
+  assert.equal(w.items[strong], item('fire'), 'with its pickup');
+  assert.equal(w.tiles[behind], CRATE);
+});
+
+test('ctf: two blasts reaching a strong crate in the same tick are two blasts: it burns', () => {
+  const w = ctfWorld();
+  const strong = idx(3, 1);
+  w.tiles[strong] = CRATE;
+  w.armour[strong] = 1;
+  place(w, 1, 1, 0);
+  place(w, 5, 1, 1);
+  step(w, [BOMB, BOMB]);
+  place(w, 11, 11, 0);
+  place(w, 11, 9, 1);
+  const seen = run(w, TUNING.bombFuseTicks);
+  assert.equal(seen.filter((e) => e.type === 'explosion').length, 2);
+  assert.equal(seen.filter((e) => e.type === 'crateCracked').length, 1);
+  assert.equal(seen.filter((e) => e.type === 'crateBurning').length, 1);
+  assert.ok(w.burn[strong]! > 0);
 });
 
 test('ctf: a blast records which way it is travelling, for a flag that lands in it', () => {

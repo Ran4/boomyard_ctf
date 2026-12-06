@@ -344,10 +344,17 @@ try {
   await page.waitForFunction(() => 'game' in window, { timeout: 15000 });
   const flagStart = await page.evaluate(() => {
     const w = window.game.world;
-    return { mode: w.mode, flag: [w.flag.tx, w.flag.ty, w.flag.state], teams: w.players.map((p) => p.team), goals: w.goals.filter((g) => g >= 0).length };
+    return {
+      mode: w.mode,
+      flag: [w.flag.tx, w.flag.ty, w.flag.state],
+      teams: w.players.map((p) => p.team),
+      goals: w.goals.filter((g) => g >= 0).length,
+      strong: w.armour.filter((a) => a > 0).length,
+    };
   });
   check(flagStart.mode === 'ctf' && flagStart.flag.join() === '8,7,ground', 'capture the flag: the flag stands in the middle');
   check(flagStart.teams.join() === '0,1,0,1' && flagStart.goals === 6, 'two teams of two, a goal each');
+  check(flagStart.strong > 0, `capture the flag: ${flagStart.strong} strong crates`);
   await sleep(500);
   await shot('flag-start');
 
@@ -356,9 +363,11 @@ try {
   check(jumped, 'a CPU sends the flag flying');
   await sleep(120);
   await shot('flag-jump');
+  const strongLeft = await page.evaluate(() => window.game.world.armour.filter((a) => a > 0).length);
+  check(strongLeft < flagStart.strong, `blasts knock the iron off strong crates (${flagStart.strong} to ${strongLeft})`);
 
-  // Knocked out, and back ten seconds later.
-  await until(() => window.game.world.players[0].alive && window.game.world.phase === 'playing');
+  // Knocked out, and back ten seconds later. (Player one may be out already: wait for the return.)
+  await until(() => window.game.world.players[0].alive && window.game.world.phase === 'playing', undefined, 15000);
   await page.evaluate(() => {
     const w = window.game.world;
     const p = w.players[0];

@@ -110,6 +110,8 @@ const wallAt = new Int32Array(N);
 /** Crates that a bomb already lying about is going to burn, and when each will be gone. */
 const doomed = new Uint8Array(N);
 const goneAt = new Int32Array(N);
+/** The iron each strong crate will have left once the bombs lying about have gone off. */
+const armourLeft = new Uint8Array(N);
 /** Living rivals standing on the tile. */
 const rivals = new Uint8Array(N);
 
@@ -182,6 +184,7 @@ function findDanger(w: World, me: Player, extra: number): void {
   blast2From.fill(NEVER);
   blast2To.fill(0);
   doomed.fill(0);
+  armourLeft.set(w.armour);
 
   for (let i = 0; i < N; i++) {
     if (w.flameTtl[i]! > 0) {
@@ -241,6 +244,11 @@ function findDanger(w: World, me: Player, extra: number): void {
           if (goneAt[i]! <= at) {
             markBlast(i, at);
             continue;
+          }
+          // A strong crate loses its iron and stands.
+          if (armourLeft[i]! > 0) {
+            armourLeft[i]--;
+            break;
           }
           doomed[i] = 1;
           if (goneAt[i] === NEVER) goneAt[i] = at + TUNING.crateBurnTicks;
@@ -392,7 +400,8 @@ function bombWorth(w: World, me: Player, from: number, countRivals: boolean): nu
       const tile = w.tiles[i];
       if (tile === WALL) break;
       if (tile === CRATE) {
-        if (w.burn[i] === 0 && doomed[i] === 0) worth += CPU.crateValue;
+        // A strong crate takes more than one bomb: this one is its share of the job.
+        if (w.burn[i] === 0 && doomed[i] === 0) worth += CPU.crateValue / (armourLeft[i]! + 1);
         break;
       }
       if (w.bombGrid[i] !== 0) break;

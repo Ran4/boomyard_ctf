@@ -3,6 +3,9 @@ import bombUrl from '../assets/bomb.png';
 import flagUrl from '../assets/flag.png';
 import flamesUrl from '../assets/flames.png';
 import heroUrl from '../assets/hero.png';
+import heroBearUrl from '../assets/hero_bear.png';
+import heroDuckUrl from '../assets/hero_duck.png';
+import heroFoxUrl from '../assets/hero_fox.png';
 import itemsUrl from '../assets/items.png';
 import logoUrl from '../assets/logo.png';
 import tilesUrl from '../assets/tiles.png';
@@ -20,6 +23,8 @@ export const TILE_CRATE_BURN = 5;
 /** The lawn again, turned round, so that neighbouring tiles do not repeat exactly. */
 export const TILE_FLOOR_ALT = 9;
 export const TILE_SHADE_ALT = 10;
+/** Capture the flag: a crate bound in iron, which takes more than one blast. */
+export const TILE_CRATE_STRONG = 11;
 
 export const BOMB_W = 16;
 export const BOMB_H = 20;
@@ -35,7 +40,17 @@ export const FLAG_W = 24;
 export const FLAG_H = 28;
 export const FLAG_POLE_X = 4;
 
-/** Rows of hero.png. The side view faces right; mirror it for left. */
+/**
+ * The characters, one for each seat: player one is the bear cub, two the duck, three the
+ * fox, four the raccoon (the owner's order). All of them wear the poncho, dyed in the
+ * player's colour. Each has a sheet laid out like hero.png (the raccoon's).
+ */
+export const CHARACTERS = ['Bear', 'Duck', 'Fox', 'Raccoon'] as const;
+const CHARACTER_URLS = [heroBearUrl, heroDuckUrl, heroFoxUrl, heroUrl];
+/** The character a seat plays. */
+export const characterOf = (seat: number): number => seat % CHARACTERS.length;
+
+/** Rows of a character's sheet. The side view faces right; mirror it for left. */
 export const HERO_FRONT = 0;
 export const HERO_BACK = 1;
 export const HERO_SIDE = 2;
@@ -83,17 +98,18 @@ export interface Sprites {
   flames: Drawable;
   /** The pickups in POWERUPS order. */
   items: Drawable;
-  /** Per look: 3 rows (front, back, side) x 3 columns (left foot, standing, right foot). */
-  heroes: Drawable[];
-  /** The same sheet as a white silhouette, for the knocked-out flash. */
-  heroFlash: Drawable;
+  /** By character, then look: 3 rows (front, back, side) x 3 columns (left foot, standing, right foot). */
+  heroes: Drawable[][];
+  /** By character: the same sheet as a white silhouette, for the knocked-out flash. */
+  heroFlash: Drawable[];
   /** And as a purple one, flickered over a jinxed player. */
-  heroJinx: Drawable;
-  /** Per look: the knocked-out player as an angel, two frames (wings up, wings down). */
-  angels: Drawable[];
+  heroJinx: Drawable[];
+  /** By character, then look: the knocked-out player as an angel, two frames (wings up, wings down). */
+  angels: Drawable[][];
+  /** Height of a cell of a character's sheet; the same for all of them. */
   heroH: number;
-  /** Per look: the face, for the status bar. */
-  heads: Drawable[];
+  /** By character, then look: the face, for the status bar. */
+  heads: Drawable[][];
   /** The capture-the-flag flag, four frames of it fluttering. */
   flag: Drawable;
   /** The title. */
@@ -207,12 +223,16 @@ function angel(wings: Drawable, hero: Drawable, heroH: number): HTMLCanvasElemen
 }
 
 export async function loadSprites(): Promise<Sprites> {
-  const [tiles, bomb, flames, items, hero, wings, flag, logo] = await Promise.all(
-    [tilesUrl, bombUrl, flamesUrl, itemsUrl, heroUrl, angelUrl, flagUrl, logoUrl].map(loadImage),
+  const [tiles, bomb, flames, items, wings, flag, logo] = await Promise.all(
+    [tilesUrl, bombUrl, flamesUrl, itemsUrl, angelUrl, flagUrl, logoUrl].map(loadImage),
   );
-  const heroH = hero!.height / 3;
-  const heroes = PLAYER_COLOURS.flatMap((colour) =>
-    SHADES.map((shade) => dyed(hero!, { hue: colour.hue, sat: colour.sat * shade.sat, light: colour.light * shade.light })),
+  const sheets = await Promise.all(CHARACTER_URLS.map(loadImage));
+  const heroH = sheets[0]!.height / 3;
+  // Every look of every character: a palette swap of its poncho.
+  const heroes = sheets.map((hero) =>
+    PLAYER_COLOURS.flatMap((colour) =>
+      SHADES.map((shade) => dyed(hero, { hue: colour.hue, sat: colour.sat * shade.sat, light: colour.light * shade.light })),
+    ),
   );
   return {
     tiles: tiles!,
@@ -221,11 +241,11 @@ export async function loadSprites(): Promise<Sprites> {
     flames: flames!,
     items: items!,
     heroes,
-    heroFlash: silhouette(hero!, '#ffffff'),
-    heroJinx: silhouette(hero!, '#9048d8'),
-    angels: heroes.map((h) => angel(wings!, h, heroH)),
+    heroFlash: sheets.map((hero) => silhouette(hero, '#ffffff')),
+    heroJinx: sheets.map((hero) => silhouette(hero, '#9048d8')),
+    angels: heroes.map((looks) => looks.map((h) => angel(wings!, h, heroH))),
     heroH,
-    heads: heroes.map((h) => head(h, heroH)),
+    heads: heroes.map((looks) => looks.map((h) => head(h, heroH))),
     flag: flag!,
     logo: logo!,
   };

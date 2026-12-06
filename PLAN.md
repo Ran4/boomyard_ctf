@@ -27,7 +27,8 @@ design of what is still to come. This file is the order of work.
   at 2:00. At 1:00 "HURRY!" goes up and the outer two rings of the arena fill with wall
   blocks; at 0:00 everyone left is knocked out and nobody wins.
 - **Capture the flag.** Teams blast a flag across the arena and out through their own
-  corner's goal; a capture takes the round. Knocked-out players are back after 8 s, until
+  corner's goal, or on to its corner tile; a capture takes the round. Knocked-out players
+  are back after 10 s, until
   the clock runs out; then it is sudden death (S7 below).
 - The result window shows the score; "PRESS ANY KEY" appears after two seconds, and until
   then a press does nothing. The first to the rounds (or captures) needed takes the match,
@@ -307,14 +308,17 @@ your answers on 6 December. `docs/gdd.html` has them with drawings; in short:
   pickup or player it bounces on a tile at a time. Through the outer wall it comes in on
   the opposite side.
 - **Scoring**: out through a team's goal - the two pieces of wall next to its corner tile
-  and the corner between them - is a capture for that team, whoever's bomb it was, and
+  and the corner between them - or coming to rest on that corner tile is a capture for that
+  team, whoever's bomb it was, and
   ends the round there and then: the score window goes up at once. The next round starts
   afresh: flag in the middle, new crates, no pickups.
   First to the captures needed wins the match.
-- **Knocked out**: back 8 s later with nothing, on a free tile picked at random within
+- **Knocked out**: back 10 s later with nothing, on a free tile picked at random within
   three tiles of the team's corner - possibly one about to burn. Nothing drops.
 - **Clock**: two minutes, no closing arena. At 0:00, sudden death: nobody comes back, and
   the last team standing takes the round.
+- **Alone**: when everyone is knocked out at once, the flag says something in a speech
+  bubble - one of twenty lines, a new one every four seconds.
 
 Mine, where you left it open: the 40 ticks of a jump and 20 of a bounce; the three tiles;
 the two-minute clock; that pickups count as "taken" for a landing flag; and one rule you
@@ -329,8 +333,9 @@ CPUs end nine rounds in ten with a capture, typically after a minute and a half;
 against two, the sides come out even over 400 rounds.
 
 Still open: whether coming in on the opposite side stays (you marked it "to be tried");
-the bottom teams' goals, of which the screen shows only a 4 px sliver; and two against one
-against one, which the join screen does not offer.
+whether the framed corner tiles make the goals plain enough (the wall part of the bottom
+goals shows only 4 px); and two against one against one, which the join screen does not
+offer.
 
 ### S8. Polish
 

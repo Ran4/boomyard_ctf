@@ -45,6 +45,9 @@ const GLYPHS: Record<string, string> = {
   '<': '...#./..#../.#.../#..../.#.../..#../...#.',
   '>': '.#.../..#../...#./....#/...#./..#../.#...',
   '/': '....#/....#/...#./..#../.#.../#..../#....',
+  '?': '.###./#...#/....#/...#./..#../...../..#..',
+  "'": '..#../..#../.#.../...../...../...../.....',
+  ',': '...../...../...../...../..#../..#../.#...',
   ' ': '...../...../...../...../...../...../.....',
 };
 
@@ -117,6 +120,12 @@ export const textWidth = (text: string, scale = 1): number => (text.length * 6 -
 /** Outlined upper-case text; (x, y) is its top-left corner. */
 export function drawText(g: CanvasRenderingContext2D, text: string, x: number, y: number, colour: string, scale = 1): void {
   outlined(g, GLYPHS, 6, text.toUpperCase(), x, y, colour, scale);
+}
+
+/** Plain text with no outline, for dark lettering on a light panel; (x, y) is its top-left corner. */
+export function drawPlainText(g: CanvasRenderingContext2D, text: string, x: number, y: number, colour: string): void {
+  g.fillStyle = colour;
+  stamp(g, GLYPHS, 6, text.toUpperCase(), x, y, 1);
 }
 
 /** As `drawText`, centred on x. */

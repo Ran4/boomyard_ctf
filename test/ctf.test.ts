@@ -302,6 +302,47 @@ test('ctf: out through a team\'s goal is a capture, and the round is theirs', ()
   assert.deepEqual(w.result, { winner: 0 });
 });
 
+test('ctf: coming down on a team\'s corner tile is a capture for that team too, and the flag stays there', () => {
+  // Team 0's corner tile is (1,1). Player two's bomb sends the flag two tiles left on to it.
+  const own = ctfWorld();
+  moveFlag(own, 3, 1);
+  place(own, 5, 9, 0);
+  const boom = bombAt(own, 5, 1, 1);
+  run(own, boom - own.tick + JUMP - 1);
+  assert.equal(own.phase, 'playing');
+  const events = run(own, 1);
+  assert.ok(events.some((e) => e.type === 'capture' && e.team === 0));
+  assert.deepEqual(flagTile(own), [1, 1, 'ground'], 'planted in the corner');
+  assert.equal(own.phase, 'over');
+  assert.deepEqual(own.result, { winner: 0 });
+
+  // Team 1's corner tile (15,13), whoever's bomb it was.
+  const theirs = ctfWorld();
+  moveFlag(theirs, COLS - 4, ROWS - 2);
+  place(theirs, 9, 9, 1);
+  run(theirs, bombAt(theirs, COLS - 6, ROWS - 2, 0) - theirs.tick + JUMP);
+  assert.equal(theirs.scored, 1);
+
+  // A corner that is nobody's (with two teams, top-right) is just a tile.
+  const nobody = ctfWorld();
+  moveFlag(nobody, COLS - 4, 1);
+  run(nobody, bombAt(nobody, COLS - 6, 1, 0) - nobody.tick + JUMP);
+  assert.deepEqual(flagTile(nobody), [COLS - 2, 1, 'ground']);
+  assert.equal(nobody.scored, -1);
+  assert.equal(nobody.phase, 'playing');
+
+  // Somebody standing on the corner tile: the flag bounces on - into the goal behind it.
+  const blocked = ctfWorld();
+  moveFlag(blocked, 3, 1);
+  const stand = bombAt(blocked, 5, 1, 1);
+  place(blocked, 1, 1, 0);
+  run(blocked, stand - blocked.tick + JUMP);
+  assert.equal(blocked.scored, -1, 'not on landing');
+  assert.equal(blocked.flag!.state, 'air');
+  run(blocked, BOUNCE);
+  assert.equal(blocked.scored, 0, 'but through the goal a bounce later');
+});
+
 test('ctf: from the corner tile one step is enough, and diagonally the corner of the wall is the goal too', () => {
   const straight = ctfWorld();
   moveFlag(straight, COLS - 2, ROWS - 2);
@@ -327,7 +368,7 @@ test('ctf: from the corner tile one step is enough, and diagonally the corner of
   assert.equal(diagonal.scored, 0);
 });
 
-test('ctf: knocked out, you are back 8 s later near your corner, with nothing - and what you had does not drop', () => {
+test('ctf: knocked out, you are back 10 s later near your corner, with nothing - and what you had does not drop', () => {
   const spots = new Set<number>();
   for (let seed = 1; seed <= 30; seed++) {
     const w = createWorld(seed, DUEL, { mode: 'ctf' });
@@ -344,7 +385,7 @@ test('ctf: knocked out, you are back 8 s later near your corner, with nothing - 
     assert.ok(w.items.every((k) => k === -1));
     assert.equal(w.phase, 'playing', 'one team standing decides nothing while the clock runs');
 
-    assert.equal(TUNING.respawnTicks, 8 * TICK_HZ);
+    assert.equal(TUNING.respawnTicks, 10 * TICK_HZ);
     run(w, TUNING.respawnTicks - 1);
     assert.equal(p.alive, false);
     const back = run(w, 1);
@@ -373,7 +414,7 @@ test('ctf: when the clock has run out nobody comes back, and the last team stand
   assert.ok(events.some((e) => e.type === 'suddenDeath'));
   assert.equal(w.phase, 'ending', 'one team left at 0:00');
   run(w, TUNING.respawnTicks);
-  assert.equal(w.players[0]!.alive, false, 'the 8 s came and went');
+  assert.equal(w.players[0]!.alive, false, 'the 10 s came and went');
   assert.deepEqual(w.result, { winner: 1 });
 
   // Both standing at 0:00: play on, with no way back.

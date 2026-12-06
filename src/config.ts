@@ -150,21 +150,23 @@ export const TUNING = {
    * that launched it is over when it comes down); nothing touches it up there. Coming
    * down on a taken tile - wall, crate, bomb, pickup or player - it bounces on a tile at
    * a time, `flagBounceTicks` a bounce; through the outer wall it comes in on the opposite
-   * side; out through a team's goal it is a capture for that team and the round is over.
-   * A knocked-out player is back `respawnTicks` later (8 s, the owner's number) on a free
+   * side; out through a team's goal - or coming to rest on a team's corner tile - it is a
+   * capture for that team and the round is over.
+   * A knocked-out player is back `respawnTicks` later (10 s, the owner's number) on a free
    * tile picked at random within `respawnRadius` tiles of the team's corner, with no
    * pickups. The round clock is `ctfSeconds`; when it has run out nobody comes back, and
    * the last team standing takes the round. The arena does not close in. If that has
    * still not settled it `suddenDeathSeconds` later, everyone left is knocked out and the
    * round is a draw - so that every round ends.
-   * The owner's: two tiles, 8 s. Mine: the other numbers, and the draw at the very end.
+   * The owner's: two tiles, 10 s, the corner tile. Mine: the other numbers, and the draw at
+   * the very end.
    */
   ctfSeconds: 120,
   suddenDeathSeconds: 120,
   flagJumpTiles: 2,
   flagJumpTicks: 40,
   flagBounceTicks: 20,
-  respawnTicks: 480,
+  respawnTicks: 600,
   respawnRadius: 3,
 
   /** Share of the free tiles that start with a crate on them. Mine. */

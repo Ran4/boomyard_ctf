@@ -357,8 +357,9 @@ const gap = (a: number, b: number): number => Math.abs((a % COLS) - (b % COLS)) 
 
 /**
  * Capture the flag: what it is worth to this CPU's team to have a blast travelling in
- * direction `d` reach the flag. Out through the team's own goal is the prize; nearer the
- * team's corner is good, further away is bad, out through another team's goal is worst.
+ * direction `d` reach the flag. Out through the team's own goal, or down on its corner
+ * tile, is the prize; nearer the team's corner is good, further away is bad, a capture for
+ * another team is worst. (A taken tile makes the flag bounce on; that is not foreseen.)
  */
 function flagWorth(w: World, me: Player, d: Dir): number {
   const home = w.homes[me.team]!;
@@ -370,6 +371,9 @@ function flagWorth(w: World, me: Player, d: Dir): number {
     // Off the edge it comes in on the far side: nobody's gain worth planning for.
     if (at % COLS === 0 || at % COLS === COLS - 1 || at < COLS || at >= N - COLS) return 0;
   }
+  // Coming down on a team's corner tile is a capture as well.
+  const corner = w.homes.indexOf(at);
+  if (corner >= 0) return corner === me.team ? CPU.captureValue : -CPU.captureValue;
   return (gap(flagTile, home) - gap(at, home)) * CPU.flagValue;
 }
 

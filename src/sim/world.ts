@@ -1080,6 +1080,17 @@ function strikeFlag(w: World, f: Flag, hit: number): void {
   flyFlag(w, f, dx, dy, dx === 0 && dy === 0 ? 0 : TUNING.flagJumpTiles, TUNING.flagJumpTicks);
 }
 
+/**
+ * A capture for `team`: the round is theirs there and then - no wait, as there is after a
+ * knock-out. The bookkeeping at the end of this tick closes it.
+ */
+function capture(w: World, f: Flag, team: number): void {
+  w.scored = team;
+  w.phase = 'ending';
+  w.endTimer = 1;
+  w.events.push({ type: 'capture', team, tx: f.tx, ty: f.ty });
+}
+
 function tickFlag(w: World): void {
   const f = w.flag;
   if (!f || f.state === 'gone') return;
@@ -1105,18 +1116,21 @@ function tickFlag(w: World): void {
   const i = idx(f.tx, f.ty);
   const goal = w.goals[i]!;
   if (goal >= 0 && w.phase === 'playing') {
-    // Out through a team's goal: a capture, and the round is theirs there and then - no
-    // wait, as there is after a knock-out. The bookkeeping at the end of this tick closes it.
+    // Out through a team's goal.
     f.state = 'gone';
-    w.scored = goal;
-    w.phase = 'ending';
-    w.endTimer = 1;
-    w.events.push({ type: 'capture', team: goal, tx: f.tx, ty: f.ty });
+    capture(w, f, goal);
     return;
   }
   if (flagFits(w, f.tx, f.ty)) {
     f.state = 'ground';
     w.events.push({ type: 'flagLand', tx: f.tx, ty: f.ty });
+    // Down on a team's corner tile - the outermost tile of the lawn in that corner - is a
+    // capture too, and the flag stays planted there.
+    const home = w.homes.indexOf(i);
+    if (home >= 0 && w.phase === 'playing') {
+      capture(w, f, home);
+      return;
+    }
     // Down in a blast that is still burning: off again, the way that blast is going.
     if (w.flameTtl[i]! > 0) strikeFlag(w, f, w.flameDirs[i]!);
     return;

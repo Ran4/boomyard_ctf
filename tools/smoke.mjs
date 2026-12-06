@@ -357,7 +357,7 @@ try {
   await sleep(120);
   await shot('flag-jump');
 
-  // Knocked out, and back eight seconds later.
+  // Knocked out, and back ten seconds later.
   await until(() => window.game.world.players[0].alive && window.game.world.phase === 'playing');
   await page.evaluate(() => {
     const w = window.game.world;
@@ -372,7 +372,26 @@ try {
   const comingBack = await page.evaluate(() => window.game.world.players[0].respawnIn);
   check(comingBack > 0, 'knocked out in capture the flag: counting down to come back');
   const back = await until(() => window.game.world.players[0].alive || window.game.world.phase !== 'playing', undefined, 12000).then(() => true, () => false);
-  check(back, 'and back after eight seconds');
+  check(back, 'and back after ten seconds');
+
+  // Everyone out at once: the flag has the arena to itself, and says something about it.
+  await page.evaluate(() => {
+    const w = window.game.world;
+    for (const p of w.players) {
+      if (!p.alive) continue;
+      p.invulnTicks = 0;
+      p.pickups.shield = 0;
+      w.flameTtl[Math.floor(p.y / 256) * 17 + Math.floor(p.x / 256)] = 3;
+    }
+  });
+  const allOut = await until(() => window.game.world.players.every((p) => !p.alive), undefined, 3000).then(() => true, () => false);
+  check(allOut, 'capture the flag: everyone knocked out at once');
+  await sleep(1000);
+  await shot('flag-alone');
+  await sleep(4200);
+  await shot('flag-alone-later');
+  // They come back, and play goes on.
+  await until(() => window.game.world.players.some((p) => p.alive) || window.game.world.phase !== 'playing', undefined, 12000);
 
   // Sudden death when the clock runs out.
   if (await page.evaluate(() => window.game.world.phase === 'playing')) {

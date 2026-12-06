@@ -27,7 +27,7 @@ import {
 import type { Menu } from '../menu.ts';
 import { CRATE, DOWN, FLOOR, LEFT, UP, WALL, hasStarted, idx, isClosingIn, playerInSeat } from '../sim/world.ts';
 import type { Bomb, Flag, GameEvent, Player, World } from '../sim/world.ts';
-import { drawText, drawTextCentred, textWidth } from './font.ts';
+import { drawPlainText, drawText, drawTextCentred, textWidth } from './font.ts';
 import {
   ANGEL_H,
   ANGEL_PAD,
@@ -35,6 +35,7 @@ import {
   BOMB_H,
   BOMB_W,
   FLAG_H,
+  FLAG_POLE_X,
   FLAG_W,
   HEAD_H,
   HEAD_W,
@@ -103,6 +104,49 @@ const BANNER_FRAMES = 193;
  * nothing, so a player still mashing the bomb key cannot skip past the score.
  */
 export const RESULT_KEY_SECONDS = 2;
+/**
+ * Capture the flag: what the flag says when everyone has been knocked out and it has the
+ * arena to itself. One at random, in a speech bubble, a new one every few seconds.
+ */
+const LONELY_FLAG = [
+  "I'M LONELY.",
+  'HELLO? ANYONE?',
+  'FINALLY, SOME PEACE.',
+  'SO... DO I WIN?',
+  'WAS IT SOMETHING I SAID?',
+  "I'LL JUST WAVE, THEN.",
+  'WELL, THAT ESCALATED.',
+  'THIS IS FINE.',
+  'WHO TAKES ME HOME NOW?',
+  'I FLAP ALONE.',
+  "IF I HAD LEGS, I'D RUN.",
+  'ALL THIS FOR ME?',
+  "I DIDN'T DO IT.",
+  'BEST. ROUND. EVER.',
+  'SAME TIME NEXT ROUND?',
+  "I'M STILL STANDING!",
+  'MOM, COME PICK ME UP.',
+  'WHAT A LOVELY GARDEN.',
+  'I SAW NOTHING.',
+  'TEN SECONDS OF ME TIME.',
+];
+/** Ticks alone before the flag speaks, and between one line and the next. */
+const LONELY_AFTER = 30;
+const LONELY_EVERY = 240;
+/** Characters on a line of the speech bubble. */
+const BUBBLE_CHARS = 16;
+
+/** Break `text` into lines of at most `width` characters, between words. */
+function wrap(text: string, width: number): string[] {
+  const lines: string[] = [];
+  for (const word of text.split(' ')) {
+    const last = lines.length - 1;
+    if (last >= 0 && lines[last]!.length + 1 + word.length <= width) lines[last] += ` ${word}`;
+    else lines.push(word);
+  }
+  return lines;
+}
+
 /** How high the flag rises on a jump, and on a bounce. */
 const FLAG_RISE = 22;
 const FLAG_BOUNCE_RISE = 10;
@@ -158,6 +202,11 @@ export class Renderer {
   private bannerFrames = 0;
   /** When the result window went up, in seconds, or -1 while there is none. */
   private resultAt = -1;
+  /** Capture the flag: the tick the flag was left alone (-1 if it is not), and what it is saying. */
+  private aloneSince = -1;
+  private lonelyLine = -1;
+  /** Which stretch of `LONELY_EVERY` ticks the line was picked for. */
+  private lonelySlot = -1;
 
   constructor(canvas: HTMLCanvasElement, sprites: Sprites) {
     this.canvas = canvas;
@@ -186,6 +235,7 @@ export class Renderer {
     this.floaters.length = 0;
     this.bannerFrames = 0;
     this.resultAt = -1;
+    this.aloneSince = -1;
   }
 
   private tile(g: CanvasRenderingContext2D, cell: number, tx: number, ty: number): void {
@@ -373,6 +423,7 @@ export class Renderer {
     this.drawFallingBlock(w);
     this.drawParticles(dt);
     this.drawFloaters(dt);
+    this.drawLonelyFlag(w, blend);
     g.restore();
 
     this.drawHud(w, match);
@@ -394,10 +445,26 @@ export class Renderer {
     }
   }
 
-  /** Capture the flag: each team's goal, as a gate in its colour set in the outer wall. */
+  /**
+   * Capture the flag: each team's goal, as a gate in its colour set in the outer wall, and
+   * its corner tile, framed in that colour on the lawn - a flag that comes to rest there
+   * scores too.
+   */
   private drawGoals(w: World): void {
     if (w.mode !== 'ctf') return;
     const g = this.g;
+    w.homes.forEach((home, team) => {
+      if (home < 0) return;
+      const x = (home % COLS) * T;
+      const y = Math.floor(home / COLS) * T;
+      for (const [colour, inset] of [['#101020', 1], [PLAYER_COLOURS[team]!.css, 2]] as const) {
+        g.fillStyle = colour;
+        g.fillRect(x + inset, y + inset, T - 2 * inset, 1);
+        g.fillRect(x + inset, y + T - 1 - inset, T - 2 * inset, 1);
+        g.fillRect(x + inset, y + inset, 1, T - 2 * inset);
+        g.fillRect(x + T - 1 - inset, y + inset, 1, T - 2 * inset);
+      }
+    });
     for (let i = 0; i < w.goals.length; i++) {
       const team = w.goals[i]!;
       if (team < 0) continue;
@@ -410,6 +477,66 @@ export class Renderer {
       g.fillStyle = '#101020';
       g.fillRect(x + 4, y + 4, T - 8, T - 8);
     }
+  }
+
+  /**
+   * Capture the flag: when everyone is knocked out at once, the flag has the arena to
+   * itself - and says so, in a speech bubble.
+   */
+  private drawLonelyFlag(w: World, blend: number): void {
+    const f = w.flag;
+    const alone = f !== null && f.state !== 'gone' && w.players.length > 0 && w.players.every((p) => !p.alive);
+    if (!alone) {
+      this.aloneSince = -1;
+      this.lonelySlot = -1;
+      return;
+    }
+    if (this.aloneSince < 0) this.aloneSince = w.tick;
+    const since = w.tick - this.aloneSince;
+    if (since < LONELY_AFTER) return;
+    // A new line now and then, never the same one twice running. (By stretch of time, not
+    // by exact tick: the screen may draw a tick twice, or skip one.)
+    const slot = Math.floor((since - LONELY_AFTER) / LONELY_EVERY);
+    if (slot !== this.lonelySlot) {
+      this.lonelySlot = slot;
+      const before = this.lonelyLine;
+      do this.lonelyLine = Math.floor(Math.random() * LONELY_FLAG.length);
+      while (this.lonelyLine === before);
+    }
+    const lines = wrap(LONELY_FLAG[this.lonelyLine]!, BUBBLE_CHARS);
+
+    const g = this.g;
+    // Where the top of the pole is, in arena pixels (the flag may be in the air).
+    let fx = Math.floor((f.prevX + (f.x - f.prevX) * blend) / SUB);
+    let fy = Math.floor((f.prevY + (f.y - f.prevY) * blend) / SUB);
+    fx = ((fx % (COLS * T)) + COLS * T) % (COLS * T);
+    fy = ((fy % (ROWS * T)) + ROWS * T) % (ROWS * T);
+    const poleX = fx - T / 2 + FLAG_POLE_X;
+    const top = fy + T / 2 - FLAG_H;
+    const feet = fy + T / 2;
+
+    const w2 = Math.max(...lines.map((l) => textWidth(l))) + 8;
+    const h2 = lines.length * 9 + 5;
+    // On the screen, not under the status bar: above the flag if there is room, else below.
+    const left = -ORIGIN_X + 2;
+    const right = -ORIGIN_X + SCREEN_W - 2;
+    const ceiling = HUD_H - ORIGIN_Y + 2;
+    const above = top - 4 - h2 >= ceiling;
+    const by = above ? top - 4 - h2 : feet + 4;
+    const bx = Math.min(right - w2, Math.max(left, poleX - 6));
+
+    // The tail: a little wedge from the bubble's edge towards the top of the pole (or its foot).
+    const tailX = Math.min(bx + w2 - 6, Math.max(bx + 3, poleX + 1));
+    for (const [fill, grow] of [['#101020', 1], ['#ffffff', 0]] as const) {
+      g.fillStyle = fill;
+      g.fillRect(bx + 1 - grow, by - grow, w2 - 2 + 2 * grow, h2 + 2 * grow);
+      g.fillRect(bx - grow, by + 1 - grow, w2 + 2 * grow, h2 - 2 + 2 * grow);
+      for (let r = 0; r < 3; r++) {
+        const y = above ? by + h2 + r : by - 1 - r;
+        g.fillRect(tailX - grow, y - (above ? 0 : grow), 3 - r + 2 * grow, 1 + grow);
+      }
+    }
+    lines.forEach((line, n) => drawPlainText(g, line, bx + Math.floor((w2 - textWidth(line)) / 2), by + 3 + n * 9, '#101020'));
   }
 
   /** The flag: fluttering on its tile, or in the air on an arc over its shadow. */

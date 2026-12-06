@@ -712,7 +712,8 @@
         to it, and wear its colour in different shades.</li>
         <li><b>Your own team's bombs hurt you.</b></li>
         <li><b>A team's goal</b> is the two pieces of outer wall next to its corner tile, and
-        the corner of the wall between them.</li>
+        the corner of the wall between them - and the corner tile itself, the outermost
+        tile of the lawn in that corner, framed in the team's colour.</li>
       </ul>
     </div>
   </div>
@@ -751,13 +752,16 @@
       <figcaption>Knocked out: an angel, and on the status bar the seconds until that player is back.</figcaption></figure>
   </div>
   <ul>
-    <li><b>A capture:</b> the flag leaving through a team's goal scores for <em>that</em> team,
-    whoever's bomb sent it. From the corner tile one step is enough.</li>
+    <li><b>A capture:</b> the flag leaving through a team's goal, or coming to rest on its
+    corner tile, scores for <em>that</em> team, whoever's bomb sent it. On the corner tile it
+    stays planted. If someone is standing there it cannot come down and bounces on - which
+    from inside the arena takes it out through the goal behind the tile all the same. A
+    corner that is nobody's (with two teams, two of the four) is an ordinary tile.</li>
     <li><b>A capture ends the round there and then</b>: the score window goes up at once,
     with none of the wait that follows a deciding knock-out. The next round starts afresh:
     the flag back in the middle, new crates, and everyone back with no pickups.</li>
     <li><b>First to the captures needed</b> (1 to 9, 3 to begin with) wins the match.</li>
-    <li><b>Knocked out,</b> you are back 8 seconds later with nothing, on a free tile picked
+    <li><b>Knocked out,</b> you are back 10 seconds later with nothing, on a free tile picked
     at random within three tiles of your team's corner. What you had is gone: it does not
     drop. The tile may be about to burn. That is the luck of it.</li>
     <li><b>The clock</b> runs for two minutes. The arena does not close in. At 0:00 it is
@@ -766,6 +770,14 @@
     <li><b>If sudden death has not settled it after two more minutes,</b> everyone left is
     knocked out and the round is a draw.</li>
   </ul>
+  <h3>Alone</h3>
+  <p>When everyone is knocked out at once, the flag has the arena to itself - and says so,
+  in a speech bubble, half a second in: one of twenty lines, a new one every four seconds,
+  from "I'M LONELY." and "HELLO? ANYONE?" to "IF I HAD LEGS, I'D RUN.", "MOM, COME PICK
+  ME UP." and "TEN SECONDS OF ME TIME." (The owner's idea; the lines are in
+  <code>src/render/renderer.ts</code>.)</p>
+  <figure><img class="shot" src="img/flag-alone.png" width="256" height="240" alt="Four angels rising, and the flag, alone, saying IF I HAD LEGS, I'D RUN. in a speech bubble.">
+    <figcaption>Everyone out at once.</figcaption></figure>
   <p class="note">Mine, and worth a look: the 40 and 20 ticks; the three tiles for coming
   back; the two-minute clock (the battle's); and the draw at the very end of sudden death,
   which is there because without it two careful sides - CPUs above all - could go on for
@@ -775,9 +787,9 @@
     <li><b>Through the outer wall.</b> Coming in on the opposite side was "to be tried, and
     maybe changed": with four players it may make it too easy to hand the flag to someone
     else. It is in; nobody has tried it against people yet.</li>
-    <li><b>Goals you cannot see well.</b> A gate is a piece of the outer wall, and the screen
-    shows only part of that wall: 8 px at the sides, 12 px at the top, 4 px at the bottom.
-    The bottom teams' gates are slivers. Should the corner lawn be marked as well?</li>
+    <li><b>Goals you cannot see well.</b> A gate is a piece of the outer wall, of which the
+    screen shows only 4 px at the bottom. The corner tile, now part of the goal, is framed
+    in the team's colour on the lawn, which should make every goal plain to see. Is it?</li>
     <li><b>Team sets.</b> The join screen offers every two-sided split and "everyone alone",
     but not two against one against one. Wanted?</li>
     <li><b>CPUs</b> blast the flag homewards and never guard a goal. With four of them most
@@ -893,7 +905,7 @@
     <tr><td>Wall blocks</td><td class="n">one every 16 ticks, 2 rings</td><td><span class="src measured">measured</span> the order is mine</td></tr>
     <tr><td>Flag: how far a blast sends it</td><td class="n">2 tiles</td><td><span class="src owner">owner</span></td></tr>
     <tr><td>Flag: a jump, a bounce</td><td class="n">40 ticks, 20 ticks</td><td><span class="src mine">mine</span></td></tr>
-    <tr><td>Capture the flag: back after a knock-out</td><td class="n">8 s, within 3 tiles of the corner</td><td><span class="src owner">owner</span> the 3 tiles are mine</td></tr>
+    <tr><td>Capture the flag: back after a knock-out</td><td class="n">10 s, within 3 tiles of the corner</td><td><span class="src owner">owner</span> the 3 tiles are mine</td></tr>
     <tr><td>Capture the flag: clock, then sudden death at most</td><td class="n">2:00, then 2:00</td><td><span class="src mine">mine</span></td></tr>
     <tr><td>Arena</td><td class="n">17 x 15 tiles</td><td><span class="src mine">mine</span></td></tr>
     <tr><td>Crates at the start</td><td class="n">80 % of free tiles</td><td><span class="src mine">mine</span></td></tr>

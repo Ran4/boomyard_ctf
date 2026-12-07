@@ -363,6 +363,15 @@ export function createAudio(muted = false): Audio {
           case 'death':
             audio.play('knockout');
             break;
+          // The dunce cap: on to somebody's head (the sad trombone it should have is not
+          // made yet: the shrugging jingle of a drawn round stands in), and off again (the
+          // party toot likewise: the pop of coming back).
+          case 'capOn':
+            audio.play('draw', 0.8);
+            break;
+          case 'capOff':
+            audio.play('respawn');
+            break;
           // Too quiet a thing for a sound of its own, or (a capture, the end of a round)
           // played by whoever knows the score, as the one jingle that ends the round.
           case 'capture':

@@ -1,5 +1,7 @@
 import angelUrl from '../assets/angel.png';
 import ballUrl from '../assets/ball.png';
+import capUrl from '../assets/cap.png';
+import capSmallUrl from '../assets/capsmall.png';
 import bombUrl from '../assets/bomb.png';
 import doomedUrl from '../assets/doomed.png';
 import doomedBearUrl from '../assets/doomed_bear.png';
@@ -66,6 +68,22 @@ export const BALL_H = 7;
 /** A cell of moth.png: the moth that flutters out when No bombs refuses a bomb, wings out and wings up. */
 export const MOTH_W = 9;
 export const MOTH_H = 6;
+/**
+ * A cell of cap.png: the travelling dunce cap, upright and then turned a quarter at a time
+ * clockwise. `CAP_BASE[frame]` is the middle of its bottom edge in the cell: where it sits
+ * on a head.
+ */
+export const CAP_W = 14;
+export const CAP_H = 14;
+export const CAP_BASE: readonly (readonly [number, number])[] = [
+  [6, 13],
+  [0, 6],
+  [7, 0],
+  [13, 7],
+];
+/** capsmall.png: the dunce cap on a face in the status bar or the result window. */
+export const CAP_SMALL_W = 7;
+export const CAP_SMALL_H = 8;
 
 /**
  * The characters, one for each seat: player one is the bear cub, two the duck, three the
@@ -165,6 +183,13 @@ export interface Sprites {
   /** Slow's iron ball, and the moth of No bombs (two frames). */
   ball: Drawable;
   moth: Drawable;
+  /** By look: the dunce cap with its band in that colour (four frames, turning), and small. */
+  caps: Drawable[];
+  capsSmall: Drawable[];
+  /** By character, by cell of its sheet (row * 3 + column): the first row of the cell with anything in it - the top of the head. */
+  heroTop: number[][];
+  /** By character, by row of its lying-down sheet: the box round the body, [left, top, right, bottom) in the cell. */
+  flopBox: (readonly [number, number, number, number])[][];
   /** The title. */
   logo: Drawable;
 }
@@ -275,9 +300,32 @@ function angel(wings: Drawable, hero: Drawable, heroH: number): HTMLCanvasElemen
   return canvas;
 }
 
+/** The box round what is drawn in each `w` x `h` cell of a sheet, row by row: [left, top, right, bottom). */
+function boxes(sheet: Drawable, w: number, h: number): (readonly [number, number, number, number])[] {
+  const [canvas, g] = toCanvas(sheet);
+  const data = g.getImageData(0, 0, canvas.width, canvas.height).data;
+  const out: (readonly [number, number, number, number])[] = [];
+  for (let cy = 0; cy + h <= canvas.height; cy += h) {
+    for (let cx = 0; cx + w <= canvas.width; cx += w) {
+      let [x0, y0, x1, y1] = [w, h, 0, 0];
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          if (data[((cy + y) * canvas.width + cx + x) * 4 + 3]! === 0) continue;
+          x0 = Math.min(x0, x);
+          y0 = Math.min(y0, y);
+          x1 = Math.max(x1, x + 1);
+          y1 = Math.max(y1, y + 1);
+        }
+      }
+      out.push([x0, y0, x1, y1]);
+    }
+  }
+  return out;
+}
+
 export async function loadSprites(): Promise<Sprites> {
-  const [tiles, bomb, flames, items, wings, flag, logo, stars, shield, ball, moth] = await Promise.all(
-    [tilesUrl, bombUrl, flamesUrl, itemsUrl, angelUrl, flagUrl, logoUrl, starsUrl, shieldUrl, ballUrl, mothUrl].map(loadImage),
+  const [tiles, bomb, flames, items, wings, flag, logo, stars, shield, ball, moth, cap, capSmall] = await Promise.all(
+    [tilesUrl, bombUrl, flamesUrl, itemsUrl, angelUrl, flagUrl, logoUrl, starsUrl, shieldUrl, ballUrl, mothUrl, capUrl, capSmallUrl].map(loadImage),
   );
   const sheets = await Promise.all(CHARACTER_URLS.map(loadImage));
   const flopSheets = await Promise.all(FLOP_URLS.map(loadImage));
@@ -309,6 +357,11 @@ export async function loadSprites(): Promise<Sprites> {
     shield: shield!,
     ball: ball!,
     moth: moth!,
+    caps: looks(cap!),
+    capsSmall: looks(capSmall!),
+    heroTop: sheets.map((sheet) => boxes(sheet, HERO_W, heroH).map((box) => box[1])),
+    // A lying body's box is the same in each of a row's frames but for the legs: take the row's first.
+    flopBox: flopSheets.map((sheet) => boxes(sheet, FLOP_W, FLOP_H).filter((_, n) => n % 3 === 0)),
     logo: logo!,
   };
 }

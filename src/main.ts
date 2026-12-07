@@ -3,7 +3,7 @@ import { CHAIN_LENGTH_MAX, CHAIN_LENGTH_MIN, SEATS, TICK_HZ, TUNING } from './co
 import { assignControls, controlsLabel } from './controls.ts';
 import { createDoomWatch, watchDoom } from './doom.ts';
 import { createControls } from './input.ts';
-import { DEFAULT_MUTATORS, createMatch, isCuffMode, recordRound } from './match.ts';
+import { DEFAULT_MUTATORS, carryCap, createMatch, isCuffMode, recordRound } from './match.ts';
 import type { Match, Mutators } from './match.ts';
 import { createMenu, pressMenu, teamGroups } from './menu.ts';
 import { RESULT_KEY_SECONDS, Renderer } from './render/renderer.ts';
@@ -59,8 +59,8 @@ async function boot(): Promise<void> {
   // o off. With it: `&rounds=2` the rounds to win, `&level=4` the CPU level, `&mode=ctf`
   // capture the flag, `&teams=0101` who is with whom (a group number a seat), `&cuffs=1`
   // the cuff mode mutator, `&chain=3` how many tiles long a chain is, `&events=0` no random
-  // events, and `&event=cuffs` the cuff mode random event for certain (where it can happen
-  // at all). What the address leaves out is the game's own choice, not the remembered one:
+  // events, `&event=cuffs` the cuff mode random event for certain (where it can happen at
+  // all), and `&cap=0` no dunce cap. What the address leaves out is the game's own choice, not the remembered one:
   // an address plays the same for everyone.
   const params = new URLSearchParams(location.search);
   const seedParam = params.get('seed');
@@ -78,7 +78,14 @@ async function boot(): Promise<void> {
 
   const startRound = (): void => {
     const seed = newSeed();
-    world = createWorld(seed, match.seats, { mode: match.mode, teams: match.teams, cuffMode: isCuffMode(match), cuffReach: match.mutators.chainLength });
+    world = createWorld(seed, match.seats, {
+      mode: match.mode,
+      teams: match.teams,
+      cuffMode: isCuffMode(match),
+      cuffReach: match.mutators.chainLength,
+      dunceCap: match.mutators.dunceCap,
+      cap: match.cap,
+    });
     cpus = world.players.filter((p) => p.cpu).map((p) => createCpu(seed, p.id, match.cpuLevel));
     doom = createDoomWatch();
     renderer.reset();
@@ -114,6 +121,7 @@ async function boot(): Promise<void> {
         cuffMode: params.get('cuffs') === '1',
         chainLength: Number.isInteger(chain) && chain >= CHAIN_LENGTH_MIN && chain <= CHAIN_LENGTH_MAX ? chain : DEFAULT_MUTATORS.chainLength,
         randomEvents: params.get('events') !== '0',
+        dunceCap: params.get('cap') !== '0',
       };
       const roll = params.get('event') === 'cuffs' ? 0 : Math.random() * 100;
       startMatch(seats, Number(params.get('rounds')) || defaults.roundsToWin, Number(params.get('level')) || defaults.cpuLevel, mode, teams, mutators, roll);
@@ -187,6 +195,7 @@ async function boot(): Promise<void> {
         for (const e of world.events) {
           if (e.type !== 'roundOver') continue;
           recordRound(match, e.winner);
+          carryCap(match, world.cap);
           overSince = now;
           // The round's music stops for one jingle: match won, flag captured, round won, or nobody's.
           audio.music(null);

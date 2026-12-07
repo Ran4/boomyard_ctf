@@ -12,6 +12,7 @@ import {
   MIN_LEVEL,
   MIN_ROUNDS,
   MUT_BACK,
+  MUT_CAP,
   MUT_CHAIN,
   MUT_CUFFS,
   MUT_EVENTS,
@@ -188,9 +189,9 @@ test('join screen: rounds to win goes from 1 to 9', () => {
   assert.equal(menu.roundsToWin, MAX_ROUNDS);
 });
 
-test('join screen: the mutators page - cuff mode off, a chain of 4 and random events on to begin with', () => {
+test('join screen: the mutators page - cuff mode off, a chain of 4, random events and the dunce cap on to begin with', () => {
   const menu = createMenu();
-  assert.deepEqual(menu.mutators, { cuffMode: false, chainLength: 4, randomEvents: true });
+  assert.deepEqual(menu.mutators, { cuffMode: false, chainLength: 4, randomEvents: true, dunceCap: true });
   assert.equal(mutatorsLabel(menu), 'RANDOM EVENTS');
   press(menu, 'up');
   assert.equal(menu.cursor, ROW_MUTATORS);
@@ -213,6 +214,13 @@ test('join screen: the mutators page - cuff mode off, a chain of 4 and random ev
   press(menu, 'left');
   assert.equal(menu.mutators.randomEvents, false);
   press(menu, 'down');
+  assert.equal(menu.mutCursor, MUT_CAP);
+  press(menu, 'left');
+  assert.equal(menu.mutators.dunceCap, false, 'the dunce cap off');
+  press(menu, 'confirm');
+  assert.equal(menu.mutators.dunceCap, true, 'and on again');
+  press(menu, 'left');
+  press(menu, 'down');
   assert.equal(menu.mutCursor, MUT_BACK);
   assert.equal(press(menu, 'confirm'), false);
   assert.equal(menu.page, 'join');
@@ -220,8 +228,10 @@ test('join screen: the mutators page - cuff mode off, a chain of 4 and random ev
   assert.equal(mutatorsLabel(menu), 'CUFF MODE');
   menu.mutators.cuffMode = false;
   assert.equal(mutatorsLabel(menu), 'NONE');
+  menu.mutators.dunceCap = true;
+  assert.equal(mutatorsLabel(menu), 'DUNCE CAP');
   // Right on the row opens the page as well; down wraps round it.
-  press(menu, 'right', 'down', 'down', 'down', 'down');
+  press(menu, 'right', 'down', 'down', 'down', 'down', 'down');
   assert.equal(menu.page, 'mutators');
   assert.equal(menu.mutCursor, MUT_CUFFS);
 });
@@ -243,9 +253,9 @@ test('join screen: the mutators page - a chain is 1 to 8 tiles long, 4 to begin 
   press(menu, 'right', 'right', 'confirm');
   assert.equal(menu.mutators.chainLength, 3, 'the button leaves it alone');
   assert.equal(menu.page, 'mutators', 'and left on this row does not leave the page');
-  assert.deepEqual([menu.mutators.cuffMode, menu.mutators.randomEvents], [false, true], 'the other rows are untouched');
+  assert.deepEqual([menu.mutators.cuffMode, menu.mutators.randomEvents, menu.mutators.dunceCap], [false, true, true], 'the other rows are untouched');
   // The match takes it along, whatever the mode: the cuffs pickup's chain is as long.
-  press(menu, 'down', 'down', 'confirm');
+  press(menu, 'down', 'down', 'down', 'confirm');
   assert.equal(menu.page, 'join');
   const match = createMatch(menu.seats, menu.roundsToWin, menu.cpuLevel, menu.mode, teamGroups(menu), menu.mutators);
   assert.equal(match.mutators.chainLength, 3);

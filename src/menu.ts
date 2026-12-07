@@ -1,7 +1,7 @@
 /**
  * The join screen: one row per seat (off, player or CPU), then mode, teams, CPU level,
  * rounds to win, mutators and start. The mutators row opens a page of its own: cuff mode,
- * how long a chain is, and whether random events can happen. There is a single cursor
+ * how long a chain is, whether random events can happen, and the dunce cap. There is a single cursor
  * that every keyboard set and gamepad moves. Pure data and functions; `render/renderer.ts`
  * draws it and `main.ts` feeds it presses.
  */
@@ -48,8 +48,9 @@ export const MENU_ROWS = SEATS + 6;
 export const MUT_CUFFS = 0;
 export const MUT_CHAIN = 1;
 export const MUT_EVENTS = 2;
-export const MUT_BACK = 3;
-export const MUT_ROWS = 4;
+export const MUT_CAP = 3;
+export const MUT_BACK = 4;
+export const MUT_ROWS = 5;
 
 export const MIN_ROUNDS = 1;
 export const MAX_ROUNDS = 9;
@@ -94,10 +95,11 @@ export function createMenu(): Menu {
 /** The group of each seat for the round: the chosen team set. */
 export const teamGroups = (menu: Menu): readonly number[] => TEAM_SETS[menu.teams]!.groups;
 
-/** What the mutators row says on the join screen. */
+/** What the mutators row says on the join screen: the first of them that is on. */
 export function mutatorsLabel(menu: Menu): string {
   if (menu.mutators.cuffMode) return 'CUFF MODE';
-  return menu.mutators.randomEvents ? 'RANDOM EVENTS' : 'NONE';
+  if (menu.mutators.randomEvents) return 'RANDOM EVENTS';
+  return menu.mutators.dunceCap ? 'DUNCE CAP' : 'NONE';
 }
 
 /** The team a seat is on, named by the lowest taken seat in it (which gives its colour); -1 for an empty seat. */
@@ -180,5 +182,6 @@ function pressMutators(menu: Menu, press: MenuPress): void {
   }
   const on = press === 'confirm' ? undefined : press === 'right';
   if (menu.mutCursor === MUT_CUFFS) menu.mutators.cuffMode = on ?? !menu.mutators.cuffMode;
-  else menu.mutators.randomEvents = on ?? !menu.mutators.randomEvents;
+  else if (menu.mutCursor === MUT_EVENTS) menu.mutators.randomEvents = on ?? !menu.mutators.randomEvents;
+  else menu.mutators.dunceCap = on ?? !menu.mutators.dunceCap;
 }

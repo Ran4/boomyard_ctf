@@ -18,9 +18,11 @@ export interface Mutators {
   chainLength: number;
   /** Let random events happen. */
   randomEvents: boolean;
+  /** The travelling dunce cap: knock out yourself or a team-mate and you wear it, round after round. */
+  dunceCap: boolean;
 }
 
-export const DEFAULT_MUTATORS: Readonly<Mutators> = { cuffMode: false, chainLength: TUNING.cuffReach, randomEvents: true };
+export const DEFAULT_MUTATORS: Readonly<Mutators> = { cuffMode: false, chainLength: TUNING.cuffReach, randomEvents: true, dunceCap: true };
 
 export interface Match {
   seats: SeatKind[];
@@ -39,6 +41,11 @@ export interface Match {
   rounds: number;
   /** The team that has won the match, once one has. */
   champion: number | null;
+  /**
+   * The seat wearing the match's one dunce cap, or -1. Each round starts with it where the
+   * last one left it (`RoundSetup.cap`); during a round the world moves it.
+   */
+  cap: number;
 }
 
 /** Is some team made of two or more of the seats taken? */
@@ -84,11 +91,17 @@ export function createMatch(
     wins: new Array<number>(SEATS).fill(0),
     rounds: 0,
     champion: null,
+    cap: -1,
   };
 }
 
 /** Are the teams chained together this match, by the mutator or by chance? */
 export const isCuffMode = (match: Match): boolean => match.mutators.cuffMode || match.event === 'cuffMode';
+
+/** As a round ends: the dunce cap stays where the round left it (`World.cap`), for the next one. */
+export function carryCap(match: Match, cap: number): void {
+  match.cap = match.mutators.dunceCap ? cap : -1;
+}
 
 /** Count a finished round. A draw (`winner` null) gives nobody a point. */
 export function recordRound(match: Match, winner: number | null): void {

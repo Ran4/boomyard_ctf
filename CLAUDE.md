@@ -69,7 +69,9 @@ make sound   generate missing sound effects and music
 - **Two modes**, battle and capture the flag (`World.mode`). A team is named by its lowest
   seat, which is also its colour; a battle is everyone alone unless teams are chosen (a team
   battle). Mutators (cuff mode, the chain's length) and random events are per match
-  (`src/match.ts`); the simulation only sees `RoundSetup.cuffMode` and `RoundSetup.cuffReach`.
+  (`src/match.ts`); the simulation only sees `RoundSetup.cuffMode`, `RoundSetup.cuffReach`
+  and, for the travelling dunce cap, `RoundSetup.dunceCap` and `RoundSetup.cap` (who wears
+  it as the round opens; `World.cap` as it ends goes back into the match).
 
 ## Checking work
 
@@ -78,6 +80,6 @@ Run `make test` and `make check`, then `make smoke` and look at the screenshots.
 URL skips the title and the join screen (h human, c CPU, o off), `&rounds=2` sets rounds to
 win, `&level=4` the CPU level, `&mode=ctf&teams=0101` capture the flag and who is with
 whom, `&cuffs=1` the cuff mode mutator, `&chain=3` the chain's length, `&event=cuffs` the
-cuff mode random event for certain, `&events=0` no random events, and `?seed=7` fixes the
-arena. A match from the address takes nothing from the remembered settings; `make smoke`
+cuff mode random event for certain, `&events=0` no random events, `&cap=0` no dunce cap,
+and `?seed=7` fixes the arena. A match from the address takes nothing from the remembered settings; `make smoke`
 starts with an empty browser each time.

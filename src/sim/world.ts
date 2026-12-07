@@ -44,6 +44,10 @@ export interface RoundSetup {
   cuffMode?: boolean;
   /** How many tiles apart a chain lets two players get. Left out, `TUNING.cuffReach`. */
   cuffReach?: number;
+  /** The travelling dunce cap is in play this match. Left out, it is not. */
+  dunceCap?: boolean;
+  /** The seat wearing the dunce cap as the round opens (brought over from the last round), or -1. */
+  cap?: number;
 }
 
 export interface PlayerInput {
@@ -162,6 +166,11 @@ export interface Bomb {
   slide: Dir | -1;
   /** Seat of whoever kicked it last, or -1. */
   kickedBy: number;
+  /**
+   * Whose blast it is, for the dunce cap: whoever laid it, or kicked or punched it last;
+   * set off by another blast before its own time, whoever that one's was.
+   */
+  blame: number;
   /** Sliding: the tile it has just left, still taken until its centre is out of it; or -1. */
   tail: number;
   /** One punch or bounce: from here to there in `airTotal` ticks. */
@@ -263,7 +272,12 @@ export type GameEvent =
   | { type: 'capture'; team: number; tx: number; ty: number }
   | { type: 'respawn'; player: number; x: number; y: number }
   | { type: 'wallDrop'; tx: number; ty: number }
-  | { type: 'death'; player: number; x: number; y: number }
+  /** Knocked out; `by` is whose blast did it, or -1 (a wall block, time up). */
+  | { type: 'death'; player: number; x: number; y: number; by: number }
+  /** The dunce cap is on `player`'s head now, from `from`'s (-1: it was nobody's). */
+  | { type: 'capOn'; player: number; from: number }
+  /** The dunce cap has come off `player`'s head: their blast got a rival, or their team took the round. */
+  | { type: 'capOff'; player: number }
   | { type: 'roundOver'; winner: number | null };
 
 export interface RoundResult {
@@ -307,6 +321,8 @@ export interface World {
   flameMask: Uint8Array;
   /** Bits of the directions the blasts on this tile are travelling in; 0 where a bomb went off. */
   flameDirs: Uint8Array;
+  /** Bits (1 << seat) of whose blasts burn on this tile (`Bomb.blame`). */
+  flameBy: Uint8Array;
   /** Ticks until a burning crate is gone; 0 = not burning. */
   burn: Uint8Array;
   /** 1 where a bomb sits on the ground, and on the tile a sliding bomb is still leaving. */
@@ -316,6 +332,9 @@ export interface World {
   cuffs: Cuff[];
   /** How many tiles apart a chain lets two players get, this round. */
   cuffReach: number;
+  /** The travelling dunce cap is in play, and the seat wearing it (-1: nobody). */
+  dunceCap: boolean;
+  cap: number;
   /** The players in the round, in seat order. Empty seats are left out. */
   players: Player[];
   /** Ticks left on the round clock. */
@@ -485,11 +504,14 @@ export function createWorld(seed: number, seats: readonly SeatKind[] = DEFAULT_S
     flameTtl: new Uint8Array(n),
     flameMask: new Uint8Array(n),
     flameDirs: new Uint8Array(n),
+    flameBy: new Uint8Array(n),
     burn: new Uint8Array(n),
     bombGrid: new Uint8Array(n),
     bombs: [],
     cuffs,
     cuffReach: setup.cuffReach ?? TUNING.cuffReach,
+    dunceCap: setup.dunceCap === true,
+    cap: setup.dunceCap === true && setup.cap !== undefined && players.some((p) => p.id === setup.cap) ? setup.cap : -1,
     players,
     clock: (mode === 'ctf' ? TUNING.ctfSeconds : TUNING.roundSeconds) * TICK_HZ,
     overtime: 0,
@@ -986,6 +1008,7 @@ function placeBomb(w: World, p: Player): Bomb | null {
     prevY: y,
     slide: -1,
     kickedBy: -1,
+    blame: p.id,
     tail: -1,
     airDir: UP,
     airFromX: x,
@@ -1036,6 +1059,7 @@ function kick(w: World, p: Player, dir: Dir): void {
   bomb.y = centre(ty);
   bomb.slide = dir;
   bomb.kickedBy = p.id;
+  bomb.blame = p.id;
   p.pushCount = 0;
   w.events.push({ type: 'kick', tx, ty, player: p.id });
 }
@@ -1087,6 +1111,7 @@ function punch(w: World, p: Player): boolean {
   }
   if (!bomb) return true;
   w.events.push({ type: 'punch', player: p.id, hit: true });
+  bomb.blame = p.id;
   unground(w, bomb);
   bomb.x = centre(bomb.tx);
   bomb.y = centre(bomb.ty);
@@ -1254,8 +1279,13 @@ function tickBombs(w: World): void {
   }
 }
 
-/** A blast has reached this bomb: it goes off `chainDelayTicks` after that blast began. */
-function chain(b: Bomb): void {
+/**
+ * A blast - `by`'s - has reached this bomb: it goes off `chainDelayTicks` after that blast
+ * began. If that is sooner than it would have, the blast is `by`'s too: a chain counts for
+ * whoever started it.
+ */
+function chain(b: Bomb, by: number): void {
+  if (by >= 0 && (b.remote || b.fuse > TUNING.chainDelayTicks)) b.blame = by;
   b.fuse = b.remote ? TUNING.chainDelayTicks : Math.min(b.fuse, TUNING.chainDelayTicks);
   b.remote = false;
 }
@@ -1309,7 +1339,7 @@ function explode(w: World, bomb: Bomb): void {
       }
       const other = bombAt(w, x, y);
       if (other) {
-        chain(other);
+        chain(other, bomb.blame);
         break;
       }
       reach = n;
@@ -1333,11 +1363,13 @@ function explode(w: World, bomb: Bomb): void {
       w.flameTtl[i] = TUNING.flameTicks;
       w.flameMask[i] |= back | (n < reach ? maskBit(d) : 0);
       w.flameDirs[i] |= maskBit(d);
+      w.flameBy[i] |= 1 << bomb.blame;
     }
     if (reach > 0) centreMask |= maskBit(d);
   }
   w.flameTtl[c] = TUNING.flameTicks;
   w.flameMask[c] |= centreMask;
+  w.flameBy[c] |= 1 << bomb.blame;
 }
 
 /**
@@ -1373,35 +1405,80 @@ function ageFlames(w: World): void {
   for (let i = 0; i < w.flameTtl.length; i++) {
     if (w.flameTtl[i] === 0) continue;
     w.flameTtl[i]--;
-    if (w.flameTtl[i] === 0) w.flameMask[i] = w.flameDirs[i] = 0;
+    if (w.flameTtl[i] === 0) w.flameMask[i] = w.flameDirs[i] = w.flameBy[i] = 0;
   }
 }
 
 /** Blasts knock out whoever's centre is in them, and set off bombs lying in them. */
 function scorch(w: World): void {
+  const blunders: number[] = [];
+  const hits: number[] = [];
   for (const p of w.players) {
-    if (!p.alive || p.invulnTicks > 0 || w.flameTtl[idx(tileOf(p.x), tileOf(p.y))] === 0) continue;
+    const i = idx(tileOf(p.x), tileOf(p.y));
+    if (!p.alive || p.invulnTicks > 0 || w.flameTtl[i] === 0) continue;
     if (p.pickups.shield > 0) {
       p.pickups.shield--;
       p.invulnTicks = TUNING.shieldTicks;
       w.events.push({ type: 'shieldUsed', player: p.id, x: p.x, y: p.y });
     } else {
-      knockOut(w, p);
+      const by = culprit(w, p, w.flameBy[i]!);
+      knockOut(w, p, by);
+      const blamed = playerInSeat(w, by);
+      if (blamed) (blamed.team === p.team ? blunders : hits).push(by);
     }
   }
   for (const b of w.bombs) {
-    if (b.state === 'ground' && w.flameTtl[idx(b.tx, b.ty)]! > 0) chain(b);
+    const i = idx(b.tx, b.ty);
+    if (b.state === 'ground' && w.flameTtl[i]! > 0) chain(b, lowestSeat(w.flameBy[i]!));
+  }
+  passCap(w, blunders, hits);
+}
+
+/** The lowest seat in a set of seats (as bits), or -1 for none. */
+const lowestSeat = (bits: number): number => (bits === 0 ? -1 : 31 - Math.clz32(bits & -bits));
+
+/**
+ * Whose blast knocked out `p`, of those burning on their tile (`by`, as bits): a rival's
+ * counts first (the lowest seat, if several), then their own, then a team-mate's.
+ */
+function culprit(w: World, p: Player, by: number): number {
+  let mate = -1;
+  for (const q of w.players) {
+    if ((by & (1 << q.id)) === 0 || q === p) continue;
+    if (q.team !== p.team) return q.id;
+    if (mate < 0) mate = q.id;
+  }
+  return (by & (1 << p.id)) !== 0 ? p.id : mate;
+}
+
+/**
+ * The travelling dunce cap, after this tick's knock-outs: whoever's own blast got
+ * themselves or a team-mate (`blunders`) wears it now - the lowest seat, if several did,
+ * unless the one wearing it already is among them. Otherwise, if whoever wears it got a
+ * rival (`hits`), it comes off.
+ */
+function passCap(w: World, blunders: readonly number[], hits: readonly number[]): void {
+  if (!w.dunceCap) return;
+  if (blunders.length > 0) {
+    if (blunders.includes(w.cap)) return;
+    const from = w.cap;
+    w.cap = Math.min(...blunders);
+    w.events.push({ type: 'capOn', player: w.cap, from });
+  } else if (w.cap >= 0 && hits.includes(w.cap)) {
+    w.events.push({ type: 'capOff', player: w.cap });
+    w.cap = -1;
   }
 }
 
-function knockOut(w: World, p: Player): void {
+/** Knocked out; `by` is whose blast did it, -1 for anything else. */
+function knockOut(w: World, p: Player, by = -1): void {
   p.alive = false;
   p.moving = false;
   p.deadTicks = 0;
   p.invulnTicks = 0;
   p.jinx = null;
   p.jinxTicks = 0;
-  w.events.push({ type: 'death', player: p.id, x: p.x, y: p.y });
+  w.events.push({ type: 'death', player: p.id, x: p.x, y: p.y, by });
 
   p.frozenTicks = 0;
   p.tapTick = -1;
@@ -1847,6 +1924,7 @@ function dropWall(w: World, i: number): void {
   w.flameTtl[i] = 0;
   w.flameMask[i] = 0;
   w.flameDirs[i] = 0;
+  w.flameBy[i] = 0;
   w.bombGrid[i] = 0;
   w.events.push({ type: 'wallDrop', tx, ty });
   // No shield helps against this.
@@ -1877,6 +1955,12 @@ function tickRound(w: World): void {
     const left = teamsStanding(w);
     w.phase = 'over';
     w.result = { winner: w.scored >= 0 ? w.scored : left.length === 1 ? left[0]! : null };
+    // Taking the round takes the dunce cap off (in teams: the team taking it).
+    const wearer = playerInSeat(w, w.cap);
+    if (wearer && wearer.team === w.result.winner) {
+      w.events.push({ type: 'capOff', player: wearer.id });
+      w.cap = -1;
+    }
     w.events.push({ type: 'roundOver', winner: w.result.winner });
   }
 }

@@ -163,8 +163,8 @@ try {
   await press('ArrowDown', 'Enter');
   const mutators = await menu();
   check(
-    mutators.page === 'mutators' && !mutators.mutators.cuffMode && mutators.mutators.chainLength === 4 && mutators.mutators.randomEvents,
-    'the mutators page: cuff mode off, a chain of 4, random events on',
+    mutators.page === 'mutators' && !mutators.mutators.cuffMode && mutators.mutators.chainLength === 4 && mutators.mutators.randomEvents && mutators.mutators.dunceCap,
+    'the mutators page: cuff mode off, a chain of 4, random events and the dunce cap on',
   );
   await sleep(100);
   await shot('menu-mutators');
@@ -174,10 +174,10 @@ try {
   await press('ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft');
   check((await menu()).mutators.chainLength === 1, 'and as short as 1');
   await press('ArrowRight', 'ArrowRight', 'ArrowRight');
-  await press('ArrowDown', 'ArrowDown', 'Enter');
+  await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter');
   const backAgain = await menu();
   check(backAgain.page === 'join' && backAgain.cursor === 8 && backAgain.screen === 'menu', 'BACK goes back to the join screen, without starting');
-  check(backAgain.mutators.chainLength === 4 && backAgain.mutators.randomEvents, 'with the chain back on 4');
+  check(backAgain.mutators.chainLength === 4 && backAgain.mutators.randomEvents && backAgain.mutators.dunceCap, 'with the chain back on 4');
 
   await press('ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowLeft');
   await sleep(100);
@@ -374,7 +374,7 @@ try {
   await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter', 'Enter', 'ArrowDown', 'ArrowLeft');
   await sleep(100);
   await shot('menu-mutators-set');
-  await press('ArrowDown', 'ArrowDown', 'Enter', 'KeyM');
+  await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter', 'KeyM');
   const asLeft = await menu();
   const leftStored = await settings();
   check(
@@ -749,6 +749,58 @@ try {
   await until(() => (window.game.world.tick >> 2) % 2 === 1, undefined, 1000);
   await shot('jinx-moth');
   check((await page.evaluate(() => window.game.world.bombs.filter((b) => b.owner === 0).length)) === before61, 'No bombs: the press lays nothing');
+
+  // ---------------------------------------------------------- the travelling dunce cap
+  // Round one: the bear's own bomb gets the bear - OOPS! - and the cap is the bear's. It is
+  // still on at the next round's READY. Then the bear's blast gets the duck, and off it comes.
+  await open('seed=7&seats=hh&events=0&rounds=2');
+  await until(() => window.game.world.tick > 245, undefined, 6000);
+  const openLawn = () =>
+    page.evaluate(() => {
+      const w = window.game.world;
+      for (let x = 1; x <= 15; x++) w.tiles[5 * 17 + x] = 0;
+      w.items.fill(-1);
+      const [p, q] = w.players;
+      p.x = p.prevX = 5 * 256 + 128;
+      p.y = p.prevY = 5 * 256 + 128;
+      p.facing = 2;
+      q.x = q.prevX = 13 * 256 + 128;
+      q.y = q.prevY = 5 * 256 + 128;
+      q.facing = 3;
+    });
+  await openLawn();
+  await press('KeyZ');
+  check(await bombCount(1), 'the bear lays a bomb, and stays on it');
+  await page.evaluate(() => {
+    window.game.world.bombs[0].fuse = 6;
+  });
+  await until(() => window.game.world.cap === 0, undefined, 2000);
+  await sleep(120);
+  await shot('cap-oops');
+  check(await page.evaluate(() => !window.game.world.players[0].alive && window.game.world.cap === 0), 'out by its own blast: the bear wears the dunce cap');
+  await roundOver();
+  await sleep(2200);
+  await shot('cap-result');
+  await press('KeyK');
+  await until(() => window.game.world.tick > 20 && window.game.world.phase === 'playing', undefined, 3000);
+  await shot('cap-ready');
+  check(await page.evaluate(() => window.game.match.cap === 0 && window.game.world.cap === 0), 'and still wears it at the next READY');
+  await until(() => window.game.world.tick > 245, undefined, 6000);
+  await openLawn();
+  await press('KeyZ');
+  check(await bombCount(1), 'the bear, capped, lays a bomb');
+  await page.evaluate(() => {
+    const w = window.game.world;
+    w.bombs[0].fuse = 6;
+    const [p, q] = w.players;
+    p.x = p.prevX = 1 * 256 + 128;
+    p.y = p.prevY = 7 * 256 + 128;
+    q.x = q.prevX = 6 * 256 + 128;
+  });
+  await until(() => window.game.world.cap === -1, undefined, 2000);
+  await sleep(250);
+  await shot('cap-off');
+  check(await page.evaluate(() => !window.game.world.players[1].alive && window.game.world.cap === -1), 'its blast gets the duck, a rival: the cap comes off');
 } finally {
   await browser.close();
 }

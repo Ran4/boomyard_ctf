@@ -9,7 +9,7 @@ in `initial_prompt.md`.
 `docs/gdd.html` is the game design document: the rules as they are, with drawings, and the
 design of what is still to come. This file is the order of work.
 
-## Where it stands (S1 to S7 built, cuffs, the flop, punching players, jinx football, shield cover, doomed eyes, jinx looks)
+## Where it stands (S1 to S7 built, cuffs, the flop, punching players, jinx football, shield cover, doomed eyes, jinx looks, dunce cap)
 
 - It opens on a title screen; any key or button goes on to the join screen (and lets the
   browser play sound).
@@ -70,6 +70,16 @@ design of what is still to come. This file is the order of work.
   the poncho with a sweat drop; Weak's bombs stay the smallest pulse frame; No bombs lets a
   moth flutter out at a press of the bomb button (a new `noBomb` event, no sound). Unseen
   has none. The label naming a caught jinx stays. Ball and moth are drawn by rule.
+- **The travelling dunce cap** (7 December, suggestion 65): a match has one. Knock out
+  yourself or a team-mate with your own blast (the bomb's owner, or its last kicker or
+  puncher; a chain counts for whoever started it; where blasts overlap a rival's counts
+  first) and it hops on to your head with "OOPS!"; it stays on into the next rounds until
+  somebody else blunders, your blast gets a rival, or you (your team) take a round, when it
+  tumbles off. Wall blocks and time up give none. A small one on the status-bar face and in
+  the result window. DUNCE CAP on the mutators page (on to begin with; not a row of the
+  join screen itself, which is full) and `&cap=0` switch it off. Drawn by rule; the sad
+  trombone and party toot are borrowed (the draw jingle and the respawn pop) since the
+  sound key is off - say if you want them made.
 - **Battle.** A round opens with "READY"; the last one standing wins it. The clock starts
   at 2:00. At 1:00 "HURRY!" goes up and the outer two rings of the arena fill with wall
   blocks; at 0:00 everyone left is knocked out and nobody wins.
@@ -82,7 +92,7 @@ design of what is still to come. This file is the order of work.
 - **Mutators and random events** (7 December, your rules): the join screen's MUTATORS row
   opens a page with CUFF MODE (each team chained together all match, in capture the flag
   and team battles), CHAIN LENGTH (1 to 8 tiles, starting on 4: your numbers; it is the
-  cuffs pickup's chain too) and RANDOM EVENTS (on to begin with). CPU team-mates cope with
+  cuffs pickup's chain too), RANDOM EVENTS (on to begin with) and DUNCE CAP (on). CPU team-mates cope with
   a chain of 2 or more; on a 1-tile chain they barely leave their corner, since neither
   follows the other - a change to the CPUs if you want it. The one random event so far:
   cuff mode, in 2 capture-the-flag matches in 100 that have a team of two, announced with
@@ -100,7 +110,7 @@ design of what is still to come. This file is the order of work.
 - Sound effects and music (S5 below). Nobody has listened to them yet.
 
 ```
-make build   one self-contained page, out/index.html (894 kB, of which sound 727)
+make build   one self-contained page, out/index.html (899 kB, of which sound 727)
 make run     hot-reloading dev server on port 47816, opens Firefox
 make test    simulation, capture-the-flag, CPU, join-screen and match tests (node, no browser)
 make soak    5000 CPU-against-CPU rounds, about two minutes
@@ -114,7 +124,7 @@ Add `?seed=7` to the URL to replay one arena, and `?seats=hcco` to skip the titl
 join screen (one letter a seat: h human, c CPU, o off; `&rounds=2` for the rounds to win,
 `&level=4` for the CPU level, `&mode=ctf&teams=0101` for capture the flag and who is with
 whom, `&cuffs=1` for cuff mode, `&chain=3` for the chain's length, `&event=cuffs` for the
-random event for certain, `&events=0` for none). Such a match takes nothing from the
+random event for certain, `&events=0` for none, `&cap=0` for no dunce cap). Such a match takes nothing from the
 remembered join screen.
 
 Not tried, because it needs you: the sound (by ear, the cuffs' clink, clank and unlock too, the three the flop borrows and the thud a punched player gets), how the flop's double press feels in the hand, two people on one keyboard (some

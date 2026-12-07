@@ -59,10 +59,11 @@ export function restoreSettings(menu: Menu, text: string | null): boolean {
   if (whole(cpuLevel, MIN_LEVEL, MAX_LEVEL)) menu.cpuLevel = cpuLevel;
   if (whole(roundsToWin, MIN_ROUNDS, MAX_ROUNDS)) menu.roundsToWin = roundsToWin;
   if (typeof mutators === 'object' && mutators !== null) {
-    const { cuffMode, chainLength, randomEvents } = mutators as Record<string, unknown>;
+    const { cuffMode, chainLength, randomEvents, dunceCap } = mutators as Record<string, unknown>;
     if (typeof cuffMode === 'boolean') menu.mutators.cuffMode = cuffMode;
     if (whole(chainLength, CHAIN_LENGTH_MIN, CHAIN_LENGTH_MAX)) menu.mutators.chainLength = chainLength;
     if (typeof randomEvents === 'boolean') menu.mutators.randomEvents = randomEvents;
+    if (typeof dunceCap === 'boolean') menu.mutators.dunceCap = dunceCap;
   }
   return muted === true;
 }

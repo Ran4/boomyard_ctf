@@ -30,6 +30,10 @@ Sheets written (all lossless PNG, cells left to right):
   stars.png   24x10: three stars circling a punched player's head, two frames
   shield.png  9x11: the shield a player holds while they have one
   ball.png    7x7: the iron ball a Slow jinx drags along on a chain
+  cap.png     14x14: the dunce cap, a white cone with a D and a magenta band (re-dyed in the
+              wearer's colour by the game): upright, then turned a quarter at a time
+              clockwise, for its tumble
+  capsmall.png 7x8: the dunce cap, small, for a face in the status bar or the result window
   moth.png    9x6: the moth that flutters out when No bombs refuses a bomb, wings out and up
   flag.png    24x28: the capture-the-flag flag, four frames of it fluttering
   logo.png    the title, as one picture, at twice its drawn size
@@ -69,6 +73,9 @@ SHIELD_CELL = (9, 11)
 # The jinxes' own looks: Slow's iron ball, and the moth of No bombs (two frames).
 BALL_CELL = (7, 7)
 MOTH_CELL = (9, 6)
+# The travelling dunce cap: a cell square enough to turn the 11 x 14 cone in; and a small one.
+CAP_CELL = (14, 14)
+CAP_SMALL_CELL = (7, 8)
 
 # Rows of a character's sheet (HERO_FRONT and so on in src/render/sprites.ts).
 HERO_FRONT, HERO_BACK, HERO_SIDE = 0, 1, 2
@@ -807,6 +814,58 @@ def moth() -> None:
     save(sheet([[put_pattern(spread, colours), put_pattern(raised, colours)]]), "moth", MOTH_CELL)
 
 
+def cap() -> None:
+    """The travelling dunce cap, drawn by rule: a white cone 11 x 14 with a dark D on it and a
+    band round the bottom. The band is the hero's poncho magenta, so the game re-dyes it in
+    the wearer's colour as it does the poncho. Four frames: upright (its middle on the
+    cell's seventh column), then a quarter turn clockwise at a time - whole pixels moved,
+    nothing blurred - for when it tumbles off. And a small one, 7 x 8, for the status bar.
+
+    E edge, W white, S the shaded side, D the letter, B band, b the band's shaded end.
+    """
+    cone = [
+        ".....E.....",
+        "....EWE....",
+        "....EWE....",
+        "...EWWSE...",
+        "...EWWSE...",
+        "..EWWWWSE..",
+        "..EWDDWSE..",
+        "..EWDWDSE..",
+        ".EWWDWDWSE.",
+        ".EWWDDWWSE.",
+        ".EWWWWWWSE.",
+        "EBBBBBBBBbE",
+        "EBBBBBBBBbE",
+        ".EEEEEEEEE.",
+    ]
+    small = [
+        "...E...",
+        "..EWE..",
+        "..EWE..",
+        ".EWWSE.",
+        ".EWDSE.",
+        "EWWWWSE",
+        "EBBBBbE",
+        ".EEEEE.",
+    ]
+    colours = {
+        "E": (24, 24, 40),
+        "W": (248, 248, 255),
+        "S": (196, 200, 224),
+        "D": (40, 44, 72),
+        "B": (232, 0, 144),
+        "b": (168, 0, 104),
+    }
+    assert (len(cone[0]), len(cone)) == (11, CAP_CELL[1])
+    assert (len(small[0]), len(small)) == CAP_SMALL_CELL
+    upright = np.zeros((CAP_CELL[1], CAP_CELL[0], 4), dtype=np.uint8)
+    upright[:, 1:12] = put_pattern(cone, colours)
+    frames = [np.rot90(upright, k=-turn).copy() for turn in range(4)]
+    save(sheet([frames]), "cap", CAP_CELL)
+    save(put_pattern(small, colours), "capsmall", CAP_SMALL_CELL)
+
+
 def flag() -> None:
     """The capture-the-flag flag: four frames, the pole in the same place in each."""
     a = load("flag")
@@ -887,6 +946,7 @@ def main() -> None:
         "shield": held_shield,
         "ball": ball,
         "moth": moth,
+        "cap": cap,
         "flag": flag,
         "logo": logo,
         "favicon": favicon,

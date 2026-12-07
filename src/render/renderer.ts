@@ -15,6 +15,7 @@ import {
   MODES,
   MODE_LABELS,
   MUT_BACK,
+  MUT_CAP,
   MUT_CHAIN,
   MUT_CUFFS,
   MUT_EVENTS,
@@ -43,6 +44,10 @@ import {
   BALL_W,
   BOMB_H,
   BOMB_W,
+  CAP_BASE,
+  CAP_H,
+  CAP_SMALL_W,
+  CAP_W,
   FLAG_H,
   FLAG_POLE_X,
   FLAG_W,
@@ -154,6 +159,18 @@ const MOTH_LIFE = 1.2;
 const MOTHS_MAX = 12;
 /** A sweat drop off the head lasts this long, in seconds. */
 const SWEAT_LIFE = 0.45;
+/**
+ * The travelling dunce cap: how far down from the top of the head (the tips of the ears)
+ * its band sits; how long its hop from one head to the next takes, in seconds, and how high
+ * it goes; how far above a head it drops from, when it was nobody's; how long it tumbles
+ * when it comes off, and how often it turns a quarter as it does.
+ */
+const CAP_SINK = 6;
+const CAP_HOP_SECONDS = 0.4;
+const CAP_HOP_RISE = 20;
+const CAP_DROP = 40;
+const CAP_TUMBLE_SECONDS = 1.6;
+const CAP_TURN_SECONDS = 0.07;
 /** How long "HURRY!" and "TIME UP!" stay up, in frames. Measured for the first: about 193. */
 const BANNER_FRAMES = 193;
 /**
@@ -244,6 +261,16 @@ interface Floater {
   text: string;
   age: number;
   colour: string;
+  /** Twice the size, for "OOPS!". */
+  big?: boolean;
+}
+
+/** Where the dunce cap sits on a player: the middle of its band, which way it points (a frame of cap.png), and how see-through. */
+interface CapSeat {
+  x: number;
+  y: number;
+  frame: number;
+  alpha: number;
 }
 
 export class Renderer {
@@ -278,6 +305,10 @@ export class Renderer {
   private moths: { x: number; y: number; age: number; phase: number }[] = [];
   /** Sweat drops flying off the head of a player whose jinx has just dropped a bomb. */
   private sweat: { x: number; y: number; vx: number; vy: number; age: number }[] = [];
+  /** The dunce cap hopping on to `to`'s head: from where (arena pixels), in whose colour, for how long so far (seconds), and where it was last headed. */
+  private capHop: { x: number; y: number; to: number; look: number; age: number; lastX: number; lastY: number } | null = null;
+  /** The dunce cap tumbling off a head: where, how fast (pixels a second), which way it turns, for how long so far. */
+  private capTumble: { x: number; y: number; vx: number; vy: number; turn: number; look: number; age: number } | null = null;
 
   constructor(canvas: HTMLCanvasElement, sprites: Sprites) {
     this.canvas = canvas;
@@ -311,6 +342,8 @@ export class Renderer {
     this.balls.clear();
     this.moths.length = 0;
     this.sweat.length = 0;
+    this.capHop = null;
+    this.capTumble = null;
   }
 
   private tile(g: CanvasRenderingContext2D, cell: number, tx: number, ty: number): void {
@@ -456,6 +489,37 @@ export class Renderer {
       case 'death':
         this.burst(e.x / SUB, e.y / SUB - 6, 14, 75, 0.6, [teamColour(e.player), '#ffffff', '#f8e060'], 2, 120);
         break;
+      case 'capOn': {
+        // The dunce cap hops across from whoever had it - or drops from above - and "OOPS!".
+        const to = playerInSeat(w, e.player);
+        if (!to) break;
+        const land = this.capSeat(w, to, 1) ?? { x: to.x / SUB, y: to.y / SUB - 20 };
+        const from = playerInSeat(w, e.from);
+        const start = from ? this.capSeat(w, from, 1) : null;
+        this.capHop = {
+          x: start ? start.x : land.x,
+          y: start ? start.y : land.y - CAP_DROP,
+          to: e.player,
+          look: lookOfPlayer(w, to),
+          age: 0,
+          lastX: land.x,
+          lastY: land.y,
+        };
+        this.capTumble = null;
+        this.floaters.push({ x: to.x / SUB, y: to.y / SUB - 34, text: 'OOPS!', age: 0, colour: GOLD, big: true });
+        break;
+      }
+      case 'capOff': {
+        // Off it comes, turning over and over, and out of the arena.
+        const p = playerInSeat(w, e.player);
+        const seat = p ? this.capSeat(w, p, 1) : null;
+        this.capHop = null;
+        if (p && seat) {
+          const side = Math.random() < 0.5 ? -1 : 1;
+          this.capTumble = { x: seat.x, y: seat.y - 6, vx: side * 60, vy: -170, turn: side, look: lookOfPlayer(w, p), age: 0 };
+        }
+        break;
+      }
       case 'cuffed':
         // Steel sparks at both wrists as the chain closes.
         for (const seat of [e.a, e.b]) {
@@ -556,7 +620,13 @@ export class Renderer {
     }
     for (const p of w.players) {
       const y = Math.floor((p.prevY + (p.y - p.prevY) * blend) / SUB);
-      things.push({ y, draw: () => this.drawPlayer(w, p, doomed[p.id] === true, blend) });
+      things.push({
+        y,
+        draw: () => {
+          this.drawPlayer(w, p, doomed[p.id] === true, blend);
+          this.drawWornCap(w, p, blend);
+        },
+      });
       // Slow: the iron ball, on the ground behind - or in front of - the player.
       const ball = this.dragBall(p, blend);
       if (ball) things.push({ y: Math.round(ball.y) - 5, draw: () => this.drawBall(w, p, ball, blend) });
@@ -567,6 +637,8 @@ export class Renderer {
     this.drawFallingBlock(w);
     this.drawParticles(dt);
     this.drawSweat(dt);
+    this.drawCapHop(w, blend, dt);
+    this.drawCapTumble(dt);
     this.drawFloaters(dt);
     this.drawMoths(dt);
     this.drawLonelyFlag(w, blend);
@@ -909,9 +981,8 @@ export class Renderer {
       return;
     }
 
-    // A shield that has just been used up: blink. A jinx: flicker purple - or, for the
-    // "unseen" one, show for two ticks in every sixteen.
-    const hidden = (p.invulnTicks > 0 && (w.tick >> 1) % 2 === 1) || (p.jinx === 'unseen' && (w.tick & 15) >= 2);
+    const hidden = this.isHidden(w, p);
+    // A jinx: flicker purple.
     const purple = p.jinx !== null && (w.tick >> 2) % 2 === 0;
 
     if (isFlopping(p)) {
@@ -927,14 +998,9 @@ export class Renderer {
     g.fillRect(x - 5, y + 8, 10, 1);
 
     const sheet = purple ? this.sprites.heroJinx[who]! : heroes[look]!;
-    // Punched: rocking from one foot to the other, side on, facing left and then right.
     const dazed = isDazed(p);
-    const row = dazed ? HERO_SIDE : p.facing === UP ? HERO_BACK : p.facing === DOWN ? HERO_FRONT : HERO_SIDE;
-    // Step, stand, other step, stand - a new pose every 7 ticks; with Hasty, three times as fast.
-    const pace = p.jinx === 'hasty' ? HASTY_STEP : 1;
-    const col = p.moving ? [0, 1, 2, 1][Math.floor((p.walkTicks * pace) / 7) & 3]! : 1;
+    const { row, col, left } = this.heroCell(w, p);
     if (p.jinx === 'hasty' && p.moving && !dazed && !hidden) this.drawSpeedLines(w, p.facing, x, y, top);
-    const left = dazed ? Math.floor(w.tick / DAZE_ROCK_TICKS) % 2 === 1 : p.facing === LEFT;
     if (hidden) {
       // nothing this frame
     } else if (left) {
@@ -970,6 +1036,126 @@ export class Renderer {
   }
 
   /**
+   * A shield that has just been used up: the player blinks. The "unseen" jinx: they show
+   * for two ticks in every sixteen. Is this a frame they are not to be seen in?
+   */
+  private isHidden(w: World, p: Player): boolean {
+    return (p.invulnTicks > 0 && (w.tick >> 1) % 2 === 1) || (p.jinx === 'unseen' && (w.tick & 15) >= 2);
+  }
+
+  /** Which cell of their sheet a standing player is drawn with, and whether it is mirrored (facing left). */
+  private heroCell(w: World, p: Player): { row: number; col: number; left: boolean } {
+    // Punched: rocking from one foot to the other, side on, facing left and then right.
+    const dazed = isDazed(p);
+    const row = dazed ? HERO_SIDE : p.facing === UP ? HERO_BACK : p.facing === DOWN ? HERO_FRONT : HERO_SIDE;
+    // Step, stand, other step, stand - a new pose every 7 ticks; with Hasty, three times as fast.
+    const pace = p.jinx === 'hasty' ? HASTY_STEP : 1;
+    const col = p.moving ? [0, 1, 2, 1][Math.floor((p.walkTicks * pace) / 7) & 3]! : 1;
+    const left = dazed ? Math.floor(w.tick / DAZE_ROCK_TICKS) % 2 === 1 : p.facing === LEFT;
+    return { row, col, left };
+  }
+
+  /** How high a diving player is off the ground: a low arc. */
+  private flopRise(p: Player, blend: number): number {
+    if (p.diveTicks === 0) return 0;
+    const total = TUNING.flopDiveTicks;
+    const at = Math.min(1, Math.max(0, (total - p.diveTicks - 1 + blend) / total));
+    return Math.floor(4 * FLOP_RISE * at * (1 - at));
+  }
+
+  /**
+   * Where the dunce cap sits on player `p`, in arena pixels: on top of the head, standing
+   * or walking; at the head end of a body lying flat, pointing the way the head does; on
+   * the head of the knocked-out flash, and of the angel, at its 50 %. Null once the angel
+   * has gone.
+   */
+  private capSeat(w: World, p: Player, blend: number): CapSeat | null {
+    const who = characterOf(p.id);
+    const tops = this.sprites.heroTop[who]!;
+    const x = Math.floor((p.prevX + (p.x - p.prevX) * blend) / SUB);
+    const y = Math.floor((p.prevY + (p.y - p.prevY) * blend) / SUB);
+    const top = y + T / 2 - this.sprites.heroH;
+    if (!p.alive) {
+      if (p.deadTicks >= TUNING.deathTicks) return null;
+      const head = top + tops[HERO_FRONT * 3 + 1]! + CAP_SINK;
+      if (p.deadTicks < KNOCK_FLASH) return { x, y: head, frame: 0, alpha: 1 };
+      return { x, y: head - Math.floor((p.deadTicks - KNOCK_FLASH) / 2), frame: 0, alpha: 0.5 };
+    }
+    if (isFlopping(p)) {
+      const [x0, y0, x1, y1] = this.sprites.flopBox[who]![p.facing === UP ? FLOP_UP : p.facing === DOWN ? FLOP_DOWN : FLOP_RIGHT]!;
+      const cellTop = y + T / 2 - FLOP_H - this.flopRise(p, blend);
+      const cellLeft = x - FLOP_W / 2;
+      const midX = cellLeft + ((x0 + x1) >> 1);
+      const midY = cellTop + ((y0 + y1) >> 1);
+      if (p.facing === UP) return { x: midX, y: cellTop + y0 + CAP_SINK, frame: 0, alpha: 1 };
+      if (p.facing === DOWN) return { x: midX, y: cellTop + y1 - CAP_SINK, frame: 2, alpha: 1 };
+      // Lying to the right, or mirrored for the left.
+      if (p.facing === RIGHT) return { x: cellLeft + x1 - CAP_SINK, y: midY, frame: 1, alpha: 1 };
+      return { x: x + FLOP_W / 2 - x1 + CAP_SINK, y: midY, frame: 3, alpha: 1 };
+    }
+    const { row, col } = this.heroCell(w, p);
+    return { x, y: top + tops[row * 3 + col]! + CAP_SINK, frame: 0, alpha: 1 };
+  }
+
+  /** The dunce cap, in colour `look`, its band's middle at the seat. */
+  private drawCapAt(look: number, seat: CapSeat): void {
+    const [bx, by] = CAP_BASE[seat.frame]!;
+    this.g.globalAlpha = seat.alpha;
+    this.g.drawImage(this.sprites.caps[look]!, seat.frame * CAP_W, 0, CAP_W, CAP_H, seat.x - bx, seat.y - by, CAP_W, CAP_H);
+    this.g.globalAlpha = 1;
+  }
+
+  /** The dunce cap on whoever wears it - not while it is still hopping there, nor in a frame they are not to be seen in. */
+  private drawWornCap(w: World, p: Player, blend: number): void {
+    if (w.cap !== p.id || this.capHop?.to === p.id || (p.alive && this.isHidden(w, p))) return;
+    const seat = this.capSeat(w, p, blend);
+    if (seat) this.drawCapAt(lookOfPlayer(w, p), seat);
+  }
+
+  /** The dunce cap on its way to a head: an arc from where it was to where the head is now. */
+  private drawCapHop(w: World, blend: number, dt: number): void {
+    const hop = this.capHop;
+    if (!hop) return;
+    hop.age += dt;
+    const p = playerInSeat(w, hop.to);
+    const seat = p ? this.capSeat(w, p, blend) : null;
+    if (seat) {
+      hop.lastX = seat.x;
+      hop.lastY = seat.y;
+    }
+    const at = hop.age / CAP_HOP_SECONDS;
+    if (at >= 1) {
+      // On the head: drawn with its wearer from now on.
+      this.capHop = null;
+      return;
+    }
+    const x = Math.round(hop.x + (hop.lastX - hop.x) * at);
+    const y = Math.round(hop.y + (hop.lastY - hop.y) * at - 4 * CAP_HOP_RISE * at * (1 - at));
+    this.drawCapAt(hop.look, { x, y, frame: 0, alpha: seat?.alpha ?? 1 });
+  }
+
+  /** The dunce cap tumbling off: up, over and down out of the arena, a quarter turn at a time. */
+  private drawCapTumble(dt: number): void {
+    const c = this.capTumble;
+    if (!c) return;
+    c.age += dt;
+    if (c.age > CAP_TUMBLE_SECONDS) {
+      this.capTumble = null;
+      return;
+    }
+    c.vy += 420 * dt;
+    c.x += c.vx * dt;
+    c.y += c.vy * dt;
+    const frame = (((Math.floor(c.age / CAP_TURN_SECONDS) * c.turn) % 4) + 4) % 4;
+    this.g.drawImage(this.sprites.caps[c.look]!, frame * CAP_W, 0, CAP_W, CAP_H, Math.round(c.x) - (CAP_W >> 1), Math.round(c.y) - (CAP_H >> 1), CAP_W, CAP_H);
+  }
+
+  /** The small dunce cap, on a face in the status bar or the result window: its top-left corner at (x, y). */
+  private drawSmallCap(look: number, x: number, y: number): void {
+    this.g.drawImage(this.sprites.capsSmall[look]!, x, y);
+  }
+
+  /**
    * A player in a flop, flat on the belly with the head the way of the dive. In the air: a
    * low arc over its shadow, legs together. On the ground: the legs go, one and then the
    * other, and kick up a speck of dust. `sheet` is null for a frame in which the player
@@ -978,11 +1164,8 @@ export class Renderer {
   private drawFlop(p: Player, x: number, y: number, blend: number, sheet: Drawable | null): void {
     const g = this.g;
     const diving = p.diveTicks > 0;
-    let rise = 0;
+    const rise = this.flopRise(p, blend);
     if (diving) {
-      const total = TUNING.flopDiveTicks;
-      const at = Math.min(1, Math.max(0, (total - p.diveTicks - 1 + blend) / total));
-      rise = Math.floor(4 * FLOP_RISE * at * (1 - at));
       g.fillStyle = 'rgba(0, 0, 0, 0.3)';
       g.fillRect(x - 7, y + 5, 14, 1);
       g.fillRect(x - 9, y + 6, 18, 2);
@@ -1173,7 +1356,7 @@ export class Renderer {
     for (const f of this.floaters) {
       // Rise a pixel at a time, and blink out at the end instead of fading.
       if (f.age > life * 0.75 && this.frame % 4 < 2) continue;
-      drawTextCentred(this.g, f.text, Math.floor(f.x), Math.floor(f.y - f.age * 18), f.colour);
+      drawTextCentred(this.g, f.text, Math.floor(f.x), Math.floor(f.y - f.age * 18), f.colour, f.big ? 2 : 1);
     }
   }
 
@@ -1220,6 +1403,8 @@ export class Renderer {
         this.drawFace(p.id, look, x, 1, 'out');
       }
       drawText(g, String(match.wins[p.team]!), x + HEAD_W + 4, 5, p.alive ? '#ffffff' : DIM);
+      // Whoever wears the dunce cap wears a small one on their plate too, knocked out or not.
+      if (w.cap === p.id) this.drawSmallCap(look, x + (HEAD_W - CAP_SMALL_W) / 2, 0);
     }
 
     // The clock: whole seconds left, rounded up, so it reads 2:00 until a second has gone.
@@ -1263,9 +1448,12 @@ export class Renderer {
     for (const p of world.players) if (!teams.includes(p.team)) teams.push(p.team);
     const pitch = 40;
     let sx = SCREEN_W / 2 - (teams.length * pitch) / 2 + 6;
+    const wearer = playerInSeat(world, world.cap);
     for (const team of teams) {
-      // A team is named by its lowest seat, and shows that player's face.
+      // A team is named by its lowest seat, and shows that player's face - in the dunce cap,
+      // if one of them wears it.
       this.drawFace(team, lookOf(team, 0), sx, y + 43, 'up');
+      if (wearer && wearer.team === team) this.drawSmallCap(lookOfPlayer(world, wearer), sx + (HEAD_W - CAP_SMALL_W) / 2, y + 41);
       drawText(g, String(match.wins[team]!), sx + HEAD_W + 4, y + 47, team === winner ? GOLD : '#ffffff');
       sx += pitch;
     }
@@ -1399,7 +1587,7 @@ export class Renderer {
   private drawMutators(menu: Menu, blink: boolean, cursor: (y: number) => void): void {
     const g = this.g;
     drawTextCentred(g, 'MUTATORS', SCREEN_W / 2, 19, GOLD);
-    const { cuffMode, chainLength, randomEvents } = menu.mutators;
+    const { cuffMode, chainLength, randomEvents, dunceCap } = menu.mutators;
     const onOff = (on: boolean): { value: string; gold: boolean; less: boolean; more: boolean } => ({ value: on ? 'ON' : 'OFF', gold: on, less: on, more: !on });
     const rows: { row: number; label: string; value: string; gold: boolean; less: boolean; more: boolean; about: string[] }[] = [
       {
@@ -1423,8 +1611,15 @@ export class Renderer {
         ...onOff(randomEvents),
         about: ['NOW AND THEN A MATCH BRINGS A', 'SURPRISE. SO FAR THERE IS ONE:', 'CUFF MODE, IN 2 OF 100 CAPTURE', 'THE FLAG MATCHES WITH TEAMS.'],
       },
+      {
+        row: MUT_CAP,
+        label: 'DUNCE CAP',
+        ...onOff(dunceCap),
+        about: ['OWN BLAST GOT YOU? WEAR IT.'],
+      },
     ];
-    let y = 36;
+    // Five rows and their words: the rows a little closer together than on the join screen.
+    let y = 34;
     for (const r of rows) {
       const here = menu.mutCursor === r.row;
       if (here && blink) cursor(y);
@@ -1432,8 +1627,8 @@ export class Renderer {
       drawText(g, '<', 172, y, r.less ? PALE : PANEL_EDGE);
       drawText(g, r.value, 182, y, r.gold ? GOLD : '#ffffff');
       drawText(g, '>', 186 + textWidth(r.value), y, r.more ? PALE : PANEL_EDGE);
-      r.about.forEach((line, n) => drawText(g, line, 42, y + 13 + n * 10, DIM));
-      y += 20 + r.about.length * 10;
+      r.about.forEach((line, n) => drawText(g, line, 42, y + 12 + n * 10, DIM));
+      y += 15 + r.about.length * 10;
     }
     if (menu.mutCursor === MUT_BACK && blink) cursor(y);
     drawText(g, 'BACK', 42, y, menu.mutCursor === MUT_BACK ? GOLD : PALE);

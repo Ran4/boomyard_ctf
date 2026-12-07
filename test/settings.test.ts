@@ -26,7 +26,7 @@ test('settings: the join screen comes back as it was left, and so does sound off
   left.teams = TEAM_SETS.findIndex((set) => set.label === '1+3 V 2+4');
   left.cpuLevel = 4;
   left.roundsToWin = 7;
-  left.mutators = { cuffMode: true, chainLength: 7, randomEvents: false };
+  left.mutators = { cuffMode: true, chainLength: 7, randomEvents: false, dunceCap: false };
 
   const back = createMenu();
   assert.equal(restoreSettings(back, settingsText(left, true)), true, 'sound was off');
@@ -99,7 +99,7 @@ test('settings: each one is checked by itself - a bad one keeps the usual choice
       teams: [0, 0, 1, 1], // not written the way any team set is
       cpuLevel: 5, // not built yet
       roundsToWin: 2.5,
-      mutators: { cuffMode: true, chainLength: 9, randomEvents: 'yes', lowGravity: true },
+      mutators: { cuffMode: true, chainLength: 9, randomEvents: 'yes', dunceCap: 0, lowGravity: true },
       muted: 'yes',
     }),
   );
@@ -109,7 +109,7 @@ test('settings: each one is checked by itself - a bad one keeps the usual choice
   assert.equal(menu.teams, 0);
   assert.equal(menu.cpuLevel, 2);
   assert.equal(menu.roundsToWin, 3);
-  assert.deepEqual(menu.mutators, { cuffMode: true, chainLength: 4, randomEvents: true }, 'and nothing unknown is let in');
+  assert.deepEqual(menu.mutators, { cuffMode: true, chainLength: 4, randomEvents: true, dunceCap: true }, 'and nothing unknown is let in');
 
   // Out of range either way.
   for (const [cpuLevel, roundsToWin, chainLength] of [[0, 0, 0], [99, 10, 9], [-1, -3, -4], ['4', '9', '8'], [2.5, 2.5, 2.5]]) {
@@ -120,10 +120,10 @@ test('settings: each one is checked by itself - a bad one keeps the usual choice
     assert.equal(other.mutators.chainLength, 4);
     assert.equal(other.mode, 'ctf');
   }
-  // What was stored before the chain had a length to choose: the usual one.
+  // What was stored before the chain had a length to choose, or the dunce cap was a choice: the usual ones.
   const older = createMenu();
   restoreSettings(older, JSON.stringify({ mutators: { cuffMode: true, randomEvents: false } }));
-  assert.deepEqual(older.mutators, { cuffMode: true, chainLength: 4, randomEvents: false });
+  assert.deepEqual(older.mutators, { cuffMode: true, chainLength: 4, randomEvents: false, dunceCap: true });
   for (let chainLength = 1; chainLength <= 8; chainLength++) {
     const each = createMenu();
     restoreSettings(each, JSON.stringify({ mutators: { chainLength } }));

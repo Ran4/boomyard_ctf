@@ -129,7 +129,8 @@
   the whole thing was heading for, teams blast a flag across the arena and out through their
   own corner. Either way, the first to win enough rounds takes the match. <b>Mutators</b> on
   the join screen change the rules for a whole match; so far there is cuff mode, which chains
-  team-mates together, and how long a chain is.</p>
+  team-mates together, how long a chain is, and the travelling dunce cap, worn by whoever
+  last knocked themselves out.</p>
   <div class="facts">
     <div><b>Players</b>2 to 4 on one machine: two on the keyboard, the rest on gamepads; empty seats can be CPUs.</div>
     <div><b>A round</b>Two minutes on the clock at most. Rounds between CPUs average a minute and a half.</div>
@@ -695,7 +696,7 @@
   <div class="figs">
     <figure><img class="shot" src="img/cuff-mode.png" width="256" height="240" alt="READY, and above it RANDOM EVENT: CUFF MODE! Each team's two players stand side by side in their corner.">
       <figcaption>A capture-the-flag match that turned out to be in cuff mode, as it opens.</figcaption></figure>
-    <figure><img class="shot" src="img/mutators.png" width="256" height="240" alt="The mutators page: CUFF MODE off, CHAIN LENGTH 4, RANDOM EVENTS on, BACK.">
+    <figure><img class="shot" src="img/mutators.png" width="256" height="240" alt="The mutators page: CUFF MODE off, CHAIN LENGTH 4, RANDOM EVENTS on, DUNCE CAP on, BACK.">
       <figcaption>The mutators page of the join screen.</figcaption></figure>
   </div>
   <ul>
@@ -789,6 +790,44 @@
     begin with). The match winner is announced in the result window, and any key goes back to
     the join screen.</li>
   </ul>
+  <h3 id="dunce-cap">The travelling dunce cap</h3>
+  <p>Knock yourself out and you wear the match's one dunce cap - into the next round, until
+  somebody else blunders or you catch a rival.</p>
+  <div class="figs">
+    <figure><img class="shot" src="img/cap-oops.png" width="256" height="240" alt="The red bear flashes white in its own blast; a white cone with a D and a red band drops on to its head, and a big gold OOPS! hangs over it. On the bear's plate in the status bar, a small cap over the red cross.">
+      <figcaption>Out by its own blast: OOPS!, and the cap drops on to the bear.</figcaption></figure>
+    <figure><img class="shot" src="img/cap-ready.png" width="256" height="240" alt="READY for the next round: the red bear in its corner still wears the white cone with the D, and so does its face on the status bar.">
+      <figcaption>The next round's READY: still wearing it.</figcaption></figure>
+    <ul style="flex:1 1 300px">
+      <li><b>Whose blast it was</b> is noted for every knock-out: the bomb's owner, or whoever
+      last kicked or punched it. A bomb set off by another blast sooner than its own fuse
+      would have is that blast's: a chain counts for whoever started it. Where blasts
+      overlap, a rival's counts first, then your own, then a team-mate's.</li>
+      <li><b>Your own blast gets you or a team-mate:</b> the cap is yours. It hops across from
+      whoever had it (or drops from above, the first time), "OOPS!" goes up over you, and a
+      sad jingle plays. Already wearing it, you keep it.</li>
+      <li><b>Your blast gets a rival, or you take the round</b> (in teams, your team does):
+      off it comes, tumbling over and over out of the arena, to a cheerful pop. If the same
+      blast gets you and a rival, the blunder wins: you keep it.</li>
+      <li><b>Wall blocks and TIME UP</b> are nobody's blast, and give no cap.</li>
+      <li><b>It stays on between rounds:</b> a white cone, 11 by 14 pixels, with a D on it and
+      a band in your colour, on top of your head whichever way you face; at the head end
+      when you lie flat after a flop; on the angel when you are knocked out. A small one sits
+      on your face in the status bar and, if your team wears it, in the result window.</li>
+      <li>A new match starts without one. <b>DUNCE CAP</b> on the mutators page switches it
+      off (it is on to begin with); <code>&amp;cap=0</code> in the address does the same.</li>
+    </ul>
+  </div>
+  <p class="note">Suggestion 65 of the hundred in <code>features/100_suggestions.html</code>.
+  The switch is on the join screen's mutators page rather than a row of the join screen
+  itself, which has no room left. The cap is drawn by rule in the art script, its band in
+  the poncho's magenta so that the game dyes it like the poncho; its tumble is four quarter
+  turns, whole pixels moved. The simulation keeps a bomb's <code>blame</code>, whose blasts
+  burn on each tile and who wears the cap, says <code>by</code> on a knock-out, and lists
+  <code>capOn</code> and <code>capOff</code>; the match carries the cap from one round to the
+  next. The sad trombone and the party toot it should have are not made yet - the sound
+  service's key is switched off - so the shrugging jingle of a drawn round and the pop of
+  coming back stand in. Nobody has heard either in this use.</p>
   <p class="note">The clock, the timings, the two rings, the draw at 0:00 and what a block
   does are measured. The spiral order and the falling block with its shadow are this game's
   own; on the cartridge a block simply appears.</p>
@@ -872,7 +911,7 @@
       <figcaption>The title screen. Any key or button goes on - and is what lets the browser play sound.</figcaption></figure>
     <figure><img class="shot" src="img/join.png" width="256" height="240" alt="The join screen: four seat rows, then MODE: CAPTURE THE FLAG, TEAMS: 1+3 V 2+4, CPU LEVEL, CAPTURES TO WIN, MUTATORS: RANDOM EVENTS, START.">
       <figcaption>The join screen, which is also the menu. Here set to capture the flag.</figcaption></figure>
-    <figure><img class="shot" src="img/mutators.png" width="256" height="240" alt="The mutators page: CUFF MODE off, CHAIN LENGTH 4, RANDOM EVENTS on, BACK.">
+    <figure><img class="shot" src="img/mutators.png" width="256" height="240" alt="The mutators page: CUFF MODE off, CHAIN LENGTH 4, RANDOM EVENTS on, DUNCE CAP on, BACK.">
       <figcaption>Its mutators page.</figcaption></figure>
   </div>
   <h3>Join screen</h3>
@@ -883,9 +922,9 @@
     <li><b>Teams</b> is one of eight sets: everyone alone, the three ways of two against two,
     and the four ways of three against one. A seat's plate takes its team's colour. In a
     battle, anything but everyone alone makes it a team battle.</li>
-    <li><b>Mutators</b> says what is on (CUFF MODE, RANDOM EVENTS or NONE); right or the
-    button opens its page, where left and right switch each one off or on - or, on CHAIN
-    LENGTH, step it from 1 to 8 - and BACK returns.</li>
+    <li><b>Mutators</b> says the first that is on (CUFF MODE, RANDOM EVENTS, DUNCE CAP or
+    NONE); right or the button opens its page, where left and right switch each one off or
+    on - or, on CHAIN LENGTH, step it from 1 to 8 - and BACK returns.</li>
     <li><b>One cursor</b>, moved by every keyboard set and gamepad. Up and down go round
     from the last row to the first; left and right change the row and stop at either end.</li>
     <li>The first button, Enter, or Start on a gamepad begins the match from any row.
@@ -948,7 +987,7 @@
   <p><b>Where the art comes from.</b> An image model draws "pixel art" as big squares in a
   large picture; <code>tools/process_art.py</code> finds that grid, reads one colour per
   square and reduces each sheet to a small palette, giving real low-resolution sprites. Blast
-  tiles, the angel's wings and halo, the stars round a punched player's head, the shield a player carries, Slow's iron ball, the moth of No bombs, the strong crate's iron, each character lying flat
+  tiles, the angel's wings and halo, the stars round a punched player's head, the shield a player carries, Slow's iron ball, the moth of No bombs, the dunce cap, the strong crate's iron, each character lying flat
   (from its own walk cycle) and each character's wide eyes when doomed are drawn by rule in the same script. The duck, the fox and the bear were drawn by the image model from the raccoon's
   sheet (its edit call, with that sheet as the picture to work from), so that the layout,
   the poses and the style match. Nothing in <code>src/assets/</code> is edited by hand.</p>
@@ -987,7 +1026,7 @@
     for the result jingle.</li>
     <li><b>Many of one thing at once is one sound:</b> ten blasts in the same instant are
     one bang.</li>
-    <li><b>Size:</b> effects 133 kB, music 422 kB; with them the page is 894 kB. The budget
+    <li><b>Size:</b> effects 133 kB, music 422 kB; with them the page is 899 kB. The budget
     was 200 and 600.</li>
     <li><kbd>M</kbd> mutes, and that is remembered between visits, with the join screen.</li>
   </ul>
@@ -1215,6 +1254,7 @@
     <tr><td>The game</td><td><code>src/sim/world.ts</code></td><td>The whole simulation. Pure, integers only, no browser. <code>step(world, inputs)</code> advances one tick and lists what happened as events.</td></tr>
     <tr><td>CPU players</td><td><code>src/sim/ai.ts</code></td><td>Read the world, return the same input a human gives.</td></tr>
     <tr><td>Join screen, match, who-holds-what</td><td><code>src/menu.ts</code> <code>match.ts</code> <code>controls.ts</code></td><td>Pure data and functions, tested without a browser.</td></tr>
+    <tr><td>The dunce cap between rounds</td><td><code>src/match.ts</code></td><td>Who wears it as a round ends; the next round starts with it there. The world moves it during a round.</td></tr>
     <tr><td>Who looks doomed</td><td><code>src/doom.ts</code></td><td>Checks every few ticks who can no longer walk clear of a blast, with the CPUs' danger map; for the screen only.</td></tr>
     <tr><td>What is remembered</td><td><code>src/settings.ts</code></td><td>The join screen and sound off or on, as text, each piece checked on its way back in. <code>main.ts</code> keeps the text in localStorage, under <code>boomyard.settings</code>.</td></tr>
     <tr><td>Drawing</td><td><code>src/render/</code></td><td>Reads the world and draws it; turns events into sparks and labels. Never changes the game.</td></tr>
@@ -1231,9 +1271,9 @@
     jinx and where scattered pickups land. Each CPU has its own generator, seeded from the
     round's. <code>?seed=7</code> in the address replays one arena.</li>
     <li><b>One file.</b> The build inlines the script, the sprite sheets and the sound into
-    <code>out/index.html</code>, 894 kB (about 167 kB of it is everything but the sound). It makes
+    <code>out/index.html</code>, 899 kB (about 172 kB of it is everything but the sound). It makes
     no network request when it runs.</li>
-    <li><b>Checks.</b> <code>make test</code>: 172 tests of the rules, the flop, capture the flag, the
+    <li><b>Checks.</b> <code>make test</code>: 188 tests of the rules, the flop, capture the flag, the
     join screen, what is remembered, the CPUs and who looks doomed, several hundred CPU rounds among them, in
     about half a minute.
     <code>make soak</code>: 5000 battle rounds. <code>make smoke</code>: plays the built page
@@ -1241,7 +1281,7 @@
     page opened again to find the join screen as it was left, four
     CPUs, the closing arena, time up, then capture the flag with a jump, a knock-out and
     return, sudden death and a capture, then cuff mode and its chain lengths, jinx football,
-    shield cover, a doomed player and each jinx's look - checks that
+    shield cover, a doomed player, each jinx's look and the dunce cap, worn into the next round and knocked off - checks that
     every sound decodes, and saves screenshots. The pictures on this page are those, at the game's own 256 x 240.</li>
   </ul>
 </section>

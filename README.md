@@ -57,6 +57,10 @@ Each **jinx** shows: Slow drags an iron ball on a chain, Hasty runs with speed l
 bombs fall out of a Dropsy poncho, Weak's bombs stay small, and with No bombs the bomb
 button lets a moth out.
 
+Knock yourself out (or a team-mate) with your own blast and you wear the match's one
+**dunce cap**, into the next round, until somebody else blunders, your blast gets a rival,
+or you take a round.
+
 <kbd>M</kbd> mutes. The join screen comes back as you left it, and so does mute: the
 browser keeps them (in localStorage).
 
@@ -74,7 +78,7 @@ The join screen's MUTATORS page switches rules on for a whole match. **Cuff mode
 each team's players together. **Chain length** says how many tiles apart a chain allows,
 from 1 to 8 (4 to begin with), in cuff mode and for the cuffs pickup. **Random events** (on to
 begin with) can surprise you: two capture-the-flag matches in a hundred with a team of two
-turn out to be in cuff mode.
+turn out to be in cuff mode. **Dunce cap** (on to begin with) is the travelling dunce cap.
 
 ### Capture the flag
 
@@ -97,6 +101,7 @@ Add these to the page's address to skip the menus:
 | `&mode=ctf&teams=0101` | capture the flag, and who is with whom |
 | `&cuffs=1` | cuff mode |
 | `&event=cuffs` / `&events=0` | the cuff mode random event for certain / no random events |
+| `&cap=0` | no dunce cap |
 | `?seed=7` | a fixed arena |
 
 ## How it is made

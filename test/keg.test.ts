@@ -57,7 +57,7 @@ test('powder keg: in BUILD a bomb is laid unlit - grey, the fuse standing still 
   const w = kegWorld();
   run(w, 1);
   assert.equal(buildLeft(w), TUNING.kegBuildTicks, 'BUILD from the first tick anyone can move');
-  assert.equal(kegBlastIn(w), 10 * TICK_HZ, 'ten seconds to the blast');
+  assert.equal(kegBlastIn(w), 9 * TICK_HZ, 'nine seconds to the blast');
   assert.ok(mayLay(w));
   run(w, 1, [BOMB]);
   const bomb = w.bombs[0]!;
@@ -76,10 +76,10 @@ test('powder keg: in BUILD a bomb is laid unlit - grey, the fuse standing still 
   assert.equal(w.bombs.length, 1);
 });
 
-test('powder keg: after 7 s of BUILD every bomb is lit in the same tick, the fuse is counted 3, 2, 1, and right after the 1 they all go off together', () => {
-  assert.equal(TUNING.kegBuildTicks, 7 * TICK_HZ);
+test('powder keg: after 6 s of BUILD every bomb is lit in the same tick, the fuse is counted 3, 2, 1, and right after the 1 they all go off together', () => {
+  assert.equal(TUNING.kegBuildTicks, 6 * TICK_HZ);
   assert.equal(TUNING.kegFuseTicks, 3 * TICK_HZ, 'the count is the fuse');
-  assert.equal(KEG_CYCLE, 12 * TICK_HZ, '12 s from one blast to the next');
+  assert.equal(KEG_CYCLE, 11 * TICK_HZ, '11 s from one blast to the next');
   const w = kegWorld();
   put(w, 0, 3, 5);
   put(w, 1, 11, 9);

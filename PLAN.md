@@ -109,8 +109,8 @@ design of what is still to come. This file is the order of work.
   is drawn by rule after the suggestion's own drawing; the scratch, the tick and the pomf
   are new sounds from the sound service, unheard.
 - **Powder keg** (7 December, suggestion 97, the third entry on MODE): a battle in turns of
-  BUILD 7 s, then every bomb lit at once with a 3 s fuse counted out loud - 3 as they light,
-  2, 1 - the blast right after the 1, and 2 s of rest: 12 s from one blast to the next. The
+  BUILD 6 s, then every bomb lit at once with a 3 s fuse counted out loud - 3 as they light,
+  2, 1 - the blast right after the 1, and 2 s of rest: 11 s from one blast to the next (the seconds to the blast start on 9). The
   count being the fuse is your change (the suggestion had 10 s of BUILD with the count in
   it, then LIGHT! and a 2 s fuse: 14 s). Bombs are laid only in BUILD, grey and unlit, the
   fuse standing still (kick them about). The seconds to the blast show left of the clock,

@@ -912,14 +912,15 @@
   unlit, and all go off together. Battle rules otherwise - teams, "HURRY!", the closing
   arena or stop the music, time up.</p>
   <div class="flow">
-    <div><b>BUILD, 7 s</b><small>Bombs can be laid: grey, no spark, the fuse standing still. Kick them about.</small></div>
+    <div><b>BUILD, 6 s</b><small>Bombs can be laid: grey, no spark, the fuse standing still. Kick them about.</small></div>
     <div><b>3</b><small>Every bomb on the field is lit in the same tick, with 3 s to go. The tune gives way to a fuse hiss.</small></div>
     <div><b>2, 1</b><small>The fuse counted out loud, up big, a beep a second.</small></div>
     <div><b>The blast</b><small>Right after the 1: all at once.</small></div>
-    <div><b>Rest, 2 s</b><small>No bombs. Then BUILD again: 12 s from one blast to the next.</small></div>
+    <div><b>Rest, 2 s</b><small>No bombs. Then BUILD again: 11 s from one blast to the next.</small></div>
   </div>
-  <p>The count is the fuse, at the owner's wish: in the suggestion 3, 2, 1 came at the end
-  of ten seconds of BUILD, then LIGHT! and a 2 s fuse after it, 14 s a turn.</p>
+  <p>The count is the fuse, and BUILD is 6 s so that the seconds to the blast start on 9,
+  both at the owner's wish: in the suggestion 3, 2, 1 came at the end of ten seconds of
+  BUILD, then LIGHT! and a 2 s fuse after it, 14 s a turn.</p>
   <ul>
     <li><b>The kit:</b> everyone starts with three bombs, the usual two-tile blast and the
     Kick. Under the crates the Kick, the Mitt and the remote are one more bomb each instead,
@@ -929,13 +930,13 @@
     included). So every bomb goes off on the same tick, and crates burn only then: the
     pickups come out in bursts, during the rest.</li>
     <li>The seconds to the blast show left of the clock: grey like an unlit bomb while bombs
-    can still be laid (10 to 4), gold once they are lit (3, 2, 1) - and those three come up
+    can still be laid (9 to 4), gold once they are lit (3, 2, 1) - and those three come up
     big in the middle too.</li>
     <li>A blast that reaches an unlit bomb sets it off, as it would any bomb - though in
     BUILD there is seldom a blast about.</li>
   </ul>
   <div class="figs">
-    <figure><img class="shot" src="img/keg-build.png" width="256" height="240" alt="BUILD, six seconds to the blast shown by the clock: grey unlit bombs by three of the players.">
+    <figure><img class="shot" src="img/keg-build.png" width="256" height="240" alt="BUILD, five seconds to the blast shown by the clock: grey unlit bombs by three of the players.">
       <figcaption>BUILD: grey bombs, no sparks; the seconds to the blast by the clock.</figcaption></figure>
     <figure><img class="shot" src="img/keg-light.png" width="256" height="240" alt="A big gold 3 over the arena; every bomb lit, sparks flying from the fuses.">
       <figcaption>"3": every fuse at once.</figcaption></figure>
@@ -997,10 +998,10 @@
   <p><b>Powder keg:</b> an unlit bomb goes off, as a CPU reckons it, when the bombs are due
   to be lit - which the status bar shows everyone - and the fuse after that, so the danger
   map, fleeing and the trapping bomb need nothing new; it lays bombs only in BUILD, and still
-  never kicks on purpose. In 40 rounds of four level-4 CPUs: 2589 bombs laid and 127
-  knock-outs, 35 of them by a CPU's own blast - a little under the share of a battle (43 in
-  123 over 40 battle rounds), and mostly at a blast after "HURRY!", with the arena closing
-  in. 7 of the 40 were drawn.</p>
+  never kicks on purpose. In 40 rounds of four level-4 CPUs: 2951 bombs laid and 131
+  knock-outs, 29 of them by a CPU's own blast - under the share of a battle (43 in 123 over
+  40 battle rounds), and mostly at a blast after "HURRY!", with the arena closing in. 11 of
+  the 40 were drawn.</p>
   <h3>Levels</h3>
   <p>One level for all CPUs, chosen on the join screen: <b>1 to 4, starting on 2</b>. Level 4
   is everything above; the lower levels take things away.</p>
@@ -1396,7 +1397,7 @@
     <li><b>The second keyboard set.</b> I J K L and Q W E R were chosen to keep clear of
     player one's hands; nobody has sat two people at it yet.</li>
     <li><b>Stop the music and powder keg</b> are built to their suggestions' numbers and
-    nobody has played them yet. Are 4 s of silence and 7 s of BUILD the right lengths? With
+    nobody has played them yet. Are 4 s of silence and 6 s of BUILD the right lengths? With
     many crates still standing a cushion can be out of reach for a player boxed in: should
     the music wait until the arena is more open?</li>
   </ol>
@@ -1480,7 +1481,7 @@
     <tr><td>Stop the music: the first stop, then the next</td><td class="n">4 to 10 s after "HURRY!", then every 10 to 16 s</td><td><span class="src mine">mine</span> from suggestion 100</td></tr>
     <tr><td>Stop the music: silence before the blocks drop</td><td class="n">4 s</td><td><span class="src mine">mine</span> from suggestion 100</td></tr>
     <tr><td>Stop the music: cushions</td><td class="n">one fewer than standing; none within 3 tiles' walk, one within 8</td><td><span class="src mine">mine</span> from suggestion 100</td></tr>
-    <tr><td>Powder keg: BUILD, the fuse (counted 3, 2, 1), the rest</td><td class="n">7 s, 3 s, 2 s</td><td><span class="src owner">owner</span> that the count is the fuse; the rest <span class="src mine">mine</span> from suggestion 97</td></tr>
+    <tr><td>Powder keg: BUILD, the fuse (counted 3, 2, 1), the rest</td><td class="n">6 s, 3 s, 2 s</td><td><span class="src owner">owner</span> that the count is the fuse, and the 6 s; the rest <span class="src mine">mine</span> from suggestion 97</td></tr>
     <tr><td>Powder keg: to start with</td><td class="n">3 bombs, a blast of 2, the Kick</td><td><span class="src mine">mine</span> from suggestion 97</td></tr>
     <tr><td>Flag: how far a blast sends it</td><td class="n">2 tiles</td><td><span class="src owner">owner</span></td></tr>
     <tr><td>Flag: a jump, a bounce</td><td class="n">40 ticks, 20 ticks</td><td><span class="src mine">mine</span></td></tr>

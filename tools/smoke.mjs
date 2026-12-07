@@ -887,7 +887,7 @@ try {
   check(!dropped.bear && dropped.block === 1 && dropped.cushions === 0, 'the bear, on no cushion, gets a block where it stood; the cushions are gone');
 
   // ---------------------------------------------------------- powder keg
-  // The bear and three CPUs. In BUILD the bear lays a bomb: grey, unlit. After seven seconds
+  // The bear and three CPUs. In BUILD the bear lays a bomb: grey, unlit. After six seconds
   // every bomb is lit at once, the fuse counted 3, 2, 1, and right after the 1 they all go off.
   await open('seed=7&seats=hccc&mode=keg&level=3&events=0');
   const kegStart = await page.evaluate(() => ({ mode: window.game.world.mode, bombs: window.game.world.players.map((p) => p.maxBombs) }));
@@ -898,21 +898,21 @@ try {
   await page.evaluate(() => {
     window.game.world.players[0].pickups.shield = 9;
   });
-  const kegTick = () => (window.game.world.tick - 153) % 720;
+  const kegTick = () => (window.game.world.tick - 153) % 660;
   await until(`(${kegTick})() > 240`, undefined, 10000);
   await shot('keg-build');
-  await until(`(${kegTick})() >= 420`, undefined, 6000);
+  await until(`(${kegTick})() >= 360`, undefined, 6000);
   await sleep(150);
   await shot('keg-light');
   const lit = await page.evaluate(() => window.game.world.bombs.map((b) => b.unlit));
   check(lit.length > 1 && lit.every((u) => !u), `at "3": all ${lit.length} bombs lit at once`);
-  await until(`(${kegTick})() >= 420 + 130`, undefined, 4000);
+  await until(`(${kegTick})() >= 360 + 130`, undefined, 4000);
   await shot('keg-count');
   check(await page.evaluate(() => window.game.world.bombs.length > 1 && window.game.world.flameTtl.every((t) => t === 0)), 'at "1" they are still lit, not gone off');
   await until(() => window.game.world.flameTtl.some((t) => t > 0), undefined, 4000);
   await sleep(80);
   await shot('keg-blast');
-  check(await page.evaluate(() => window.game.world.bombs.length === 0 && (window.game.world.tick - 153) % 720 < 600 + 10), 'and right after the 1 they all go off together');
+  check(await page.evaluate(() => window.game.world.bombs.length === 0 && (window.game.world.tick - 153) % 660 < 540 + 10), 'and right after the 1 they all go off together');
 
   // ------------------------------------------------------------------ fast forward
   // The bear alone against two CPUs, and out: the CPUs fight on. A button held while going

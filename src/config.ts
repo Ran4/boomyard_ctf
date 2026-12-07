@@ -242,14 +242,15 @@ export const TUNING = {
    * standing still, but kicked about as ever); then every bomb on the field is lit in the
    * same tick, with `kegFuseTicks` to go, counted out loud - 3 as they light, 2, 1 - and
    * right after the 1 they all go off together; then `kegRestTicks` after the blast before
-   * the next BUILD: 12 s a turn. No bombs are laid but in BUILD. Everyone starts with
+   * the next BUILD: 11 s a turn. No bombs are laid but in BUILD. Everyone starts with
    * `kegStartBombs` bombs, the usual blast and the Kick; under the crates the Kick, the Mitt
    * and the remote are one more bomb each instead, so no bomb is ever in the air. "HURRY!"
    * as in a battle. From suggestion 97 of `features/100_suggestions.html`, but the count is
    * the fuse (the owner's wish: there it came before LIGHT!, and a 2 s fuse after it, 14 s a
-   * turn). The rest is mine, as the suggestion has it.
+   * turn). And 6 s of BUILD, so that the seconds to the blast start on 9: the owner's too.
+   * The rest is mine, as the suggestion has it.
    */
-  kegBuildTicks: 420,
+  kegBuildTicks: 360,
   kegFuseTicks: 180,
   kegRestTicks: 120,
   kegStartBombs: 3,

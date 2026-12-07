@@ -78,7 +78,7 @@ sitting on one.
 
 ### Powder keg
 
-A battle in turns of 12 seconds: seven of BUILD, when bombs are laid grey and unlit and can
+A battle in turns of 11 seconds: six of BUILD, when bombs are laid grey and unlit and can
 be kicked about; then every fuse on the field is lit in the same tick and counted out loud -
 3, 2, 1 - and right after the 1 the lot goes off. Two seconds' rest, and BUILD again. Everyone starts with three bombs and the Kick; under the crates there
 are more bombs instead of kicks, mitts and remotes.

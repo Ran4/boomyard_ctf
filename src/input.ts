@@ -81,6 +81,8 @@ export interface Controls {
   poll(): void;
   /** Input for the next tick, by seat; undefined for seats without a human. Presses are reported once. */
   take(seats: readonly SeatKind[]): (PlayerInput | undefined)[];
+  /** By seat: one of the four buttons is held down right now (false for seats without a human). */
+  held(seats: readonly SeatKind[]): boolean[];
   /** Presses for the join screen since the last call, from every device. */
   takeMenu(): MenuPress[];
   /** Forget presses that have not been taken yet. */
@@ -97,6 +99,15 @@ export function createControls(target: Window): Controls {
   const padStart = new Array<boolean>(MAX_PADS).fill(false);
   let connected: number[] = [];
   let menu: MenuPress[] = [];
+
+  /** By seat: the keyboard set and gamepad it plays with (none for seats without a human). */
+  const devicesBySeat = (seats: readonly SeatKind[]): Device[][] =>
+    assignControls(seats, connected).map((c) => {
+      const devices: Device[] = [];
+      if (c?.keys != null) devices.push(keyboards[c.keys]!);
+      if (c?.pad != null) devices.push(gamepads[c.pad]!);
+      return devices;
+    });
 
   const controls: Controls = {
     poll() {
@@ -143,16 +154,14 @@ export function createControls(target: Window): Controls {
 
     take(seats) {
       const assigned = assignControls(seats, connected);
+      const bySeat = devicesBySeat(seats);
       const inputs: (PlayerInput | undefined)[] = [];
       for (let seat = 0; seat < SEATS; seat++) {
-        const c = assigned[seat];
-        if (!c) {
+        if (!assigned[seat]) {
           inputs.push(undefined);
           continue;
         }
-        const devices: Device[] = [];
-        if (c.keys !== null) devices.push(keyboards[c.keys]!);
-        if (c.pad !== null) devices.push(gamepads[c.pad]!);
+        const devices = bySeat[seat]!;
         const dirs: Dir[] = [];
         for (const d of devices) for (const dir of d.dirs) if (!dirs.includes(dir)) dirs.push(dir);
         inputs.push({
@@ -165,6 +174,10 @@ export function createControls(target: Window): Controls {
       }
       controls.clearPresses();
       return inputs;
+    },
+
+    held(seats) {
+      return devicesBySeat(seats).map((devices) => devices.some((d) => d.down.some(Boolean)));
     },
 
     takeMenu() {

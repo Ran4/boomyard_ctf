@@ -376,6 +376,17 @@ export const DOOM = {
   inARow: 2,
 };
 
+/**
+ * Fast forward: once every human is out for good and the CPUs fight on, the round runs
+ * `speed` times as fast while a human holds a button down. The owner's 3, and the holding.
+ * For the first `afterTicks` after the last human went down a held button does not count:
+ * that is the bomb button mashed while being knocked out, not a wish to watch less. Mine.
+ */
+export const FAST_FORWARD = {
+  speed: 3,
+  afterTicks: 30,
+};
+
 /** Number of seats. Each is off, a human or a CPU player. */
 export const SEATS = 4;
 

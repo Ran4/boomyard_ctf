@@ -3,7 +3,7 @@
 // kick, mitt, the flop); then the page opened again, to see that the join screen and sound off are
 // remembered; then four CPU players, the arena closing in and the clock running out; then
 // capture the flag: a jump, a knock-out and return, sudden death, a capture; then cuff mode
-// as a random event.
+// as a random event; and further on, fast forward (a button held once the last human is out).
 // Saves screenshots to out/shots/ and exits non-zero if anything is off.
 //
 //   make smoke            (CHROME=/path/to/chrome to pick another browser)
@@ -801,6 +801,42 @@ try {
   await sleep(250);
   await shot('cap-off');
   check(await page.evaluate(() => !window.game.world.players[1].alive && window.game.world.cap === -1), 'its blast gets the duck, a rival: the cap comes off');
+
+  // ------------------------------------------------------------------ fast forward
+  // The bear alone against two CPUs, and out: the CPUs fight on. A button held while going
+  // down does nothing; held a moment later, the round runs three times as fast, "X3" by
+  // the clock, and at its own pace again once it is let go.
+  await open('seed=7&seats=hcc&events=0&level=1');
+  await started();
+  await page.evaluate(() => {
+    const w = window.game.world;
+    const p = w.players[0];
+    w.flameTtl[Math.floor(p.y / 256) * 17 + Math.floor(p.x / 256)] = 3;
+  });
+  await until(() => !window.game.world.players[0].alive, undefined, 1000);
+  await page.keyboard.down('KeyZ');
+  await sleep(100);
+  check((await page.evaluate(() => window.game.speed)) === 1, 'the last human out: a button held while going down does not fast-forward');
+  await page.keyboard.up('KeyZ');
+  await sleep(600);
+  const ticksIn = async (ms) => {
+    const from = await page.evaluate(() => window.game.world.tick);
+    await sleep(ms);
+    return (await page.evaluate(() => window.game.world.tick)) - from;
+  };
+  const atOwnPace = await ticksIn(600);
+  await page.keyboard.down('KeyX');
+  await sleep(100);
+  const fast = await page.evaluate(() => ({ speed: window.game.speed, phase: window.game.world.phase }));
+  check(fast.speed === 3 && fast.phase === 'playing', 'a button held a moment later: the round at 3x');
+  const fastForwarded = await ticksIn(600);
+  await shot('fast-forward');
+  check(fastForwarded >= 2 * atOwnPace, `the clock runs faster while it is held (${atOwnPace} ticks, then ${fastForwarded}, in 0.6 s)`);
+  await page.keyboard.up('KeyX');
+  await sleep(100);
+  const letGo = await page.evaluate(() => window.game.speed);
+  const afterwards = await ticksIn(600);
+  check(letGo === 1 && afterwards * 2 <= fastForwarded, `let go: at its own pace again (${afterwards} ticks in 0.6 s)`);
 } finally {
   await browser.close();
 }

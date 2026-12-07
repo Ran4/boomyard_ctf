@@ -966,6 +966,14 @@
     face and a score for each team, "FIRST TO n". "PRESS ANY KEY" appears after two seconds;
     until then a press does nothing, so mashing the bomb key cannot skip the score. One
     jingle goes with it: match won, flag captured, round won, or a draw.</li>
+    <li><b>Fast forward</b> (the owner's): once the last human is out and the CPUs fight on
+    without them, the round runs three times as fast for as long as a human holds one of the
+    four buttons down, with "X3" in gold right of the clock; let go, and it is back at its own
+    pace. For the first half second after the last human went down a held button does not
+    count, so the bomb button mashed while going down does not set it off. In capture the
+    flag a human coming back keeps the round at its own pace; in sudden death nobody comes
+    back, so it can. Only the clock feeding the simulation runs faster: the world never knows
+    (<code>src/fastforward.ts</code>).</li>
   </ul>
   <p class="note">The strip that showed player one's pickups in the first slice is gone:
   there is no room for four of them at 256 px. Whether players need to see what they hold -
@@ -1327,6 +1335,7 @@
     <tr><td>Jinx: catching distance</td><td class="n">15 px</td><td><span class="src measured">measured</span></td></tr>
     <tr><td>Jinx football: how far, a jump, a bounce</td><td class="n">2 tiles, 24 ticks, 12 ticks</td><td><span class="src mine">mine</span> suggestion 25's numbers</td></tr>
     <tr><td>Doomed: a check, how many running</td><td class="n">every 4 ticks, 2</td><td><span class="src mine">mine</span> suggestion 61's numbers</td></tr>
+    <tr><td>Fast forward: how fast, a held button not counted after the last human is out</td><td class="n">3 times; 30 ticks</td><td><span class="src owner">owner</span> the 3 <span class="src mine">mine</span> the 30 ticks</td></tr>
     <tr><td>"READY" before anyone can move</td><td class="n">152 ticks</td><td><span class="src measured">measured</span></td></tr>
     <tr><td>Knocked-out animation</td><td class="n">118 ticks</td><td><span class="src measured">measured</span> the angel is the owner's</td></tr>
     <tr><td>Round ends after the deciding knock-out</td><td class="n">130 ticks</td><td><span class="src owner">owner</span> measured: 256</td></tr>

@@ -581,7 +581,8 @@ export class Renderer {
    * @param blend  how far we are between the previous tick and the current one, 0..1
    * @param time   seconds, for effects that are not tied to the simulation
    */
-  draw(w: World, match: Match, doomed: readonly boolean[], blend: number, time: number): void {
+  /** `speed`: 1, or more while the round is fast-forwarded (marked in the status bar). */
+  draw(w: World, match: Match, doomed: readonly boolean[], blend: number, time: number, speed = 1): void {
     const dt = Math.min(0.05, Math.max(0, time - this.lastTime));
     this.lastTime = time;
     this.frame++;
@@ -644,7 +645,7 @@ export class Renderer {
     this.drawLonelyFlag(w, blend);
     g.restore();
 
-    this.drawHud(w, match);
+    this.drawHud(w, match, speed);
     const centreY = HUD_H + (SCREEN_H - HUD_H) / 2 - 7;
     if (!hasStarted(w)) {
       // Nobody can move yet.
@@ -1382,8 +1383,8 @@ export class Renderer {
     }
   }
 
-  /** Faces with their team's rounds won, two either side of the clock. */
-  private drawHud(w: World, match: Match): void {
+  /** Faces with their team's rounds won, two either side of the clock; "X3" right of it in fast forward. */
+  private drawHud(w: World, match: Match, speed: number): void {
     const g = this.g;
     g.fillStyle = HUD_BG;
     g.fillRect(0, 0, SCREEN_W, HUD_H);
@@ -1412,6 +1413,7 @@ export class Renderer {
     const text = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
     const closing = isClosingIn(w) || w.clock === 0;
     if (!closing || this.frame % 30 < 20) drawTextCentred(g, text, SCREEN_W / 2, 5, closing || seconds <= 10 ? RED : '#ffffff');
+    if (speed > 1) drawTextCentred(g, `X${speed}`, 162, 5, GOLD);
   }
 
   /** A window on the game screen: dark outline, a coloured frame, a panel inside. */

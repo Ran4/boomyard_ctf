@@ -1,7 +1,8 @@
 import { createAudio } from './audio.ts';
-import { CHAIN_LENGTH_MAX, CHAIN_LENGTH_MIN, SEATS, TICK_HZ, TUNING } from './config.ts';
+import { CHAIN_LENGTH_MAX, CHAIN_LENGTH_MIN, FAST_FORWARD, SEATS, TICK_HZ, TUNING } from './config.ts';
 import { assignControls, controlsLabel } from './controls.ts';
 import { createDoomWatch, watchDoom } from './doom.ts';
+import { fastForward } from './fastforward.ts';
 import { createControls } from './input.ts';
 import { DEFAULT_MUTATORS, carryCap, createMatch, isCuffMode, recordRound } from './match.ts';
 import type { Match, Mutators } from './match.ts';
@@ -72,6 +73,9 @@ async function boot(): Promise<void> {
   let cpus: Cpu[] = [];
   // Who looks doomed (their eyes gone wide): for the screen, kept outside the world.
   let doom = createDoomWatch();
+  // Fast forward: FAST_FORWARD.speed while every human is out and one of them holds a
+  // button down, otherwise 1 (src/fastforward.ts). Decided afresh every frame.
+  let speed = 1;
   let overSince = 0;
   // The title's tune, for when sound is allowed; a round started from the address bar changes it.
   audio.music('musicMenu');
@@ -154,7 +158,8 @@ async function boot(): Promise<void> {
   let owed = 0;
   const frame = (now: number): void => {
     controls.poll();
-    owed += Math.min(0.1, (now - last) / 1000);
+    speed = screen === 'round' && fastForward(world, controls.held(match.seats)) ? FAST_FORWARD.speed : 1;
+    owed += Math.min(0.1, (now - last) / 1000) * speed;
     last = now;
 
     if (screen === 'menu') {
@@ -177,7 +182,7 @@ async function boot(): Promise<void> {
       const labels = assignControls(menu.seats, controls.pads()).map((c) => (c ? controlsLabel(c) : null));
       renderer.drawMenu(menu, labels, now / 1000);
     } else {
-      // Fixed 60 Hz simulation, however fast the screen refreshes.
+      // Fixed 60 Hz simulation, however fast the screen refreshes (180 Hz in fast forward).
       while (owed >= TICK) {
         owed -= TICK;
         if (world.phase === 'over') continue;
@@ -203,7 +208,7 @@ async function boot(): Promise<void> {
         }
       }
       // The result window is drawn by the renderer, on the game screen itself.
-      renderer.draw(world, match, doom.doomed, world.phase === 'over' ? 1 : owed / TICK, now / 1000);
+      renderer.draw(world, match, doom.doomed, world.phase === 'over' ? 1 : owed / TICK, now / 1000, speed);
     }
     requestAnimationFrame(frame);
   };
@@ -227,6 +232,10 @@ async function boot(): Promise<void> {
       /** By seat: who looks doomed. */
       get doomed(): readonly boolean[] {
         return doom.doomed;
+      },
+      /** 1, or FAST_FORWARD.speed while the round is fast-forwarded (a button held down). */
+      get speed(): number {
+        return speed;
       },
       /** [decoded, in all]. */
       get sounds(): [number, number] {

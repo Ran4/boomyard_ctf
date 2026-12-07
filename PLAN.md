@@ -9,7 +9,7 @@ in `initial_prompt.md`.
 `docs/gdd.html` is the game design document: the rules as they are, with drawings, and the
 design of what is still to come. This file is the order of work.
 
-## Where it stands (S1 to S7 built, cuffs, the flop, punching players, jinx football, shield cover, doomed eyes, jinx looks, dunce cap)
+## Where it stands (S1 to S7 built, cuffs, the flop, punching players, jinx football, shield cover, doomed eyes, jinx looks, dunce cap, fast forward)
 
 - It opens on a title screen; any key or button goes on to the join screen (and lets the
   browser play sound).
@@ -80,6 +80,13 @@ design of what is still to come. This file is the order of work.
   join screen itself, which is full) and `&cap=0` switch it off. Drawn by rule; the sad
   trombone and party toot are borrowed (the draw jingle and the respawn pop) since the
   sound key is off - say if you want them made.
+- **Fast forward** (7 December, your wish): once the last human is out and the CPUs fight
+  on, the round runs three times as fast while a human holds one of the four buttons down,
+  with "X3" in gold right of the clock; let go and it is back at its own pace. Mine: for the
+  first half second after the last human went down a held button does not count (the bomb
+  button mashed while going down); it works in the wind-down after a deciding knock-out
+  too; in capture the flag it waits until nobody is coming back (sudden death). The music
+  keeps its own pace, and the sound effects come three times as thick.
 - **Battle.** A round opens with "READY"; the last one standing wins it. The clock starts
   at 2:00. At 1:00 "HURRY!" goes up and the outer two rings of the arena fill with wall
   blocks; at 0:00 everyone left is knocked out and nobody wins.

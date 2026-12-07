@@ -1257,13 +1257,12 @@ test('clock: two minutes, counting from the moment players can move', () => {
 /** How many tiles in from the border wall a tile is: 1 for the outermost ring of the arena. */
 const ringOf = (i: number): number => Math.min(i % COLS, Math.floor(i / COLS), COLS - 1 - (i % COLS), ROWS - 1 - Math.floor(i / COLS));
 
-test('closing in: "HURRY!" with a minute left, then wall blocks drop round the two outer rings, on whatever is there', () => {
+test('closing in: "HURRY!" with a minute left, then wall blocks drop ring by ring, on whatever is there', () => {
   const w = emptyWorld(DUEL);
   const p = w.players[0]!;
-  // Every floor tile of the two outer rings exactly once, the outer ring first, from the top-left.
-  assert.equal(TUNING.closeInRings, 2);
+  // Every floor tile of the arena exactly once, the outer ring first, from the top-left.
   assert.equal(new Set(w.closeOrder).size, w.closeOrder.length);
-  assert.equal(w.closeOrder.length, w.tiles.reduce((n, t, i) => n + (t === FLOOR && ringOf(i) <= 2 ? 1 : 0), 0));
+  assert.equal(w.closeOrder.length, w.tiles.reduce((n, t) => n + (t === FLOOR ? 1 : 0), 0));
   assert.deepEqual(w.closeOrder.slice(0, 3), [idx(1, 1), idx(2, 1), idx(3, 1)]);
   const rings = w.closeOrder.map(ringOf);
   assert.deepEqual(rings, [...rings].sort((a, b) => a - b));
@@ -1309,20 +1308,33 @@ test('closing in: "HURRY!" with a minute left, then wall blocks drop round the t
   assert.deepEqual(w.result, { winner: 1 });
 });
 
-test('closing in: the middle of the arena stays open, and when the clock runs out nobody wins', () => {
+test('closing in: the blocks go on to the very last tile of the arena, well before time up', () => {
+  // Both players on the last tile of the spiral: the middle of the middle row's right end.
+  const w = emptyWorld(DUEL);
+  const last = w.closeOrder[w.closeOrder.length - 1]!;
+  assert.equal(last, idx(9, 7));
+  place(w, 9, 7);
+  place(w, 9, 7, 1);
+  w.players[0]!.pickups.shield = 1;
+  w.clock = TUNING.closeInAtSeconds * TICK_HZ + 1;
+  runUntil(w, NO_INPUT, () => w.closeNext === w.closeOrder.length - 1, TUNING.closeInDelayTicks + w.closeOrder.length * TUNING.closeInTicksPerTile);
+  // Everything but that one tile is wall now; both still stand on it.
+  w.tiles.forEach((t, i) => assert.equal(t, i === last ? FLOOR : WALL));
+  assert.ok(w.players.every((q) => q.alive) && w.phase === 'playing');
+  assert.ok(w.clock > 10 * TICK_HZ, `with time still on the clock (${(w.clock / TICK_HZ).toFixed(1)} s)`);
+  // The last block takes them both, shield or no shield: nobody wins.
+  run(w, TUNING.closeInTicksPerTile);
+  assert.equal(w.tiles[last], WALL);
+  assert.ok(w.players.every((q) => !q.alive));
+  run(w, TUNING.roundEndDelayTicks);
+  assert.deepEqual(w.result, { winner: null });
+});
+
+test('closing in: when the clock runs out nobody wins', () => {
   const w = emptyWorld(DUEL);
   place(w, 7, 7);
   place(w, 9, 7, 1);
   w.players[0]!.pickups.shield = 1;
-  w.clock = TUNING.closeInAtSeconds * TICK_HZ + 1;
-  runUntil(w, NO_INPUT, () => w.closeNext === w.closeOrder.length, TUNING.closeInDelayTicks + 80 * TUNING.closeInTicksPerTile);
-  w.tiles.forEach((t, i) => {
-    if (ringOf(i) <= 2) assert.equal(t, WALL);
-    else assert.equal(t, i % COLS % 2 === 0 && Math.floor(i / COLS) % 2 === 0 ? WALL : FLOOR);
-  });
-  assert.equal(w.phase, 'playing');
-  assert.ok(w.clock > 30 * TICK_HZ, 'with time still on the clock');
-
   w.clock = 2;
   run(w, 1);
   assert.ok(w.players.every((q) => q.alive));

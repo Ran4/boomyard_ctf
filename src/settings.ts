@@ -1,12 +1,12 @@
 /**
  * What is remembered between visits: the join screen as it was left (seats, mode, teams,
- * CPU level, rounds to win, and the mutators page) and whether the sound is off. Pure text
+ * hurry, CPU level, rounds to win, and the mutators page) and whether the sound is off. Pure text
  * in and out; `main.ts` keeps it in the browser's localStorage, written whenever one of
  * them changes.
  */
 
 import { CHAIN_LENGTH_MAX, CHAIN_LENGTH_MIN, SEATS } from './config.ts';
-import { MAX_LEVEL, MAX_ROUNDS, MIN_LEVEL, MIN_ROUNDS, MODES, SEAT_CHOICES, TEAM_SETS, teamGroups } from './menu.ts';
+import { HURRIES, MAX_LEVEL, MAX_ROUNDS, MIN_LEVEL, MIN_ROUNDS, MODES, SEAT_CHOICES, TEAM_SETS, teamGroups } from './menu.ts';
 import type { Menu } from './menu.ts';
 
 /** The name it is stored under. Pages opened from disk can share one store, hence the game's name in it. */
@@ -19,6 +19,7 @@ export function settingsText(menu: Menu, muted: boolean): string {
     mode: menu.mode,
     // The groups themselves and not the place in the list, which may be reordered one day.
     teams: teamGroups(menu),
+    hurry: menu.hurry,
     cpuLevel: menu.cpuLevel,
     roundsToWin: menu.roundsToWin,
     mutators: menu.mutators,
@@ -43,7 +44,7 @@ export function restoreSettings(menu: Menu, text: string | null): boolean {
     return false;
   }
 
-  const { seats, mode, teams, cpuLevel, roundsToWin, mutators, muted } = stored;
+  const { seats, mode, teams, hurry, cpuLevel, roundsToWin, mutators, muted } = stored;
   if (Array.isArray(seats)) {
     for (let seat = 0; seat < SEATS; seat++) {
       const kind = SEAT_CHOICES.find((choice) => choice === seats[seat]);
@@ -56,6 +57,8 @@ export function restoreSettings(menu: Menu, text: string | null): boolean {
     const set = TEAM_SETS.findIndex((s) => s.groups.length === teams.length && s.groups.every((group, seat) => group === teams[seat]));
     if (set >= 0) menu.teams = set;
   }
+  const storedHurry = HURRIES.find((h) => h === hurry);
+  if (storedHurry) menu.hurry = storedHurry;
   if (whole(cpuLevel, MIN_LEVEL, MAX_LEVEL)) menu.cpuLevel = cpuLevel;
   if (whole(roundsToWin, MIN_ROUNDS, MAX_ROUNDS)) menu.roundsToWin = roundsToWin;
   if (typeof mutators === 'object' && mutators !== null) {

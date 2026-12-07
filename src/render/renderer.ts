@@ -8,6 +8,8 @@ import { CHAIN_LENGTH_MAX, CHAIN_LENGTH_MIN, COLS, JINX_LABELS, ROWS, SEATS, TIC
 import { isCuffMode } from '../match.ts';
 import type { Match } from '../match.ts';
 import {
+  HURRIES,
+  HURRY_LABELS,
   MAX_LEVEL,
   MAX_ROUNDS,
   MIN_LEVEL,
@@ -19,6 +21,7 @@ import {
   MUT_CHAIN,
   MUT_CUFFS,
   MUT_EVENTS,
+  ROW_HURRY,
   ROW_LEVEL,
   ROW_MODE,
   ROW_MUTATORS,
@@ -29,11 +32,33 @@ import {
   SEAT_CHOICE_LABELS,
   TEAM_SETS,
   canStart,
+  hasHurry,
   mutatorsLabel,
   teamOfSeat,
 } from '../menu.ts';
 import type { Menu } from '../menu.ts';
-import { CRATE, DOWN, DX, DY, FLOOR, JINX, LEFT, RIGHT, UP, WALL, hasStarted, idx, isClosingIn, isDazed, isFlopping, playerInSeat } from '../sim/world.ts';
+import {
+  CRATE,
+  DOWN,
+  DX,
+  DY,
+  FLOOR,
+  JINX,
+  LEFT,
+  RIGHT,
+  UP,
+  WALL,
+  cushionAt,
+  hasStarted,
+  idx,
+  isClosingIn,
+  isDazed,
+  isFlopping,
+  isLit,
+  isSitting,
+  kegBlastIn,
+  playerInSeat,
+} from '../sim/world.ts';
 import type { Bomb, Dir, Flag, FlyingJinx, GameEvent, Player, World } from '../sim/world.ts';
 import { drawPlainText, drawText, drawTextCentred, textWidth } from './font.ts';
 import {
@@ -48,6 +73,7 @@ import {
   CAP_H,
   CAP_SMALL_W,
   CAP_W,
+  CUSHION_LIFT,
   FLAG_H,
   FLAG_POLE_X,
   FLAG_W,
@@ -173,6 +199,10 @@ const CAP_TUMBLE_SECONDS = 1.6;
 const CAP_TURN_SECONDS = 0.07;
 /** How long "HURRY!" and "TIME UP!" stay up, in frames. Measured for the first: about 193. */
 const BANNER_FRAMES = 193;
+/** Powder keg: how long each second of the fuse (3, 2, 1) stays up big, in frames. */
+const COUNT_FRAMES = 50;
+/** Stop the music: the cushions' pink, for "SIT!". */
+const PINK = '#f070b8';
 /**
  * Seconds the result window is up before "PRESS ANY KEY" appears; until then a press does
  * nothing, so a player still mashing the bomb key cannot skip past the score.
@@ -287,6 +317,10 @@ export class Renderer {
   private banner = '';
   private bannerColour = RED;
   private bannerFrames = 0;
+  /** Powder keg: the count of the fuse (3, 2, 1) up big in the middle, its colour, and the frames it has left. */
+  private count = '';
+  private countColour = '#ffffff';
+  private countFrames = 0;
   /** When the result window went up, in seconds, or -1 while there is none. */
   private resultAt = -1;
   /** Capture the flag: the tick the flag was left alone (-1 if it is not), and what it is saying. */
@@ -336,6 +370,7 @@ export class Renderer {
     this.particles.length = 0;
     this.floaters.length = 0;
     this.bannerFrames = 0;
+    this.countFrames = 0;
     this.resultAt = -1;
     this.aloneSince = -1;
     this.angelLinks.length = 0;
@@ -382,6 +417,12 @@ export class Renderer {
     this.banner = text;
     this.bannerColour = colour;
     this.bannerFrames = BANNER_FRAMES;
+  }
+
+  private showCount(text: string, colour: string): void {
+    this.count = text;
+    this.countColour = colour;
+    this.countFrames = COUNT_FRAMES;
   }
 
   private handleEvent(w: World, e: GameEvent): void {
@@ -463,6 +504,22 @@ export class Renderer {
       case 'hurry':
         this.say('HURRY!');
         break;
+      case 'musicStop':
+        // The cushions come down in a puff of feathers.
+        this.say('SIT!', PINK);
+        for (const c of w.cushions) this.burst((c.tile % COLS) * T + T / 2, Math.floor(c.tile / COLS) * T + T / 2, 8, 45, 0.4, ['#ffffff', '#ffd8ec', PINK], 1, 120);
+        break;
+      case 'cushionTaken':
+        // Pomf.
+        this.burst(cx, cy + 4, 6, 35, 0.3, ['#ffffff', '#ffd8ec'], 1, -20);
+        break;
+      case 'kegCount':
+        this.showCount(String(e.left), GOLD);
+        break;
+      case 'kegLight':
+        // Every fuse catches at once (and "3" goes up with it).
+        for (const b of w.bombs) this.burst(b.x / SUB + 4, b.y / SUB - 9, 5, 40, 0.3, ['#ffffff', '#f8e060', '#f8a030'], 1, 60);
+        break;
       case 'timeUp':
         this.say('TIME UP!');
         break;
@@ -541,6 +598,8 @@ export class Renderer {
       case 'jinxOver':
       case 'roundOver':
       case 'chainTaut':
+      case 'cushionFreed':
+      case 'musicOn':
         break;
       default:
         e satisfies never;
@@ -600,6 +659,7 @@ export class Renderer {
     g.drawImage(this.background, 0, 0);
     this.drawGoals(w);
     this.drawTiles(w);
+    this.drawCushions(w);
     this.drawFlames(w);
     this.drawChains(w, blend);
 
@@ -613,7 +673,14 @@ export class Renderer {
     for (const b of w.bombs) {
       // A bomb falling out of a jinxed poncho goes in front of whoever dropped it.
       const y = Math.floor((b.prevY + (b.y - b.prevY) * blend) / SUB) + (b.state === 'air' || this.isDropping(b) ? T : 0);
-      things.push({ y, draw: () => this.drawBomb(b, blend) });
+      const seat = this.bombLift(w, b) > 0 ? idx(b.tx, b.ty) : -1;
+      things.push({
+        y,
+        draw: () => {
+          this.drawBomb(w, b, blend);
+          if (seat >= 0) this.drawCushionFront(seat);
+        },
+      });
     }
     for (const j of w.jinxes) {
       const y = Math.floor((j.prevY + (j.y - j.prevY) * blend) / SUB) + T;
@@ -626,6 +693,9 @@ export class Renderer {
         draw: () => {
           this.drawPlayer(w, p, doomed[p.id] === true, blend);
           this.drawWornCap(w, p, blend);
+          // Sitting on a cushion: its front edge over the feet.
+          const seat = p.alive ? w.cushions.find((c) => c.holder === p.id) : undefined;
+          if (seat) this.drawCushionFront(seat.tile);
         },
       });
       // Slow: the iron ball, on the ground behind - or in front of - the player.
@@ -636,6 +706,7 @@ export class Renderer {
     for (const t of things) t.draw();
 
     this.drawFallingBlock(w);
+    this.drawStopBlocks(w);
     this.drawParticles(dt);
     this.drawSweat(dt);
     this.drawCapHop(w, blend, dt);
@@ -660,6 +731,12 @@ export class Renderer {
     if (this.bannerFrames > 0) {
       this.bannerFrames--;
       if (w.phase !== 'over' && this.frame % 16 < 10) drawTextCentred(g, this.banner, SCREEN_W / 2, centreY, this.bannerColour, 2);
+    }
+    // Powder keg: the fuse's 3, 2, 1, up big, steady - above a banner that is up at the same time.
+    if (this.countFrames > 0) {
+      this.countFrames--;
+      const y = this.bannerFrames > 0 ? centreY - 24 : centreY;
+      if (w.phase !== 'over') drawTextCentred(g, this.count, SCREEN_W / 2, y, this.countColour, 2);
     }
     if (w.phase === 'over' && w.result) {
       if (this.resultAt < 0) this.resultAt = time;
@@ -839,14 +916,24 @@ export class Renderer {
     // Pulse big, medium, small, medium: a new frame every 16 ticks (measured). A Weak
     // jinx's bomb stays the smallest.
     const frame = this.weakBombs.has(b) ? 2 : [0, 1, 2, 1][(b.age >> 4) & 3]!;
-    const sheet = b.remote ? this.sprites.bombRemote : this.sprites.bomb;
+    const sheet = b.unlit ? this.sprites.bombUnlit : b.remote ? this.sprites.bombRemote : this.sprites.bomb;
     this.g.drawImage(sheet, frame * BOMB_W, 0, BOMB_W, BOMB_H, x - BOMB_W / 2, feet - BOMB_H, BOMB_W, BOMB_H);
   }
 
-  private drawBomb(b: Bomb, blend: number): void {
+  /** Stop the music: how much higher a bomb lying still on a cushion is drawn. */
+  private bombLift(w: World, b: Bomb): number {
+    return w.cushions.length > 0 && b.state === 'ground' && b.slide < 0 && cushionAt(w, idx(b.tx, b.ty)) ? CUSHION_LIFT : 0;
+  }
+
+  /** Stop the music: how much higher a player sitting on a cushion is drawn. */
+  private playerLift(w: World, p: Player): number {
+    return w.cushions.length > 0 && p.alive && w.cushions.some((c) => c.holder === p.id) ? CUSHION_LIFT : 0;
+  }
+
+  private drawBomb(w: World, b: Bomb, blend: number): void {
     const g = this.g;
     let x = Math.floor((b.prevX + (b.x - b.prevX) * blend) / SUB);
-    let y = Math.floor((b.prevY + (b.y - b.prevY) * blend) / SUB);
+    let y = Math.floor((b.prevY + (b.y - b.prevY) * blend) / SUB) - this.bombLift(w, b);
     if (b.state !== 'air') {
       let rise = 0;
       if (this.isDropping(b)) {
@@ -950,12 +1037,39 @@ export class Renderer {
     g.drawImage(this.sprites.tiles, TILE_PILLAR * T, 0, T, T, tx * T, ty * T - (w.closeWait - 1) * BLOCK_FALL, T, T);
   }
 
+  /**
+   * Stop the music: in the last moment of the silence, a wall block on its way down over
+   * everyone not sitting on a cushion, where they stand now.
+   */
+  private drawStopBlocks(w: World): void {
+    if (!isSitting(w) || w.phase !== 'playing' || w.sitTicks > TUNING.closeInTicksPerTile) return;
+    const g = this.g;
+    for (const p of w.players) {
+      if (!p.alive || w.cushions.some((c) => c.holder === p.id)) continue;
+      const tx = Math.floor(p.x / TILE);
+      const ty = Math.floor(p.y / TILE);
+      g.fillStyle = 'rgba(0, 0, 0, 0.3)';
+      g.fillRect(tx * T + 2, ty * T + 2, T - 4, T - 4);
+      g.drawImage(this.sprites.tiles, TILE_PILLAR * T, 0, T, T, tx * T, ty * T - (w.sitTicks - 1) * BLOCK_FALL, T, T);
+    }
+  }
+
+  /** Stop the music: the cushions on the lawn, under everything else. */
+  private drawCushions(w: World): void {
+    for (const c of w.cushions) this.g.drawImage(this.sprites.cushion, 0, 0, T, T, (c.tile % COLS) * T, Math.floor(c.tile / COLS) * T, T, T);
+  }
+
+  /** The front edge of the cushion on tile `i`, over the feet of whoever (or whatever) is on it. */
+  private drawCushionFront(i: number): void {
+    this.g.drawImage(this.sprites.cushion, T, 0, T, T, (i % COLS) * T, Math.floor(i / COLS) * T, T, T);
+  }
+
   /** @param doomed walking can no longer get them clear of a blast: their eyes go wide (and stay so as they are knocked out). */
   private drawPlayer(w: World, p: Player, doomed: boolean, blend: number): void {
     const g = this.g;
     const h = this.sprites.heroH;
     const x = Math.floor((p.prevX + (p.x - p.prevX) * blend) / SUB);
-    const y = Math.floor((p.prevY + (p.y - p.prevY) * blend) / SUB);
+    const y = Math.floor((p.prevY + (p.y - p.prevY) * blend) / SUB) - this.playerLift(w, p);
     const top = y + T / 2 - h; // feet on the bottom edge of the tile
     const look = lookOfPlayer(w, p);
     const who = characterOf(p.id);
@@ -1074,7 +1188,7 @@ export class Renderer {
     const who = characterOf(p.id);
     const tops = this.sprites.heroTop[who]!;
     const x = Math.floor((p.prevX + (p.x - p.prevX) * blend) / SUB);
-    const y = Math.floor((p.prevY + (p.y - p.prevY) * blend) / SUB);
+    const y = Math.floor((p.prevY + (p.y - p.prevY) * blend) / SUB) - this.playerLift(w, p);
     const top = y + T / 2 - this.sprites.heroH;
     if (!p.alive) {
       if (p.deadTicks >= TUNING.deathTicks) return null;
@@ -1411,8 +1525,14 @@ export class Renderer {
     // The clock: whole seconds left, rounded up, so it reads 2:00 until a second has gone.
     const seconds = Math.ceil(w.clock / TICK_HZ);
     const text = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-    const closing = isClosingIn(w) || w.clock === 0;
+    // Red and blinking while the arena closes in, or from "HURRY!" on with stop the music.
+    const hurrying = w.hurry === 'music' && w.mode !== 'ctf' && hasStarted(w) && w.clock <= TUNING.closeInAtSeconds * TICK_HZ;
+    const closing = isClosingIn(w) || hurrying || w.clock === 0;
     if (!closing || this.frame % 30 < 20) drawTextCentred(g, text, SCREEN_W / 2, 5, closing || seconds <= 10 ? RED : '#ffffff');
+    // Powder keg: the seconds to the blast, left of the clock - grey like an unlit bomb while
+    // bombs can be laid, gold once they are lit.
+    const blastIn = kegBlastIn(w);
+    if (blastIn > 0) drawTextCentred(g, String(Math.ceil(blastIn / TICK_HZ)), 98, 5, isLit(w) ? GOLD : '#c0c0c8');
     if (speed > 1) drawTextCentred(g, `X${speed}`, 162, 5, GOLD);
   }
 
@@ -1521,7 +1641,8 @@ export class Renderer {
     }
     drawTextCentred(g, 'BOOMYARD', SCREEN_W / 2, 19, GOLD);
 
-    const pitch = 24;
+    // The seats 22 px apart (24 before the HURRY row came): a plate and the line under it still fit.
+    const pitch = 22;
     const top = 33;
     const choiceX = [66, 96, 144];
     for (let seat = 0; seat < SEATS; seat++) {
@@ -1545,7 +1666,7 @@ export class Renderer {
       });
       if (kind === 'human') {
         const how = controls[seat] ?? null;
-        drawText(g, how ?? 'PLUG IN A GAMEPAD', choiceX[0]!, y + 13, how ? PALE : RED);
+        drawText(g, how ?? 'PLUG IN A GAMEPAD', choiceX[0]!, y + 12, how ? PALE : RED);
       }
     }
 
@@ -1562,18 +1683,22 @@ export class Renderer {
     const modeAt = MODES.indexOf(menu.mode);
     const rowsY = top + SEATS * pitch + 2;
     choice(ROW_MODE, rowsY, 'MODE', MODE_LABELS[menu.mode], 100, modeAt > 0, modeAt < MODES.length - 1);
-    choice(ROW_TEAMS, rowsY + 12, 'TEAMS', TEAM_SETS[menu.teams]!.label, 106, menu.teams > 0, menu.teams < TEAM_SETS.length - 1);
-    choice(ROW_LEVEL, rowsY + 24, 'CPU LEVEL', String(menu.cpuLevel), 166, menu.cpuLevel > MIN_LEVEL, menu.cpuLevel < MAX_LEVEL);
-    choice(ROW_ROUNDS, rowsY + 36, flag ? 'CAPTURES TO WIN' : 'ROUNDS TO WIN', String(menu.roundsToWin), 166, menu.roundsToWin > MIN_ROUNDS, menu.roundsToWin < MAX_ROUNDS);
+    // The rows 11 px apart (12 before the HURRY row came).
+    choice(ROW_TEAMS, rowsY + 11, 'TEAMS', TEAM_SETS[menu.teams]!.label, 106, menu.teams > 0, menu.teams < TEAM_SETS.length - 1);
+    // What "HURRY!" brings: capture the flag has none, and the row is dimmed.
+    const hurryAt = HURRIES.indexOf(menu.hurry);
+    choice(ROW_HURRY, rowsY + 22, 'HURRY', HURRY_LABELS[menu.hurry], 106, hurryAt > 0, hurryAt < HURRIES.length - 1, hasHurry(menu.mode));
+    choice(ROW_LEVEL, rowsY + 33, 'CPU LEVEL', String(menu.cpuLevel), 166, menu.cpuLevel > MIN_LEVEL, menu.cpuLevel < MAX_LEVEL);
+    choice(ROW_ROUNDS, rowsY + 44, flag ? 'CAPTURES TO WIN' : 'ROUNDS TO WIN', String(menu.roundsToWin), 166, menu.roundsToWin > MIN_ROUNDS, menu.roundsToWin < MAX_ROUNDS);
     // The mutators row opens a page of its own.
-    const mutY = rowsY + 48;
+    const mutY = rowsY + 55;
     if (menu.cursor === ROW_MUTATORS && blink) cursor(mutY);
     drawText(g, 'MUTATORS', choiceX[0]!, mutY, menu.cursor === ROW_MUTATORS ? '#ffffff' : PALE);
     const summary = mutatorsLabel(menu);
     drawText(g, summary, 128, mutY, menu.mutators.cuffMode ? GOLD : '#ffffff');
     drawText(g, '>', 132 + textWidth(summary), mutY, PALE);
 
-    const startY = rowsY + 62;
+    const startY = rowsY + 69;
     if (menu.cursor === ROW_START && blink) cursor(startY);
     if (canStart(menu)) drawText(g, 'START', choiceX[0]!, startY, menu.cursor === ROW_START ? GOLD : PALE);
     else drawText(g, flag || menu.teams > 0 ? 'NEEDS TWO TEAMS' : 'NEEDS TWO TO PLAY', choiceX[0]!, startY, RED);

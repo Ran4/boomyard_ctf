@@ -68,9 +68,11 @@ make sound   generate missing sound effects and music
 - **Sound is an echo of the simulation.** `src/audio.ts` plays the events a tick lists; a new
   sound means a new event (or a cue in `main.ts`), never a rule in the simulation. Nobody
   can check a generated sound but the owner, by ear: say so when one is added or changed.
-- **Two modes**, battle and capture the flag (`World.mode`). A team is named by its lowest
+- **Three modes**, battle, capture the flag and powder keg (`World.mode`; powder keg is a
+  battle with bombs laid unlit, see `TUNING.kegBuildTicks`). A team is named by its lowest
   seat, which is also its colour; a battle is everyone alone unless teams are chosen (a team
-  battle). Mutators (cuff mode, the chain's length) and random events are per match
+  battle). What "HURRY!" brings in a battle or powder keg is `RoundSetup.hurry`: the closing
+  arena ('blocks', on to the last tile) or stop the music ('music', cushions). Mutators (cuff mode, the chain's length) and random events are per match
   (`src/match.ts`); the simulation only sees `RoundSetup.cuffMode`, `RoundSetup.cuffReach`
   and, for the travelling dunce cap, `RoundSetup.dunceCap` and `RoundSetup.cap` (who wears
   it as the round opens; `World.cap` as it ends goes back into the match).
@@ -81,7 +83,7 @@ Run `make test` and `make check`, then `make smoke` and look at the screenshots.
 `make run` to verify: it opens a browser window on the owner's screen. `?seats=hcco` in the
 URL skips the title and the join screen (h human, c CPU, o off), `&rounds=2` sets rounds to
 win, `&level=4` the CPU level, `&mode=ctf&teams=0101` capture the flag and who is with
-whom, `&cuffs=1` the cuff mode mutator, `&chain=3` the chain's length, `&event=cuffs` the
+whom, `&mode=keg` powder keg, `&hurry=music` stop the music, `&cuffs=1` the cuff mode mutator, `&chain=3` the chain's length, `&event=cuffs` the
 cuff mode random event for certain, `&events=0` no random events, `&cap=0` no dunce cap,
 and `?seed=7` fixes the arena. A match from the address takes nothing from the remembered settings; `make smoke`
 starts with an empty browser each time.

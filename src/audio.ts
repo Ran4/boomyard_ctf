@@ -12,6 +12,7 @@ import musicBattleUrl from './assets/audio/music_battle.mp3';
 import musicMenuUrl from './assets/audio/music_menu.mp3';
 import blastUrl from './assets/audio/sfx_blast.mp3';
 import bombUrl from './assets/audio/sfx_bomb.mp3';
+import beepUrl from './assets/audio/sfx_beep.mp3';
 import bounceUrl from './assets/audio/sfx_bounce.mp3';
 import captureUrl from './assets/audio/sfx_capture.mp3';
 import clankUrl from './assets/audio/sfx_clank.mp3';
@@ -21,6 +22,7 @@ import drawUrl from './assets/audio/sfx_draw.mp3';
 import flagJumpUrl from './assets/audio/sfx_flag_jump.mp3';
 import flagLandUrl from './assets/audio/sfx_flag_land.mp3';
 import goUrl from './assets/audio/sfx_go.mp3';
+import hissUrl from './assets/audio/sfx_hiss.mp3';
 import hurryUrl from './assets/audio/sfx_hurry.mp3';
 import jinxUrl from './assets/audio/sfx_jinx.mp3';
 import kickUrl from './assets/audio/sfx_kick.mp3';
@@ -30,12 +32,15 @@ import menuMoveUrl from './assets/audio/sfx_menu_move.mp3';
 import menuPickUrl from './assets/audio/sfx_menu_pick.mp3';
 import menuStartUrl from './assets/audio/sfx_menu_start.mp3';
 import pickupUrl from './assets/audio/sfx_pickup.mp3';
+import pomfUrl from './assets/audio/sfx_pomf.mp3';
 import punchUrl from './assets/audio/sfx_punch.mp3';
 import readyUrl from './assets/audio/sfx_ready.mp3';
 import remoteUrl from './assets/audio/sfx_remote.mp3';
 import respawnUrl from './assets/audio/sfx_respawn.mp3';
+import scratchUrl from './assets/audio/sfx_scratch.mp3';
 import shieldUrl from './assets/audio/sfx_shield.mp3';
 import suddenUrl from './assets/audio/sfx_sudden.mp3';
+import tickUrl from './assets/audio/sfx_tick.mp3';
 import timeupUrl from './assets/audio/sfx_timeup.mp3';
 import unlockUrl from './assets/audio/sfx_unlock.mp3';
 import wallUrl from './assets/audio/sfx_wall.mp3';
@@ -43,6 +48,7 @@ import winUrl from './assets/audio/sfx_win.mp3';
 import type { GameEvent } from './sim/world.ts';
 
 const SOUNDS = {
+  beep: beepUrl,
   blast: blastUrl,
   bomb: bombUrl,
   bounce: bounceUrl,
@@ -54,6 +60,7 @@ const SOUNDS = {
   flagJump: flagJumpUrl,
   flagLand: flagLandUrl,
   go: goUrl,
+  hiss: hissUrl,
   hurry: hurryUrl,
   jinx: jinxUrl,
   kick: kickUrl,
@@ -63,12 +70,15 @@ const SOUNDS = {
   menuPick: menuPickUrl,
   menuStart: menuStartUrl,
   pickup: pickupUrl,
+  pomf: pomfUrl,
   punch: punchUrl,
   ready: readyUrl,
   remote: remoteUrl,
   respawn: respawnUrl,
+  scratch: scratchUrl,
   shield: shieldUrl,
   sudden: suddenUrl,
+  tick: tickUrl,
   timeup: timeupUrl,
   unlock: unlockUrl,
   wall: wallUrl,
@@ -334,6 +344,22 @@ export function createAudio(muted = false): Audio {
             audio.play('sudden');
             audio.musicRate(HURRY_RATE);
             break;
+          // Stop the music: a record scratch as the tune stops (main.ts stops it, and ticks
+          // the clock through the silence), and a soft pomf as somebody sits down.
+          case 'musicStop':
+            audio.play('scratch');
+            break;
+          case 'cushionTaken':
+            audio.play('pomf');
+            break;
+          // Powder keg: as the bombs light, the hiss of every fuse burning (main.ts stops the
+          // tune until the blast), and a beep for each second of it counted out loud.
+          case 'kegCount':
+            audio.play('beep');
+            break;
+          case 'kegLight':
+            audio.play('hiss');
+            break;
           case 'timeUp':
             audio.play('timeup');
             break;
@@ -381,6 +407,8 @@ export function createAudio(muted = false): Audio {
           case 'itemDropped':
           case 'jinxOver':
           case 'roundOver':
+          case 'cushionFreed': // getting up makes no sound
+          case 'musicOn': // the tune itself comes back
             break;
           default:
             e satisfies never;

@@ -29,11 +29,22 @@ export const maskBit = (d: Dir): number => 1 << d;
 export type SeatKind = 'off' | 'human' | 'cpu';
 export const DEFAULT_SEATS: readonly SeatKind[] = ['human', 'cpu', 'cpu', 'cpu'];
 
-/** 'battle': last one standing. 'ctf': capture the flag, in teams. */
-export type GameMode = 'battle' | 'ctf';
+/**
+ * 'battle': last one standing. 'ctf': capture the flag, in teams. 'keg': powder keg, a
+ * battle in which bombs are laid unlit and all go off together (`TUNING.kegBuildTicks`).
+ */
+export type GameMode = 'battle' | 'ctf' | 'keg';
+
+/**
+ * What "HURRY!" brings in a battle: 'blocks', the arena closing in; or 'music', stop the
+ * music - musical chairs with cushions, a wall block for whoever is left standing.
+ */
+export type HurryKind = 'blocks' | 'music';
 
 export interface RoundSetup {
   mode?: GameMode;
+  /** What "HURRY!" brings (not in capture the flag). Left out, the closing arena. */
+  hurry?: HurryKind;
   /**
    * A group number for each seat; seats with the same number are one team. Left out,
    * everybody is a team of one. In a battle that is the usual everyone for themselves;
@@ -152,6 +163,8 @@ export interface Bomb {
   age: number;
   /** No fuse: waits for its owner's third button (or another blast). */
   remote: boolean;
+  /** Powder keg: laid in BUILD and not lit yet. The fuse stands still until BUILD is over (or another blast). */
+  unlit: boolean;
   /** 'gone' is a punched bomb that found nowhere to come down; it is removed the same tick. */
   state: 'ground' | 'air' | 'gone';
   /**
@@ -227,6 +240,12 @@ export interface Flag extends Flight {
  */
 export type FlyingJinx = Flight;
 
+/** Stop the music: a cushion on the lawn, and who sits on it (a seat, or -1). */
+export interface Cushion {
+  tile: number;
+  holder: number;
+}
+
 export type GameEvent =
   | { type: 'bombPlaced'; tx: number; ty: number; player: number }
   /** The jinx No bombs has refused a press of the bomb button (`x`, `y`: where the player stands). */
@@ -263,6 +282,16 @@ export type GameEvent =
   /** A chain has come off: its time is up, or one of the two is knocked out. */
   | { type: 'uncuffed'; a: number; b: number }
   | { type: 'hurry' }
+  /** Stop the music: the music stops, "SIT!", and the cushions (`World.cushions`) are down. */
+  | { type: 'musicStop' }
+  /** Somebody sits on the cushion on this tile; somebody has got off it, or been knocked off. */
+  | { type: 'cushionTaken'; player: number; tx: number; ty: number }
+  | { type: 'cushionFreed'; player: number; tx: number; ty: number }
+  /** The wall blocks have dropped on whoever was left standing: the cushions are gone, the music is back. */
+  | { type: 'musicOn' }
+  /** Powder keg: every bomb lit at once; and `left` seconds of its fuse to go, counted out loud (3, 2, 1). */
+  | { type: 'kegCount'; left: number }
+  | { type: 'kegLight' }
   | { type: 'timeUp' }
   | { type: 'suddenDeath' }
   | { type: 'flagJump'; tx: number; ty: number }
@@ -342,10 +371,20 @@ export interface World {
   clock: number;
   /** Capture the flag: ticks played since the clock ran out. */
   overtime: number;
+  /** What "HURRY!" brings: the closing arena, or stop the music. */
+  hurry: HurryKind;
   /** Tiles in the order the closing arena fills them, how many have been filled, and ticks to the next. */
   closeOrder: number[];
   closeNext: number;
   closeWait: number;
+  /**
+   * Stop the music: ticks until the music next stops (0: not counting, before "HURRY!");
+   * ticks left of the silence, until the blocks drop (0: the music is playing); and the
+   * cushions down meanwhile.
+   */
+  stopIn: number;
+  sitTicks: number;
+  cushions: Cushion[];
   phase: 'playing' | 'ending' | 'over';
   endTimer: number;
   result: RoundResult | null;
@@ -357,6 +396,9 @@ export const idx = (tx: number, ty: number): number => ty * COLS + tx;
 
 /** The jinx, as an index into POWERUPS: what `World.items` holds where one lies. */
 export const JINX = POWERUPS.indexOf('jinx');
+/** One more bomb, as an index into POWERUPS; and the pickups that powder keg hides as one more bomb instead. */
+const BOMB_UP = POWERUPS.indexOf('bomb');
+const KEG_SWAPPED: readonly PowerupKind[] = ['kick', 'mitt', 'remote'];
 /** In `World.jinxHit`: a blast has reached the jinx on this tile, from whichever way (none: a bomb went off on it). */
 const JINX_STRUCK = 1 << 4;
 export const tileOf = (v: number): number => Math.floor(v / TILE);
@@ -384,7 +426,8 @@ export function createWorld(seed: number, seats: readonly SeatKind[] = DEFAULT_S
       tiles[idx(tx, ty)] = border || pillar ? WALL : FLOOR;
     }
   }
-  const closeOrder = spiral(TUNING.closeInRings).filter((i) => tiles[i] === FLOOR);
+  const closeOrder = spiral().filter((i) => tiles[i] === FLOOR);
+  const keg = mode === 'keg';
 
   // Each spawn keeps itself and its two neighbours clear, so there is room to dodge the
   // first bomb. All four are kept clear, taken or not, so a seed gives one arena.
@@ -405,10 +448,12 @@ export function createWorld(seed: number, seats: readonly SeatKind[] = DEFAULT_S
   const crates = free.slice(0, Math.round(free.length * TUNING.crateFill));
   for (const i of crates) tiles[i] = CRATE;
 
-  // Hide the pickups under crates. `crates` is already in random order.
+  // Hide the pickups under crates. `crates` is already in random order. In powder keg the
+  // Kick, the Mitt and the remote are one more bomb each instead.
   let next = 0;
   POWERUPS.forEach((kind, k) => {
-    for (let c = 0; c < POWERUP_COUNTS[kind] && next < crates.length; c++) hidden[crates[next++]!] = k;
+    const hide = keg && KEG_SWAPPED.includes(kind) ? BOMB_UP : k;
+    for (let c = 0; c < POWERUP_COUNTS[kind] && next < crates.length; c++) hidden[crates[next++]!] = hide;
   });
 
   // Capture the flag: a few more pillars, then some crates are strong ones. How many
@@ -444,7 +489,10 @@ export function createWorld(seed: number, seats: readonly SeatKind[] = DEFAULT_S
     const member = taken.filter((other) => teamOf(other) === team).indexOf(id);
     const tx = member === 1 ? cx + (cx === 1 ? 1 : -1) : cx;
     const ty = member === 2 ? cy + (cy === 1 ? 1 : -1) : cy;
-    players.push(createPlayer(id, team, seats[id] === 'cpu', tx, ty));
+    const p = createPlayer(id, team, seats[id] === 'cpu', tx, ty);
+    // Powder keg: more bombs to start with. (The Kick comes with the mode: see `canKick`.)
+    if (keg) p.maxBombs = TUNING.kegStartBombs;
+    players.push(p);
     homes[team] = idx(cx, cy);
     if (mode === 'ctf') {
       // The goal: the two pieces of wall next to the corner tile, and the corner between them.
@@ -516,10 +564,14 @@ export function createWorld(seed: number, seats: readonly SeatKind[] = DEFAULT_S
     players,
     clock: (mode === 'ctf' ? TUNING.ctfSeconds : TUNING.roundSeconds) * TICK_HZ,
     overtime: 0,
-    // The arena closes in only in a battle.
-    closeOrder: mode === 'ctf' ? [] : closeOrder,
+    hurry: setup.hurry ?? 'blocks',
+    // The arena closes in only in a battle (powder keg too), and only with HURRY: BLOCKS.
+    closeOrder: mode === 'ctf' || setup.hurry === 'music' ? [] : closeOrder,
     closeNext: 0,
     closeWait: TUNING.closeInDelayTicks,
+    stopIn: 0,
+    sitTicks: 0,
+    cushions: [],
     phase: 'playing',
     endTimer: 0,
     result: null,
@@ -572,14 +624,14 @@ function allConnected(tiles: Uint8Array): boolean {
   return queue.length === open;
 }
 
-/** The tiles of the `rings` outer rings inside the border wall, ring by ring from the outside in, clockwise from the top-left. */
-function spiral(rings: number): number[] {
+/** Every tile inside the border wall, ring by ring from the outside in, clockwise from the top-left. */
+function spiral(): number[] {
   const out: number[] = [];
   let x0 = 1;
   let y0 = 1;
   let x1 = COLS - 2;
   let y1 = ROWS - 2;
-  for (let ring = 0; ring < rings && x0 <= x1 && y0 <= y1; ring++) {
+  while (x0 <= x1 && y0 <= y1) {
     for (let x = x0; x <= x1; x++) out.push(idx(x, y0));
     for (let y = y0 + 1; y <= y1; y++) out.push(idx(x1, y));
     if (y1 > y0) for (let x = x1 - 1; x >= x0; x--) out.push(idx(x, y1));
@@ -641,6 +693,64 @@ export const hasStarted = (w: World): boolean => w.tick > TUNING.roundStartTicks
 /** True from "HURRY!" until the last wall block has dropped. */
 export const isClosingIn = (w: World): boolean =>
   hasStarted(w) && w.clock <= TUNING.closeInAtSeconds * TICK_HZ && w.closeNext < w.closeOrder.length;
+
+/** Powder keg: one turn of BUILD, the fuse the bombs are lit with, and the rest after the blast, in ticks. */
+export const KEG_CYCLE = TUNING.kegBuildTicks + TUNING.kegFuseTicks + TUNING.kegRestTicks;
+
+/** Powder keg: how far into the turn of BUILD, fuse and rest that is under way, in ticks; -1 before the round starts, or in another mode. */
+export function kegTick(w: World): number {
+  if (w.mode !== 'keg' || !hasStarted(w)) return -1;
+  return (w.tick - TUNING.roundStartTicks - 1) % KEG_CYCLE;
+}
+
+/** Powder keg: ticks of BUILD left, from `kegBuildTicks` down to 1; 0 outside BUILD, and in another mode. */
+export function buildLeft(w: World): number {
+  const t = kegTick(w);
+  return t >= 0 && t < TUNING.kegBuildTicks ? TUNING.kegBuildTicks - t : 0;
+}
+
+/**
+ * Powder keg: ticks until the bombs are next lit, 0 on its very tick. An unlit bomb goes
+ * off `kegFuseTicks` after that - which the status bar shows everyone, so the CPUs may count
+ * on it too. -1 in another mode.
+ */
+export function ticksToLight(w: World): number {
+  if (w.mode !== 'keg') return -1;
+  const t = kegTick(w);
+  if (t < 0) return TUNING.roundStartTicks + 1 - w.tick + TUNING.kegBuildTicks;
+  return (TUNING.kegBuildTicks - t + KEG_CYCLE) % KEG_CYCLE;
+}
+
+/** Powder keg: from the lighting until the blast - every fuse burning at once, and counted out loud. */
+export function isLit(w: World): boolean {
+  const t = kegTick(w);
+  return t >= TUNING.kegBuildTicks && t < TUNING.kegBuildTicks + TUNING.kegFuseTicks;
+}
+
+/** Powder keg: ticks until the blast, in BUILD and while the fuses burn; 0 in the rest after it, and in another mode. */
+export function kegBlastIn(w: World): number {
+  const t = kegTick(w);
+  return t >= 0 && t < TUNING.kegBuildTicks + TUNING.kegFuseTicks ? TUNING.kegBuildTicks + TUNING.kegFuseTicks - t : 0;
+}
+
+/** Can bombs be laid now? Always, but in powder keg only in BUILD. */
+export const mayLay = (w: World): boolean => w.mode !== 'keg' || buildLeft(w) > 0;
+
+/** Does this player have the Kick? From the pickup; in powder keg everybody does. */
+export const canKick = (w: World, p: Player): boolean => p.pickups.kick > 0 || w.mode === 'keg';
+
+/** Stop the music: the cushion on tile `i`, if one is down there. */
+export const cushionAt = (w: World, i: number): Cushion | undefined => w.cushions.find((c) => c.tile === i);
+
+/** Stop the music: is tile `i` a cushion that somebody other than `p` sits on, and so solid to them? (With `p` left out, to anybody.) */
+export function cushionBars(w: World, i: number, p?: Player): boolean {
+  if (w.cushions.length === 0) return false;
+  const c = cushionAt(w, i);
+  return c !== undefined && c.holder >= 0 && c.holder !== p?.id;
+}
+
+/** Stop the music: is the music stopped, the cushions down and the blocks to come? */
+export const isSitting = (w: World): boolean => w.sitTicks > 0;
 
 /** Walking speed in sub-units a tick, pickups and jinx included. */
 export function speedOf(p: Player): number {
@@ -729,10 +839,12 @@ export function step(w: World, inputs: ReadonlyArray<PlayerInput | undefined>): 
   if (punchers.length > 0) punchPlayers(w, punchers);
 
   tickBombs(w);
+  tickKeg(w);
   tickFlag(w);
   tickJinxes(w);
   scorch(w);
   collectItems(w);
+  tickCushions(w);
   spreadJinx(w);
   tickClock(w);
   tickCuffs(w);
@@ -778,7 +890,9 @@ const isPerpendicular = (a: Dir, b: Dir): boolean => (a + b) % 2 === 1;
 
 /** Is the lane in `dir` open from the tile the player's centre is in? */
 function laneOpen(w: World, p: Player, dir: Dir): boolean {
-  return isOpen(w, tileOf(p.x) + DX[dir], tileOf(p.y) + DY[dir], p);
+  const tx = tileOf(p.x) + DX[dir];
+  const ty = tileOf(p.y) + DY[dir];
+  return isOpen(w, tx, ty, p) && !cushionBars(w, idx(tx, ty), p);
 }
 
 interface Move {
@@ -813,7 +927,8 @@ function plan(w: World, p: Player, dir: Dir, speed: number, pressing?: ReadonlyA
   const across = horizontal ? p.y : p.x;
   const aheadX = tileOf(p.x) + DX[dir];
   const aheadY = tileOf(p.y) + DY[dir];
-  const open = isOpen(w, aheadX, aheadY);
+  // A cushion somebody else sits on stops you as a crate would.
+  const open = isOpen(w, aheadX, aheadY) && !cushionBars(w, idx(aheadX, aheadY), p);
   const from = idx(tileOf(p.x), tileOf(p.y));
   const holder = open ? chainedBy(w, p, from, idx(aheadX, aheadY)) : -1;
   if (holder >= 0) p.chainHeld |= 1 << holder;
@@ -1065,6 +1180,8 @@ function landFits(w: World, tx: number, ty: number): boolean {
 }
 
 function placeBomb(w: World, p: Player): Bomb | null {
+  // Powder keg: no bombs but in BUILD.
+  if (!mayLay(w)) return null;
   const limit = p.jinx === 'weak' ? 1 : p.maxBombs;
   if (p.jinx === 'noBombs') {
     w.events.push({ type: 'noBomb', player: p.id, x: p.x, y: p.y });
@@ -1081,10 +1198,12 @@ function placeBomb(w: World, p: Player): Bomb | null {
     tx,
     ty,
     owner: p.id,
-    fuse: TUNING.bombFuseTicks,
+    // Powder keg: unlit, with the fuse it will be lit with.
+    fuse: w.mode === 'keg' ? TUNING.kegFuseTicks : TUNING.bombFuseTicks,
     range: p.jinx === 'weak' ? 1 : p.range,
     age: 0,
     remote: p.pickups.remote > 0,
+    unlit: w.mode === 'keg',
     state: 'ground',
     x,
     y,
@@ -1129,7 +1248,7 @@ function unground(w: World, b: Bomb): void {
  * pushed for `kickPushTicks` ticks in a row, it slides away.
  */
 function kick(w: World, p: Player, dir: Dir): void {
-  if (p.pickups.kick === 0) return;
+  if (!canKick(w, p)) return;
   const tx = tileOf(p.x) + DX[dir];
   const ty = tileOf(p.y) + DY[dir];
   const bomb = bombAt(w, tx, ty);
@@ -1309,6 +1428,12 @@ function slide(w: World, b: Bomb): void {
       left -= m;
       // Half-way out of the tile it was leaving: that one is free again.
       if (b.tail >= 0 && idx(tileOf(b.x), tileOf(b.y)) !== b.tail) dropTail(w, b);
+      // Stop the music: come to the middle of a cushion nobody sits on, it stops there and
+      // keeps it from everyone until it goes off.
+      if (m === toCentre && w.cushions.length > 0 && cushionAt(w, idx(b.tx, b.ty))?.holder === -1) {
+        b.slide = -1;
+        return;
+      }
       continue;
     }
     // On a tile centre: take the next tile as well, or stop here.
@@ -1338,7 +1463,7 @@ function tickBombs(w: World): void {
     b.prevX = b.x;
     b.prevY = b.y;
     // The tick a bomb is laid does not count: the blast comes exactly `bombFuseTicks` later.
-    if (b.state === 'ground' && !b.remote && b.age > 0) b.fuse--;
+    if (b.state === 'ground' && !b.remote && !b.unlit && b.age > 0) b.fuse--;
     b.age++;
   }
   // By index: landing and sliding never add or remove bombs.
@@ -1356,11 +1481,32 @@ function tickBombs(w: World): void {
   }
   // Explosions can shorten other fuses to zero, so keep going until none are due.
   for (;;) {
-    const due = w.bombs.findIndex((b) => b.state === 'ground' && !b.remote && b.fuse <= 0);
+    const due = w.bombs.findIndex((b) => b.state === 'ground' && !b.remote && !b.unlit && b.fuse <= 0);
     if (due < 0) break;
     const [bomb] = w.bombs.splice(due, 1);
     explode(w, bomb!);
   }
+}
+
+/**
+ * Powder keg, after the bombs have moved: when BUILD is over every bomb still unlit is lit
+ * in the same tick - laid, sliding or anywhere - with `kegFuseTicks` to go, so that they
+ * all go off together; and that fuse is counted out loud a second at a time, 3 as they
+ * light, 2, 1, and the blast right after.
+ */
+function tickKeg(w: World): void {
+  const t = kegTick(w);
+  if (t < 0) return;
+  if (t === TUNING.kegBuildTicks) {
+    for (const b of w.bombs) {
+      if (!b.unlit) continue;
+      b.unlit = false;
+      b.fuse = TUNING.kegFuseTicks;
+    }
+    w.events.push({ type: 'kegLight' });
+  }
+  const lit = t - TUNING.kegBuildTicks;
+  if (lit >= 0 && lit < TUNING.kegFuseTicks && lit % TICK_HZ === 0) w.events.push({ type: 'kegCount', left: (TUNING.kegFuseTicks - lit) / TICK_HZ });
 }
 
 /**
@@ -1369,9 +1515,11 @@ function tickBombs(w: World): void {
  * whoever started it.
  */
 function chain(b: Bomb, by: number): void {
-  if (by >= 0 && (b.remote || b.fuse > TUNING.chainDelayTicks)) b.blame = by;
-  b.fuse = b.remote ? TUNING.chainDelayTicks : Math.min(b.fuse, TUNING.chainDelayTicks);
+  const waiting = b.remote || b.unlit;
+  if (by >= 0 && (waiting || b.fuse > TUNING.chainDelayTicks)) b.blame = by;
+  b.fuse = waiting ? TUNING.chainDelayTicks : Math.min(b.fuse, TUNING.chainDelayTicks);
   b.remote = false;
+  b.unlit = false;
 }
 
 /**
@@ -1975,7 +2123,11 @@ function tickClock(w: World): void {
     }
     return;
   }
-  if (w.clock === closeAt && w.closeOrder.length > 0) w.events.push({ type: 'hurry' });
+  if (w.hurry === 'music') tickMusic(w);
+  if (w.clock === closeAt) {
+    w.events.push({ type: 'hurry' });
+    if (w.hurry === 'music') w.stopIn = between(w, TUNING.musicFirstTicks);
+  }
   if (w.clock <= closeAt && w.closeNext < w.closeOrder.length && --w.closeWait <= 0) {
     w.closeWait = TUNING.closeInTicksPerTile;
     dropWall(w, w.closeOrder[w.closeNext++]!);
@@ -1985,6 +2137,162 @@ function tickClock(w: World): void {
     w.events.push({ type: 'timeUp' });
     for (const p of w.players) if (p.alive) knockOut(w, p);
   }
+}
+
+/** A whole number of ticks from `lo` to `hi`, each as likely, from the world's generator. */
+const between = (w: World, [lo, hi]: readonly [number, number]): number => lo + rand(w, hi - lo + 1);
+
+/**
+ * Stop the music, from "HURRY!" on: the countdown to the next stop, and when it comes the
+ * cushions and the silence; when the silence is over, the blocks.
+ */
+function tickMusic(w: World): void {
+  if (w.sitTicks > 0 && --w.sitTicks === 0) dropOnStanding(w);
+  if (w.stopIn > 0 && --w.stopIn === 0) {
+    w.stopIn = between(w, TUNING.musicEveryTicks);
+    const standing = w.players.filter((p) => p.alive);
+    w.cushions = placeCushions(w, standing, standing.length - 1).map((tile) => ({ tile, holder: -1 }));
+    w.sitTicks = TUNING.musicSitTicks;
+    w.events.push({ type: 'musicStop' });
+  }
+}
+
+/**
+ * Where the cushions go: `want` tiles of free lawn - no crate, bomb, pickup, blast or player
+ * on it, and somebody able to walk there - none within `musicNear` tiles' walk of anyone
+ * standing, and, as far as can be done, each of them with one within `musicReach`. Picked
+ * with the world's generator: each time the tile that brings one in reach of the most
+ * players who have none yet, the first of a shuffle among equals; when none brings anybody
+ * more in reach, the nearest there is to somebody who still has none; and once everyone
+ * has one, any. Where the lawn is too crowded for all that, tiles nearer people will do;
+ * where there is not lawn enough, fewer.
+ */
+function placeCushions(w: World, standing: readonly Player[], want: number): number[] {
+  if (want <= 0) return [];
+  const walks = standing.map((p) => walkSteps(w, idx(tileOf(p.x), tileOf(p.y))));
+  const lawn: number[] = [];
+  for (let i = 0; i < w.tiles.length; i++) {
+    if (w.tiles[i] !== FLOOR || w.bombGrid[i] !== 0 || w.items[i]! >= 0 || w.flameTtl[i]! > 0) continue;
+    if (playerOnTile(w, i % COLS, Math.floor(i / COLS)) || walks.every((d) => d[i]! < 0)) continue;
+    lawn.push(i);
+  }
+  let picks: number[] = [];
+  for (let near = TUNING.musicNear; near >= 0; near--) {
+    picks = lawn.filter((i) => walks.every((d) => d[i]! < 0 || d[i]! > near));
+    if (picks.length >= want) break;
+  }
+  for (let k = picks.length - 1; k > 0; k--) {
+    const j = rand(w, k + 1);
+    [picks[k], picks[j]] = [picks[j]!, picks[k]!];
+  }
+  const inReach = (d: Int16Array, i: number): boolean => d[i]! >= 0 && d[i]! <= TUNING.musicReach;
+  const covered = standing.map(() => false);
+  const chosen: number[] = [];
+  while (chosen.length < want && picks.length > 0) {
+    let best = 0;
+    let bestGain = 0;
+    picks.forEach((i, n) => {
+      const gain = walks.reduce((sum, d, k) => sum + (!covered[k] && inReach(d, i) ? 1 : 0), 0);
+      if (gain > bestGain) {
+        best = n;
+        bestGain = gain;
+      }
+    });
+    // Nobody else can have one within reach: the nearest there is to somebody who has none,
+    // and that will do for them.
+    let pickedFor = -1;
+    if (bestGain === 0) {
+      let bestWalk = -1;
+      picks.forEach((i, n) => {
+        walks.forEach((d, k) => {
+          if (covered[k] || d[i]! < 0 || (bestWalk >= 0 && d[i]! >= bestWalk)) return;
+          best = n;
+          bestWalk = d[i]!;
+          pickedFor = k;
+        });
+      });
+    }
+    const tile = picks.splice(best, 1)[0]!;
+    chosen.push(tile);
+    walks.forEach((d, k) => {
+      if (inReach(d, tile)) covered[k] = true;
+    });
+    if (pickedFor >= 0) covered[pickedFor] = true;
+  }
+  return chosen;
+}
+
+/** Tiles' walk from tile `from` to every other, over lawn with no bomb on it; -1 where nobody could walk. */
+function walkSteps(w: World, from: number): Int16Array {
+  const d = new Int16Array(w.tiles.length).fill(-1);
+  d[from] = 0;
+  const queue = [from];
+  for (let head = 0; head < queue.length; head++) {
+    const i = queue[head]!;
+    for (const j of [i - COLS, i + 1, i + COLS, i - 1]) {
+      if (d[j] !== -1 || w.tiles[j] !== FLOOR || w.bombGrid[j] !== 0) continue;
+      d[j] = d[i]! + 1;
+      queue.push(j);
+    }
+  }
+  return d;
+}
+
+/**
+ * Stop the music, once everybody has moved: whoever has got off their cushion, or been
+ * knocked out, lets it go; and a cushion that nobody sits on and no bomb keeps is taken by
+ * whoever's centre is on it - the nearest its middle, if two are (as near: the lower seat).
+ */
+function tickCushions(w: World): void {
+  for (const c of w.cushions) {
+    const tx = c.tile % COLS;
+    const ty = Math.floor(c.tile / COLS);
+    if (c.holder >= 0) {
+      const p = playerInSeat(w, c.holder);
+      if (p && p.alive && tileOf(p.x) === tx && tileOf(p.y) === ty) continue;
+      w.events.push({ type: 'cushionFreed', player: c.holder, tx, ty });
+      c.holder = -1;
+    }
+    if (w.bombGrid[c.tile] !== 0) continue;
+    let sitter: Player | null = null;
+    let best = 0;
+    for (const p of w.players) {
+      if (!p.alive || tileOf(p.x) !== tx || tileOf(p.y) !== ty) continue;
+      const off = Math.abs(p.x - centre(tx)) + Math.abs(p.y - centre(ty));
+      if (sitter === null || off < best) {
+        sitter = p;
+        best = off;
+      }
+    }
+    if (!sitter) continue;
+    c.holder = sitter.id;
+    w.events.push({ type: 'cushionTaken', player: sitter.id, tx, ty });
+    // Anybody else who stepped on to it this very tick is a moment too late: back where they were.
+    for (const p of w.players) {
+      if (p === sitter || !p.alive || tileOf(p.x) !== tx || tileOf(p.y) !== ty) continue;
+      if (tileOf(p.prevX) === tx && tileOf(p.prevY) === ty) continue;
+      p.x = p.prevX;
+      p.y = p.prevY;
+    }
+  }
+}
+
+/**
+ * Stop the music, the silence over: a wall block drops on everyone not sitting on a
+ * cushion, where they stand, and stays, as in the closing arena. (Anyone whose centre is on
+ * a cushion somebody else sits on is knocked out all the same, but the sitter keeps it and
+ * no block lands there.) Then the cushions go, and the music comes back.
+ */
+function dropOnStanding(w: World): void {
+  const seated = w.cushions.map((c) => c.holder);
+  for (const p of w.players) {
+    if (!p.alive || seated.includes(p.id)) continue;
+    const i = idx(tileOf(p.x), tileOf(p.y));
+    if (cushionBars(w, i, p)) knockOut(w, p);
+    else dropWall(w, i);
+  }
+  w.cushions = [];
+  w.events.push({ type: 'musicOn' });
 }
 
 /** A wall block comes down on a tile for good, on top of whatever is there. */

@@ -1,6 +1,6 @@
 /**
- * The join screen: one row per seat (off, player or CPU), then mode, teams, CPU level,
- * rounds to win, mutators and start. The mutators row opens a page of its own: cuff mode,
+ * The join screen: one row per seat (off, player or CPU), then mode, teams, hurry, CPU
+ * level, rounds to win, mutators and start. The mutators row opens a page of its own: cuff mode,
  * how long a chain is, whether random events can happen, and the dunce cap. There is a single cursor
  * that every keyboard set and gamepad moves. Pure data and functions; `render/renderer.ts`
  * draws it and `main.ts` feeds it presses.
@@ -10,14 +10,21 @@ import { CHAIN_LENGTH_MAX, CHAIN_LENGTH_MIN, CPU_LEVELS, CPU_LEVEL_DEFAULT, SEAT
 import { DEFAULT_MUTATORS } from './match.ts';
 import type { Mutators } from './match.ts';
 import { DEFAULT_SEATS } from './sim/world.ts';
-import type { GameMode, SeatKind } from './sim/world.ts';
+import type { GameMode, HurryKind, SeatKind } from './sim/world.ts';
 
 /** The three choices for a seat, in the order they are shown left to right. */
 export const SEAT_CHOICES: readonly SeatKind[] = ['off', 'human', 'cpu'];
 export const SEAT_CHOICE_LABELS: Record<SeatKind, string> = { off: 'OFF', human: 'PLAYER', cpu: 'CPU' };
 
-export const MODES: readonly GameMode[] = ['battle', 'ctf'];
-export const MODE_LABELS: Record<GameMode, string> = { battle: 'BATTLE', ctf: 'CAPTURE THE FLAG' };
+export const MODES: readonly GameMode[] = ['battle', 'ctf', 'keg'];
+export const MODE_LABELS: Record<GameMode, string> = { battle: 'BATTLE', ctf: 'CAPTURE THE FLAG', keg: 'POWDER KEG' };
+
+/** What "HURRY!" brings in a battle (and in powder keg): the closing arena, or stop the music. Capture the flag has neither. */
+export const HURRIES: readonly HurryKind[] = ['blocks', 'music'];
+export const HURRY_LABELS: Record<HurryKind, string> = { blocks: 'BLOCKS', music: 'MUSIC' };
+
+/** Does this mode have a "HURRY!" (and so a HURRY row that does something)? */
+export const hasHurry = (mode: GameMode): boolean => mode !== 'ctf';
 
 /**
  * Who is with whom: a group number per seat, seats with the same number being one team of
@@ -38,11 +45,12 @@ export const TEAM_SETS: ReadonlyArray<{ label: string; groups: readonly number[]
 
 export const ROW_MODE = SEATS;
 export const ROW_TEAMS = SEATS + 1;
-export const ROW_LEVEL = SEATS + 2;
-export const ROW_ROUNDS = SEATS + 3;
-export const ROW_MUTATORS = SEATS + 4;
-export const ROW_START = SEATS + 5;
-export const MENU_ROWS = SEATS + 6;
+export const ROW_HURRY = SEATS + 2;
+export const ROW_LEVEL = SEATS + 3;
+export const ROW_ROUNDS = SEATS + 4;
+export const ROW_MUTATORS = SEATS + 5;
+export const ROW_START = SEATS + 6;
+export const MENU_ROWS = SEATS + 7;
 
 /** The rows of the mutators page. */
 export const MUT_CUFFS = 0;
@@ -63,7 +71,7 @@ export type MenuPress = 'up' | 'down' | 'left' | 'right' | 'confirm';
 export interface Menu {
   /** The join screen itself, or its mutators page. */
   page: 'join' | 'mutators';
-  /** The row the cursor is on: 0..3 a seat, then mode, teams, CPU level, rounds to win, mutators, start. */
+  /** The row the cursor is on: 0..3 a seat, then mode, teams, hurry, CPU level, rounds to win, mutators, start. */
   cursor: number;
   /** The row the cursor is on in the mutators page. */
   mutCursor: number;
@@ -71,6 +79,8 @@ export interface Menu {
   mode: GameMode;
   /** Index into `TEAM_SETS`. */
   teams: number;
+  /** What "HURRY!" brings. Kept as it is in capture the flag, where the row does nothing. */
+  hurry: HurryKind;
   /** How strong the CPU players are, 1 (easiest) upwards. */
   cpuLevel: number;
   /** Rounds to win the match; in capture the flag, captures. */
@@ -86,6 +96,7 @@ export function createMenu(): Menu {
     seats: [...DEFAULT_SEATS],
     mode: 'battle',
     teams: 0,
+    hurry: 'blocks',
     cpuLevel: CPU_LEVEL_DEFAULT,
     roundsToWin: 3,
     mutators: { ...DEFAULT_MUTATORS },
@@ -150,6 +161,8 @@ export function pressMenu(menu: Menu, press: MenuPress): boolean {
         menu.mode = MODES[clamp(MODES.indexOf(menu.mode) + by, 0, MODES.length - 1)]!;
       } else if (menu.cursor === ROW_TEAMS) {
         menu.teams = clamp(menu.teams + by, 0, TEAM_SETS.length - 1);
+      } else if (menu.cursor === ROW_HURRY) {
+        if (hasHurry(menu.mode)) menu.hurry = HURRIES[clamp(HURRIES.indexOf(menu.hurry) + by, 0, HURRIES.length - 1)]!;
       } else if (menu.cursor === ROW_LEVEL) {
         menu.cpuLevel = clamp(menu.cpuLevel + by, MIN_LEVEL, MAX_LEVEL);
       } else if (menu.cursor === ROW_ROUNDS) {

@@ -14,6 +14,7 @@ const chosen = (menu: Menu): object => ({
   seats: menu.seats,
   mode: menu.mode,
   teams: menu.teams,
+  hurry: menu.hurry,
   cpuLevel: menu.cpuLevel,
   roundsToWin: menu.roundsToWin,
   mutators: menu.mutators,
@@ -24,6 +25,7 @@ test('settings: the join screen comes back as it was left, and so does sound off
   left.seats = ['human', 'human', 'off', 'cpu'];
   left.mode = 'ctf';
   left.teams = TEAM_SETS.findIndex((set) => set.label === '1+3 V 2+4');
+  left.hurry = 'music';
   left.cpuLevel = 4;
   left.roundsToWin = 7;
   left.mutators = { cuffMode: true, chainLength: 7, randomEvents: false, dunceCap: false };
@@ -62,10 +64,12 @@ test('settings: every press that changes something changes what is stored', () =
   press(menu, 'down', 'left'); // seat 0 off
   changed('a seat');
   menu.cursor = ROW_MODE;
-  press(menu, 'right');
+  press(menu, 'right', 'right');
   changed('mode');
   press(menu, 'down', 'right');
   changed('teams');
+  press(menu, 'down', 'right');
+  changed('hurry');
   press(menu, 'down', 'right');
   changed('CPU level');
   press(menu, 'down', 'right');
@@ -97,6 +101,7 @@ test('settings: each one is checked by itself - a bad one keeps the usual choice
       seats: ['off', 'wizard', 'human'], // one unknown kind, one seat missing
       mode: 'race',
       teams: [0, 0, 1, 1], // not written the way any team set is
+      hurry: 'lava',
       cpuLevel: 5, // not built yet
       roundsToWin: 2.5,
       mutators: { cuffMode: true, chainLength: 9, randomEvents: 'yes', dunceCap: 0, lowGravity: true },
@@ -107,6 +112,7 @@ test('settings: each one is checked by itself - a bad one keeps the usual choice
   assert.deepEqual(menu.seats, ['off', 'cpu', 'human', 'cpu']);
   assert.equal(menu.mode, 'battle');
   assert.equal(menu.teams, 0);
+  assert.equal(menu.hurry, 'blocks');
   assert.equal(menu.cpuLevel, 2);
   assert.equal(menu.roundsToWin, 3);
   assert.deepEqual(menu.mutators, { cuffMode: true, chainLength: 4, randomEvents: true, dunceCap: true }, 'and nothing unknown is let in');

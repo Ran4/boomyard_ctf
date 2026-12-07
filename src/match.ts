@@ -1,7 +1,7 @@
 /** A match: rounds played with the same seats and teams until one side has won enough of them. */
 
 import { CPU_LEVEL_DEFAULT, CUFF_MODE_PERCENT, SEATS, TUNING } from './config.ts';
-import type { GameMode, SeatKind } from './sim/world.ts';
+import type { GameMode, HurryKind, SeatKind } from './sim/world.ts';
 
 /** What can come up by chance as a match starts. Only one so far. */
 export type RandomEvent = 'cuffMode';
@@ -27,6 +27,8 @@ export const DEFAULT_MUTATORS: Readonly<Mutators> = { cuffMode: false, chainLeng
 export interface Match {
   seats: SeatKind[];
   mode: GameMode;
+  /** What "HURRY!" brings in a battle or powder keg: the closing arena, or stop the music. */
+  hurry: HurryKind;
   /** A group number per seat: who is with whom. Everyone alone is the usual battle. */
   teams: number[];
   roundsToWin: number;
@@ -70,6 +72,7 @@ export function rollEvent(mode: GameMode, seats: readonly SeatKind[], teams: rea
 /**
  * @param roll for the random event: a number from 0 up to 100 (the caller's dice; the
  *   default never brings one)
+ * @param hurry what "HURRY!" brings (capture the flag has none, whatever this says)
  */
 export function createMatch(
   seats: readonly SeatKind[],
@@ -79,10 +82,12 @@ export function createMatch(
   teams: readonly number[] = [0, 1, 2, 3],
   mutators: Readonly<Mutators> = DEFAULT_MUTATORS,
   roll = 100,
+  hurry: HurryKind = 'blocks',
 ): Match {
   return {
     seats: [...seats],
     mode,
+    hurry,
     teams: [...teams],
     roundsToWin,
     cpuLevel,

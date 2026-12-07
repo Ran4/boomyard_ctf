@@ -9,11 +9,12 @@ in `initial_prompt.md`.
 `docs/gdd.html` is the game design document: the rules as they are, with drawings, and the
 design of what is still to come. This file is the order of work.
 
-## Where it stands (S1 to S7 built, cuffs, the flop, punching players, jinx football, shield cover, doomed eyes, jinx looks, dunce cap, fast forward)
+## Where it stands (S1 to S7 built, cuffs, the flop, punching players, jinx football, shield cover, doomed eyes, jinx looks, dunce cap, fast forward, blocks to the last tile, stop the music, powder keg)
 
 - It opens on a title screen; any key or button goes on to the join screen (and lets the
   browser play sound).
-- The join screen: four seats, each OFF, PLAYER or CPU; mode (battle or capture the flag);
+- The join screen: four seats, each OFF, PLAYER or CPU; mode (battle, capture the flag or
+  powder keg); hurry (blocks or music, 7 December);
   teams (capture the flag only); CPU level; rounds to win (1 to 9); START. There is one
   cursor and every keyboard set and gamepad moves it: up and down go round, left and right
   stop at either end. The first button or Enter starts the match, which needs two sides.
@@ -88,8 +89,37 @@ design of what is still to come. This file is the order of work.
   too; in capture the flag it waits until nobody is coming back (sudden death). The music
   keeps its own pace, and the sound effects come three times as thick.
 - **Battle.** A round opens with "READY"; the last one standing wins it. The clock starts
-  at 2:00. At 1:00 "HURRY!" goes up and the outer two rings of the arena fill with wall
-  blocks; at 0:00 everyone left is knocked out and nobody wins.
+  at 2:00. At 1:00 "HURRY!" goes up and the arena fills with wall blocks, ring by ring, on
+  to the very last tile (7 December, your wish: it used to stop after the outer two rings,
+  as the cartridge does); the last lands at about 0:16, and once one player is left they
+  stop. At 0:00 everyone left is knocked out and nobody wins.
+- **Stop the music** (7 December, suggestion 100 of `features/100_suggestions.html`, a new
+  choice on the join screen: HURRY BLOCKS or MUSIC). With MUSIC nothing closes in: 4 to 10 s
+  after "HURRY!", and then every 10 to 16 s (start to start, seeded), a record scratch, the
+  music stops, "SIT!", and pink cushions drop, one fewer than there are players standing -
+  none within 3 tiles' walk of anyone, everyone with one within 8 as far as the lawn
+  allows. 4 s of silence with a clock ticking; whoever's centre gets to a cushion first sits
+  (drawn 3 px higher, the cushion's front over the feet), and it is solid to everyone else
+  until they get up or are knocked out. A kicked bomb stops on a free cushion and keeps it.
+  Then a wall block on everyone not sitting, where they stand, for good, and the music
+  comes back. CPUs run for the nearest cushion they get to first and sit tight (in 40
+  four-CPU rounds they sat on 94 % of the cushions at the drop). Mine: two arriving in the
+  same tick - the one nearer the middle sits and the other is put back a tick; when no
+  cushion can be brought within 8 of somebody, the nearest there is to them. The cushion
+  is drawn by rule after the suggestion's own drawing; the scratch, the tick and the pomf
+  are new sounds from the sound service, unheard.
+- **Powder keg** (7 December, suggestion 97, the third entry on MODE): a battle in turns of
+  BUILD 7 s, then every bomb lit at once with a 3 s fuse counted out loud - 3 as they light,
+  2, 1 - the blast right after the 1, and 2 s of rest: 12 s from one blast to the next. The
+  count being the fuse is your change (the suggestion had 10 s of BUILD with the count in
+  it, then LIGHT! and a 2 s fuse: 14 s). Bombs are laid only in BUILD, grey and unlit, the
+  fuse standing still (kick them about). The seconds to the blast show left of the clock,
+  grey while bombs can be laid and gold for the 3, 2, 1, which also come up big with a
+  beep; the tune gives way to a fuse hiss until the blast. Everyone starts with three bombs
+  and the Kick; the Kick, Mitt and remote under the crates are bombs instead. HURRY! as in
+  a battle, blocks or music. CPUs take an unlit bomb to go off when the bombs are due to be
+  lit plus the fuse, and lay only in BUILD. The grey bomb is made by rule from the bomb's
+  frames; the beep and the hiss are new sounds, unheard.
 - **Team battle.** A battle with teams chosen on the join screen: teams start together in
   a corner, and the last team standing takes the round.
 - **Capture the flag.** Teams blast a flag across the arena and out through their own
@@ -117,7 +147,7 @@ design of what is still to come. This file is the order of work.
 - Sound effects and music (S5 below). Nobody has listened to them yet.
 
 ```
-make build   one self-contained page, out/index.html (899 kB, of which sound 727)
+make build   one self-contained page, out/index.html (944 kB, of which sound 757)
 make run     hot-reloading dev server on port 47816, opens Firefox
 make test    simulation, capture-the-flag, CPU, join-screen and match tests (node, no browser)
 make soak    5000 CPU-against-CPU rounds, about two minutes
@@ -129,12 +159,13 @@ make sound   generate missing sound effects and music
 
 Add `?seed=7` to the URL to replay one arena, and `?seats=hcco` to skip the title and the
 join screen (one letter a seat: h human, c CPU, o off; `&rounds=2` for the rounds to win,
-`&level=4` for the CPU level, `&mode=ctf&teams=0101` for capture the flag and who is with
+`&level=4` for the CPU level, `&mode=keg` for powder keg, `&hurry=music` for stop the
+music, `&mode=ctf&teams=0101` for capture the flag and who is with
 whom, `&cuffs=1` for cuff mode, `&chain=3` for the chain's length, `&event=cuffs` for the
 random event for certain, `&events=0` for none, `&cap=0` for no dunce cap). Such a match takes nothing from the
 remembered join screen.
 
-Not tried, because it needs you: the sound (by ear, the cuffs' clink, clank and unlock too, the three the flop borrows and the thud a punched player gets), how the flop's double press feels in the hand, two people on one keyboard (some
+Not tried, because it needs you: the sound (by ear, the cuffs' clink, clank and unlock too, the three the flop borrows and the thud a punched player gets, and the record scratch, clock tick, cushion pomf, keg beep and fuse hiss), how the flop's double press feels in the hand, two people on one keyboard (some
 keyboards drop keys when many are held), and a real gamepad - that code has only been read,
 never run.
 
@@ -269,7 +300,8 @@ As described at the top. Choices of mine that you may want otherwise:
 
 The arena closing in follows the ROM: "HURRY!" at 1:00, the first block 256 ticks later,
 then one every 16 ticks until the two outer rings are full (74 blocks here, done with
-about 36 s left), and everyone out at 0:00. A block knocks out whoever is under it and
+about 36 s left), and everyone out at 0:00. (Since 7 December, at the owner's wish, the
+blocks go on to the very last tile: 153 of them, the last at about 0:16.) A block knocks out whoever is under it and
 removes a bomb, crate or pickup. Two things are mine: the order (a spiral from the
 top-left, clockwise - the ROM's own order was deliberately not copied) and the block
 falling from above with a shadow, where the ROM's simply appears.

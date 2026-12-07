@@ -296,6 +296,45 @@ CUES: dict[str, dict] = {
             "rising two-note chime."
         ),
     },
+    # Stop the music: the record scratch that cuts the tune, the clock that ticks through
+    # the silence, and a soft landing on a cushion.
+    "sfx_scratch": {
+        "length": 0.6,
+        "ask": 0.8,
+        "fade": 0.03,
+        "prompt": (
+            "A vinyl record scratch that stops the music dead: one quick, comic, rubbery "
+            "back-and-forth scratch, then nothing."
+        ),
+    },
+    "sfx_tick": {
+        "length": 0.1,
+        "ask": 0.5,
+        "fade": 0.015,
+        "prompt": "A clock ticking once: one tiny, dry, crisp wooden tick, very short.",
+    },
+    "sfx_pomf": {
+        "length": 0.25,
+        "ask": 0.5,
+        "prompt": "Sitting down hard on a big soft cushion: one soft, puffy, low pomf of air.",
+    },
+    # Powder keg: the hiss of every fuse on the field burning at once, the three seconds from
+    # their lighting to the blast, and a beep for each of those seconds.
+    "sfx_beep": {
+        "length": 0.15,
+        "ask": 0.5,
+        "fade": 0.015,
+        "prompt": "Countdown beep: one short, clean, mid-pitched square-wave beep.",
+    },
+    "sfx_hiss": {
+        "length": 3.0,
+        "ask": 3.2,
+        "fade": 0.1,
+        "prompt": (
+            "Many firework fuses lit at once and burning down: a steady, crackling, "
+            "sparkling hiss that grows a little louder, with no bang at the end."
+        ),
+    },
     "music_menu": {
         "bpm": 120,
         "bars": 16,  # 32.0 s

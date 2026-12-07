@@ -206,15 +206,53 @@ export const TUNING = {
   /**
    * The arena closes in, as measured: with this many seconds left "HURRY!" goes up;
    * `closeInDelayTicks` later the first wall block lands, then one every
-   * `closeInTicksPerTile`, until the `closeInRings` outer rings of the arena are full. A
-   * block knocks out whoever is under it and removes whatever else is. When the clock
-   * reaches 0:00 everyone still standing is knocked out and nobody wins the round.
-   * The order the blocks come in is mine: a spiral from the top-left, clockwise.
+   * `closeInTicksPerTile`. A block knocks out whoever is under it and removes whatever else
+   * is. When the clock reaches 0:00 everyone still standing is knocked out and nobody wins
+   * the round. The blocks go on until the very last tile of the arena is filled (about
+   * 0:15), unless the round is decided first: at the owner's wish, where the cartridge
+   * fills the two outer rings and no more. The order they come in is mine: a spiral from
+   * the top-left, clockwise, ring by ring to the middle.
+   * That is HURRY: BLOCKS on the join screen; HURRY: MUSIC is below.
    */
   closeInAtSeconds: 60,
   closeInDelayTicks: 256,
   closeInTicksPerTile: 16,
-  closeInRings: 2,
+
+  /**
+   * Stop the music: HURRY: MUSIC on the join screen, for battles. Nothing closes in.
+   * Between `musicFirstTicks` after "HURRY!" (each tick as likely), and from then on every
+   * `musicEveryTicks` (from one stop to the next), the music stops: "SIT!", and cushions
+   * drop on free lawn, one fewer than there are players standing - none within `musicNear`
+   * tiles' walk of anyone, and each player with one within `musicReach` (as far as the
+   * arena allows). `musicSitTicks` later a wall block drops on everyone not sitting on one,
+   * and stays; the cushions go and the music comes back. Whoever's centre reaches a cushion
+   * first sits on it, and it is solid to everyone else until they step off or are knocked
+   * out. A kicked bomb stops on a free cushion and keeps it until it goes off. All as
+   * suggestion 100 of `features/100_suggestions.html` has them (mine, then).
+   */
+  musicFirstTicks: [240, 600] as const,
+  musicEveryTicks: [600, 960] as const,
+  musicSitTicks: 240,
+  musicNear: 3,
+  musicReach: 8,
+
+  /**
+   * Powder keg, the third mode: a battle in which a bomb is laid unlit. The round goes round
+   * and round: `kegBuildTicks` of BUILD, when bombs can be laid (grey, no spark, the fuse
+   * standing still, but kicked about as ever); then every bomb on the field is lit in the
+   * same tick, with `kegFuseTicks` to go, counted out loud - 3 as they light, 2, 1 - and
+   * right after the 1 they all go off together; then `kegRestTicks` after the blast before
+   * the next BUILD: 12 s a turn. No bombs are laid but in BUILD. Everyone starts with
+   * `kegStartBombs` bombs, the usual blast and the Kick; under the crates the Kick, the Mitt
+   * and the remote are one more bomb each instead, so no bomb is ever in the air. "HURRY!"
+   * as in a battle. From suggestion 97 of `features/100_suggestions.html`, but the count is
+   * the fuse (the owner's wish: there it came before LIGHT!, and a 2 s fuse after it, 14 s a
+   * turn). The rest is mine, as the suggestion has it.
+   */
+  kegBuildTicks: 420,
+  kegFuseTicks: 180,
+  kegRestTicks: 120,
+  kegStartBombs: 3,
 
   /**
    * Capture the flag: the owner's rules. A flag stands on the middle tile, solid like a

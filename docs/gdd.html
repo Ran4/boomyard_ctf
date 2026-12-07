@@ -127,7 +127,10 @@
   others out, and the last one standing takes the round - or, in a team battle, the last team
   standing. In <b>capture the flag</b>, the mode
   the whole thing was heading for, teams blast a flag across the arena and out through their
-  own corner. Either way, the first to win enough rounds takes the match. <b>Mutators</b> on
+  own corner. <b>Powder keg</b> is a battle in which bombs are laid unlit and all go off
+  together. Whatever the mode, the first to win enough rounds takes the match. When time runs
+  short in a battle the arena closes in - or, chosen on the join screen, the music stops
+  and there is one cushion too few. <b>Mutators</b> on
   the join screen change the rules for a whole match; so far there is cuff mode, which chains
   team-mates together, how long a chain is, and the travelling dunce cap, worn by whoever
   last knocked themselves out.</p>
@@ -157,11 +160,12 @@
 <section id="round">
   <h2>A round <span class="chip built">built</span></h2>
   <p>A round of a battle goes like this. (Capture the flag has the same start and the same
-  clock, but no closing arena and its own ending: see its section.)</p>
+  clock, but no closing arena and its own ending: see its section. Powder keg is a battle,
+  with a rhythm of its own: see <a href="#keg">its section</a>.)</p>
   <div class="flow">
     <div><b>READY</b><small>2.5 s. Nobody can move.</small></div>
     <div><b>Open play, 2:00 to 1:00</b><small>Burn crates, collect pickups, pick fights.</small></div>
-    <div><b>HURRY!, from 1:00</b><small>The outer two rings fill with wall blocks. CPUs go looking for a fight.</small></div>
+    <div><b>HURRY!, from 1:00</b><small>The arena fills with wall blocks, ring by ring, to the last tile - or the music stops now and then. CPUs go looking for a fight.</small></div>
     <div><b>Time up, 0:00</b><small>Everyone still standing is knocked out. Nobody wins.</small></div>
   </div>
   <p><b>A team battle</b> is a battle with teams chosen on the join screen. The teams start
@@ -185,17 +189,15 @@
   <h2>The arena <span class="chip built">built</span></h2>
   <div class="figs">
     <figure>
-      <svg viewBox="0 0 340 300" width="510" role="img" aria-label="The arena: 17 by 15 tiles with a border wall, pillars on every other tile, four spawn corners, and the two outer rings that the closing arena fills.">
+      <svg viewBox="0 0 340 300" width="510" role="img" aria-label="The arena: 17 by 15 tiles with a border wall, pillars on every other tile, four spawn corners, and the spiral in which the closing arena fills it.">
         <defs>
           <pattern id="lawn" width="40" height="40" patternUnits="userSpaceOnUse"><rect width="40" height="40" fill="#3f8f3a"/><rect width="20" height="20" fill="#388535"/><rect x="20" y="20" width="20" height="20" fill="#388535"/></pattern>
           <pattern id="pillars" x="40" y="40" width="40" height="40" patternUnits="userSpaceOnUse"><rect width="20" height="20" fill="#a9afbd"/><rect y="15" width="20" height="5" fill="#7c8394"/></pattern>
         </defs>
         <rect width="340" height="300" fill="#56607c"/>
         <rect x="20" y="20" width="300" height="260" fill="url(#lawn)"/>
-        <rect x="30" y="30" width="280" height="240" fill="none" stroke="#ff3020" stroke-opacity=".62" stroke-width="20"/>
-        <rect x="50" y="50" width="240" height="200" fill="none" stroke="#ff3020" stroke-opacity=".4" stroke-width="20"/>
         <rect x="40" y="40" width="260" height="220" fill="url(#pillars)"/>
-        <path d="M30 30H310V270H30V50H290V250H50V72" fill="none" stroke="#fff" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+        <path d="M30 30H310V270H30V50H290V250H50V70H270V230H70V90H250V210H90V110H230V190H110V130H210V170H130V150H188" fill="none" stroke="#fff" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
         <g stroke="#101020" stroke-width="1.5">
           <rect x="21" y="21" width="18" height="18" fill="#f04030"/><rect x="301" y="261" width="18" height="18" fill="#4088f8"/>
           <rect x="301" y="21" width="18" height="18" fill="#f8c820"/><rect x="21" y="261" width="18" height="18" fill="#40c048"/>
@@ -203,7 +205,8 @@
         <g text-anchor="middle" style="font-weight:700"><text x="30" y="34">1</text><text x="310" y="274">2</text><text x="310" y="34" style="fill:#101020">3</text><text x="30" y="274">4</text></g>
       </svg>
       <figcaption>17 x 15 tiles with the border wall. Grey: pillars. Numbers: where each seat
-      starts. Red bands: the two rings the closing arena fills, in the order of the dashed line.</figcaption>
+      starts. Dashed line: the order in which the closing arena fills, ring by ring, to the
+      last tile in the middle.</figcaption>
     </figure>
     <div style="flex:1 1 300px">
       <ul>
@@ -781,17 +784,23 @@
     <tr><td class="n">2:00</td><td>The round starts counting when players can move.</td></tr>
     <tr><td class="n">1:00</td><td>"HURRY!" for about three seconds.</td></tr>
     <tr><td class="n">0:56</td><td>The first wall block lands, top-left. Then one every 16 ticks, in a spiral, clockwise: the outer ring first, then the next one in.</td></tr>
-    <tr><td class="n">0:36</td><td>The 74th and last block. The middle 11 x 9 tiles stay open.</td></tr>
+    <tr><td class="n">0:16</td><td>The 153rd and last block, in the middle: the whole arena is wall. It is seldom reached: the blocks take the players one by one, and stop when one is left.</td></tr>
     <tr><td class="n">0:00</td><td>"TIME UP!" Everyone still standing is knocked out. Nobody wins the round.</td></tr>
   </table></div>
   <p>A wall block knocks out whoever is under it - no shield helps - and removes a bomb
   (without a blast), a crate with whatever it hid, or a lying pickup. The next block is shown
   falling, over its shadow, for a quarter of a second before it lands. Once only one player is
-  left the blocks stop.</p>
+  left the blocks stop. Until then they go on to the very last tile - the owner's wish,
+  where the cartridge fills the outer two rings and leaves the middle open - so a careful
+  pair can no longer wait out the clock in the middle: the spiral comes for them with a
+  quarter of a minute still to go.</p>
   <div class="figs">
+    <figure><img class="shot" src="img/closing-last.png" width="256" height="240" alt="The whole arena grey with wall blocks but for three tiles in the middle row, the bear and the duck standing on two of them.">
+      <figcaption>Three tiles left: the next block lands beside the bear and the duck, the one
+      after on the bear - and with the duck alone, the blocks stop.</figcaption></figure>
     <figure><img class="shot" src="img/timeup.png" width="256" height="240" alt="The clock at 0:00 in red, four half-transparent angels with wings and halos rising, pickups scattered.">
       <figcaption>Time up: four angels, and their pickups scattered over the arena. (The
-      test that took this ran the clock down early, so the two rings are not full.)</figcaption></figure>
+      test that took this ran the clock down early, so the arena is far from full.)</figcaption></figure>
     <figure><img class="shot" src="img/result.png" width="256" height="240" alt="The result window: RED WINS, the score one to nil, first to two.">
       <figcaption>The result window, drawn on the game screen.</figcaption></figure>
   </div>
@@ -841,9 +850,101 @@
   next. The sad trombone and the party toot it should have are not made yet - the sound
   service's key is switched off - so the shrugging jingle of a drawn round and the pop of
   coming back stand in. Nobody has heard either in this use.</p>
-  <p class="note">The clock, the timings, the two rings, the draw at 0:00 and what a block
-  does are measured. The spiral order and the falling block with its shadow are this game's
-  own; on the cartridge a block simply appears.</p>
+  <p class="note">The clock, the timings, the draw at 0:00 and what a block does are
+  measured. That the blocks go on until the arena is full is the owner's wish (the
+  cartridge stops after two rings). The spiral order and the falling block with its shadow
+  are this game's own; on the cartridge a block simply appears.</p>
+</section>
+
+<section id="music">
+  <h2>Stop the music <span class="chip built">built</span></h2>
+  <p>A choice on the join screen, for battles and powder keg: <b>HURRY: MUSIC</b> instead of
+  BLOCKS (suggestion 100 of <code>features/100_suggestions.html</code>, with its numbers).
+  Nothing closes in. Instead, musical chairs.</p>
+  <div class="flow">
+    <div><b>HURRY!, 1:00</b><small>As ever, and the tune speeds up.</small></div>
+    <div><b>4 to 10 s later</b><small>A record scratch, the music stops, "SIT!": cushions drop, one fewer than there are players standing.</small></div>
+    <div><b>4 s of silence</b><small>A clock ticks. Everyone runs for a cushion.</small></div>
+    <div><b>The drop</b><small>A wall block on everyone not sitting, where they stand, for good. The cushions go; the music comes back.</small></div>
+    <div><b>Again</b><small>10 to 16 s after the last stop began. At 0:00, time up as ever.</small></div>
+  </div>
+  <ul>
+    <li><b>Where the cushions go:</b> on free lawn - no crate, bomb, pickup, blast or player -
+    none within 3 tiles' walk of anyone standing, and each player with one within 8, as far
+    as the arena allows. They are picked one at a time with the round's own dice: the tile
+    that brings one within 8 of the most players who have none yet; when nobody more can be
+    brought within 8, the nearest there is to somebody who still has none. On a lawn too
+    crowded for all that, tiles nearer people will do, and with too little lawn, fewer
+    cushions. When the music stops is the dice's too: nobody knows beforehand.</li>
+    <li><b>Sitting:</b> whoever's centre reaches a cushion first sits on it - drawn 3 px
+    higher, the cushion's front edge over their feet. Two arriving in the same tick: the one
+    nearer its middle sits, and the other is put back where they were a tick before. A
+    cushion somebody sits on is solid to everyone else, like a crate. Step off, or be knocked
+    out, and it is free again.</li>
+    <li><b>A cushion is no shield.</b> A blast knocks a sitter out like anybody else - and
+    whoever waits beside it can sit down. A kicked bomb stops on the middle of a free
+    cushion and keeps it from everyone until it goes off.</li>
+    <li><b>The drop</b> is a wall block, as in the closing arena: no shield helps, and it
+    stays, so every stop leaves a grey block where each loser stood. For the last quarter of
+    a second it is shown falling on them. (Should anybody be standing on somebody else's
+    cushion at the drop, they are knocked out all the same, but no block lands on the
+    sitter.) Once the round is decided, no blocks drop.</li>
+    <li><b>The clock</b> blinks red from "HURRY!", as it does while the arena closes in.</li>
+  </ul>
+  <div class="figs">
+    <figure><img class="shot" src="img/music-stop.png" width="256" height="240" alt="SIT! in pink over the arena at 0:51, three pink cushions on the lawn: two at the top right by the fox, one at the bottom left by the raccoon.">
+      <figcaption>"SIT!": three cushions for four. The bear and the duck are shut in by
+      crates, with no free lawn near them to put one on.</figcaption></figure>
+    <figure><img class="shot" src="img/music-drop.png" width="256" height="240" alt="The fox and the raccoon sitting on cushions, their front edges over their feet; grey blocks falling on the bear and the duck.">
+      <figcaption>The end of the silence: the fox and the raccoon sit; blocks come down on
+      the bear and the duck.</figcaption></figure>
+  </div>
+  <p class="note">The cushion is drawn by rule in the art script, after the suggestion's own
+  drawing. The record scratch, the clock's tick and the pomf of sitting down are new sounds:
+  nobody has heard them yet. Mine, where the suggestion left it open: the two arriving at
+  once, the knock-out on somebody else's cushion, that the stop's timing counts from one
+  stop to the next, and the order the cushions are picked in.</p>
+</section>
+
+<section id="keg">
+  <h2>Powder keg <span class="chip built">built</span></h2>
+  <p>The third entry on the MODE row (suggestion 97): a battle in which bombs are laid
+  unlit, and all go off together. Battle rules otherwise - teams, "HURRY!", the closing
+  arena or stop the music, time up.</p>
+  <div class="flow">
+    <div><b>BUILD, 7 s</b><small>Bombs can be laid: grey, no spark, the fuse standing still. Kick them about.</small></div>
+    <div><b>3</b><small>Every bomb on the field is lit in the same tick, with 3 s to go. The tune gives way to a fuse hiss.</small></div>
+    <div><b>2, 1</b><small>The fuse counted out loud, up big, a beep a second.</small></div>
+    <div><b>The blast</b><small>Right after the 1: all at once.</small></div>
+    <div><b>Rest, 2 s</b><small>No bombs. Then BUILD again: 12 s from one blast to the next.</small></div>
+  </div>
+  <p>The count is the fuse, at the owner's wish: in the suggestion 3, 2, 1 came at the end
+  of ten seconds of BUILD, then LIGHT! and a 2 s fuse after it, 14 s a turn.</p>
+  <ul>
+    <li><b>The kit:</b> everyone starts with three bombs, the usual two-tile blast and the
+    Kick. Under the crates the Kick, the Mitt and the remote are one more bomb each instead,
+    so no bomb is ever in the air and none waits on a remote. The Kick comes with the mode,
+    not as a pickup: nothing is scattered for it when you are knocked out.</li>
+    <li><b>Bombs only in BUILD:</b> outside it the button does nothing (No bombs' moth
+    included). So every bomb goes off on the same tick, and crates burn only then: the
+    pickups come out in bursts, during the rest.</li>
+    <li>The seconds to the blast show left of the clock: grey like an unlit bomb while bombs
+    can still be laid (10 to 4), gold once they are lit (3, 2, 1) - and those three come up
+    big in the middle too.</li>
+    <li>A blast that reaches an unlit bomb sets it off, as it would any bomb - though in
+    BUILD there is seldom a blast about.</li>
+  </ul>
+  <div class="figs">
+    <figure><img class="shot" src="img/keg-build.png" width="256" height="240" alt="BUILD, six seconds to the blast shown by the clock: grey unlit bombs by three of the players.">
+      <figcaption>BUILD: grey bombs, no sparks; the seconds to the blast by the clock.</figcaption></figure>
+    <figure><img class="shot" src="img/keg-light.png" width="256" height="240" alt="A big gold 3 over the arena; every bomb lit, sparks flying from the fuses.">
+      <figcaption>"3": every fuse at once.</figcaption></figure>
+    <figure><img class="shot" src="img/keg-blast.png" width="256" height="240" alt="Four blasts burning at the same moment in four corners of the arena.">
+      <figcaption>Right after the 1, all of them together.</figcaption></figure>
+  </div>
+  <p class="note">The unlit bomb is the bomb's three frames made grey and the spark taken off,
+  by rule in the art script. The beep and the hiss are new sounds that nobody has heard yet.
+  What the CPUs make of it is in <a href="#cpu">their section</a>.</p>
 </section>
 
 <section id="cpu">
@@ -886,6 +987,20 @@
   corner, and as much against for every tile further away or for someone else's goal. So
   CPUs head for the flag and blast it homewards, and do not blast it away. Team-mates are
   not treated as rivals. That is all they know of the mode: nobody guards a goal.</p>
+  <p><b>Stop the music:</b> while the music is stopped, every tile but a cushion that is free
+  (or its own) counts, for a CPU, as a wall block coming down when the silence ends. So it
+  runs for the nearest cushion it gets to before anybody else could - reckoning everyone's
+  walk at their own speed - or failing that the nearest, and sits tight on it, stepping off
+  only for a blast that is coming there. Somebody else's cushion is solid to its search. It
+  never knows when the music will stop next. In 40 rounds of four CPUs, level 2 was sitting
+  on 94 of the 98 cushions there were at the drop, level 4 on 48 of 53.</p>
+  <p><b>Powder keg:</b> an unlit bomb goes off, as a CPU reckons it, when the bombs are due
+  to be lit - which the status bar shows everyone - and the fuse after that, so the danger
+  map, fleeing and the trapping bomb need nothing new; it lays bombs only in BUILD, and still
+  never kicks on purpose. In 40 rounds of four level-4 CPUs: 2589 bombs laid and 127
+  knock-outs, 35 of them by a CPU's own blast - a little under the share of a battle (43 in
+  123 over 40 battle rounds), and mostly at a blast after "HURRY!", with the arena closing
+  in. 7 of the 40 were drawn.</p>
   <h3>Levels</h3>
   <p>One level for all CPUs, chosen on the join screen: <b>1 to 4, starting on 2</b>. Level 4
   is everything above; the lower levels take things away.</p>
@@ -900,19 +1015,21 @@
   <p><b>How they measure up.</b> In 60-round duels, swapping corners, level 4 beats level 1 by
   45 to 11 and level 2 by 40 to 14; level 2 beats level 1 by 35 to 11. Left alone for 40
   seconds, level 1 clears 18 crates and level 4 clears 30. Over 5000 battle rounds of four
-  level-4 CPUs, each corner wins between 20 and 23 % (the top-left most, the bottom-left
-  least), 14 % are drawn (half of them on time, half by the last players going out
-  together), a round lasts 81 s on average, and someone is out in the first ten seconds
-  in 78 rounds. In those 5000 rounds they flopped 1713 times: 166 were knocked out before
-  they were up again, and 50 dives landed on somebody who had walked into the way after
-  the dive was decided on. They punched 5115 players, and 2461 of those were knocked out
-  before they were up and away. Blasts sent jinxes flying 46211 times - nine a round: a
-  jinx no longer burns, so it is blasted about until somebody catches it - and 399 came
-  down on somebody. (These are with shields stopping blasts, which changed little.) (Before punching players, a corner won 20 or 21 %, a round lasted 90 s
-  and about one in six was drawn; with punching and before jinx football, one in ten.)</p>
-  <p class="note">Known weak spots. Left to themselves, careful CPUs draw on time a lot:
-  about one four-CPU battle round in seven at level 4, one in three at level 2. They are slow to hunt before
-  "HURRY!". The Hasty and Dropsy jinxes can get one killed by its own chain. And the levels
+  level-4 CPUs, with the blocks going on to the last tile, each corner wins between 20 and
+  23 % (the top-left most, the bottom-left least), 13 % are drawn - by the last players
+  going out together; none any more on time - a round lasts 77 s on average, and someone
+  is out in the first ten seconds in 78 rounds. In those 5000 rounds they flopped 1570
+  times: 160 were knocked out before they were up again, and 41 dives landed on somebody
+  who had walked into the way after the dive was decided on. They punched 4657 players, and
+  2217 of those were knocked out before they were up and away. Blasts sent jinxes flying
+  45551 times - nine a round: a jinx no longer burns, so it is blasted about until somebody
+  catches it - and 421 came down on somebody. (With the blocks stopping after two rings, 14 %
+  were drawn, half of them on time, and a round lasted 81 s. Before punching players, a
+  corner won 20 or 21 %, a round lasted 90 s and about one in six was drawn; with punching
+  and before jinx football, one in ten.)</p>
+  <p class="note">Known weak spots. Left to themselves, careful CPUs used to draw on time a
+  lot; now that the blocks go on to the last tile, the spiral settles it first. They are
+  slow to hunt before "HURRY!". The Hasty and Dropsy jinxes can get one killed by its own chain. And the levels
   are a first guess: whether 2 is the right place to start is for the owner to say after
   playing them.</p>
 </section>
@@ -922,7 +1039,7 @@
   <div class="figs">
     <figure><img class="shot" src="img/title.png" width="256" height="240" alt="The title screen: the BOOMYARD logo over the garden, a red bear cub, a blue duck, a yellow fox and a green raccoon with bombs between them, PRESS ANY BUTTON.">
       <figcaption>The title screen. Any key or button goes on - and is what lets the browser play sound.</figcaption></figure>
-    <figure><img class="shot" src="img/join.png" width="256" height="240" alt="The join screen: four seat rows, then MODE: CAPTURE THE FLAG, TEAMS: 1+3 V 2+4, CPU LEVEL, CAPTURES TO WIN, MUTATORS: RANDOM EVENTS, START.">
+    <figure><img class="shot" src="img/join.png" width="256" height="240" alt="The join screen: four seat rows, then MODE: CAPTURE THE FLAG, TEAMS: 1+3 V 2+4, HURRY dimmed, CPU LEVEL, CAPTURES TO WIN, MUTATORS: RANDOM EVENTS, START.">
       <figcaption>The join screen, which is also the menu. Here set to capture the flag.</figcaption></figure>
     <figure><img class="shot" src="img/mutators.png" width="256" height="240" alt="The mutators page: CUFF MODE off, CHAIN LENGTH 4, RANDOM EVENTS on, DUNCE CAP on, BACK.">
       <figcaption>Its mutators page.</figcaption></figure>
@@ -930,8 +1047,12 @@
   <h3>Join screen</h3>
   <ul>
     <li>Four seat rows: OFF, PLAYER or CPU. Under a PLAYER it says what they hold.</li>
-    <li>Then MODE (battle or capture the flag), TEAMS, CPU LEVEL, ROUNDS TO WIN, MUTATORS and
-    START. In capture the flag the rounds row reads CAPTURES TO WIN.</li>
+    <li>Then MODE (battle, capture the flag or powder keg), TEAMS, HURRY, CPU LEVEL, ROUNDS TO
+    WIN, MUTATORS and START. In capture the flag the rounds row reads CAPTURES TO WIN.</li>
+    <li><b>Hurry</b> is what "HURRY!" brings: BLOCKS, the closing arena, or MUSIC, <a
+    href="#music">stop the music</a>. Capture the flag has neither: there the row is dimmed
+    and does nothing, and keeps its choice for the next battle. The seat rows sit 2 px closer
+    and the rows under them 1 px, to make room for it.</li>
     <li><b>Teams</b> is one of eight sets: everyone alone, the three ways of two against two,
     and the four ways of three against one. A seat's plate takes its team's colour. In a
     battle, anything but everyone alone makes it a team battle.</li>
@@ -944,7 +1065,7 @@
     Without two sides it says "NEEDS TWO TO PLAY" (or "NEEDS TWO TEAMS") instead.</li>
     <li>The cursor starts on START, so one press gives a battle against three CPUs - or,
     from the second visit on, the match as it was last set up.</li>
-    <li><b>It is remembered.</b> Seats, mode, teams, CPU level, rounds to win and the
+    <li><b>It is remembered.</b> Seats, mode, teams, hurry, CPU level, rounds to win and the
     mutators page come back as they were left, on this machine and in this browser: every
     change is written to the browser's localStorage as it is made. So is sound off or on.
     The cursor is not kept. A browser that refuses to store anything (some private windows)
@@ -956,10 +1077,12 @@
     <li><b>Status bar</b>, 16 px: each player's face on a plate in their team's colour, with
     the team's score; two either side of the clock. A knocked-out player's plate shows a red
     cross - or, in capture the flag, the seconds until they are back. The clock turns red
-    for the last ten seconds and blinks while the arena closes and in sudden death.</li>
+    for the last ten seconds and blinks while the arena closes, from "HURRY!" with stop the
+    music, and in sudden death. In powder keg the seconds to the blast show left of it.</li>
     <li><b>"YOU"</b> over a lone human for the first four seconds, or "P1" to "P4" when
     there are several.</li>
-    <li><b>Words on the arena:</b> READY, GO!, HURRY!, TIME UP! and SUDDEN DEATH!; CUFF MODE!
+    <li><b>Words on the arena:</b> READY, GO!, HURRY!, TIME UP! and SUDDEN DEATH!; SIT! in
+    pink when the music stops; in powder keg the fuse's 3, 2, 1; CUFF MODE!
     over READY as a match in cuff mode opens (with RANDOM EVENT: over it, if it came by chance); and a
     small label when someone uses a shield or catches a jinx (naming which).</li>
     <li><b>Result window</b> after each round: who won (or "RED SCORES!" after a capture), a
@@ -1008,7 +1131,7 @@
   <p><b>Where the art comes from.</b> An image model draws "pixel art" as big squares in a
   large picture; <code>tools/process_art.py</code> finds that grid, reads one colour per
   square and reduces each sheet to a small palette, giving real low-resolution sprites. Blast
-  tiles, the angel's wings and halo, the stars round a punched player's head, the shield a player carries, Slow's iron ball, the moth of No bombs, the dunce cap, the strong crate's iron, each character lying flat
+  tiles, the angel's wings and halo, the stars round a punched player's head, the shield a player carries, Slow's iron ball, the moth of No bombs, the dunce cap, the cushion, powder keg's grey unlit bomb (from the bomb's own frames), the strong crate's iron, each character lying flat
   (from its own walk cycle) and each character's wide eyes when doomed are drawn by rule in the same script. The duck, the fox and the bear were drawn by the image model from the raccoon's
   sheet (its edit call, with that sheet as the picture to work from), so that the layout,
   the poses and the style match. Nothing in <code>src/assets/</code> is edited by hand.</p>
@@ -1022,7 +1145,7 @@
 
 <section id="sound">
   <h2>Sound <span class="chip built">built</span></h2>
-  <p>30 effects and two tunes, generated with ElevenLabs (its sound-effects and music
+  <p>35 effects and two tunes, generated with ElevenLabs (its sound-effects and music
   endpoints) by <code>tools/gen_sound.py</code>, trimmed, levelled and shrunk to small mono
   MP3s with ffmpeg, and inlined in the page like the art. They are played with WebAudio
   once a key or button has been pressed - a browser allows no sound before that, which is
@@ -1038,16 +1161,21 @@
     quieter, when it lands on somebody. A punch that finds a player borrows the wall
     block's thud too, over its own whoosh. A jinx sent flying borrows the flag's jump, and
     its thump, quieter, when it comes down to lie. A blast stopped by a player blinking
-    after their shield is the shield's ting, quieter. The game adds READY and GO!, a jingle for a
-    round won, a draw and a match won, and three small sounds for the join screen.</li>
+    after their shield is the shield's ting, quieter. Stop the music has a record scratch as
+    the music stops and a soft pomf as somebody sits down; powder keg a three-second fuse
+    hiss as the bombs light and a beep for each second of the count. The game adds READY and
+    GO!, a jingle for a round won, a draw and a match won, three small sounds for the join
+    screen, and a clock that ticks twice a second through the silence of stop the music
+    (every other tick softer: tick, tock).</li>
     <li><b>Music:</b> one tune for the title and join screen (16 bars, 32 s), one for a round
     (32 bars, 51.2 s). Each is cut on a bar line and loops on it: the next lap starts exactly
     one loop later, so the beat does not slip, while the last lap's tail dies away. From
     "HURRY!" in a battle, and in sudden death, the round's tune plays 12 % faster. It stops
-    for the result jingle.</li>
+    for the result jingle; while the music is stopped (and it starts again from the top);
+    and in powder keg while the fuses burn, for their hiss.</li>
     <li><b>Many of one thing at once is one sound:</b> ten blasts in the same instant are
     one bang.</li>
-    <li><b>Size:</b> effects 133 kB, music 422 kB; with them the page is 899 kB. The budget
+    <li><b>Size:</b> effects 159 kB, music 422 kB; with them the page is 944 kB. The budget
     was 200 and 600.</li>
     <li><kbd>M</kbd> mutes, and that is remembered between visits, with the join screen.</li>
   </ul>
@@ -1056,8 +1184,9 @@
   decode in the browser, but <b>nobody has listened to any of them yet</b>. The owner is the
   first. What the measurements already make doubtful: the shield (a low tone under its
   ting), the bounce (mostly bass), the draw jingle (falls, where down-and-up was asked) and
-  the punch (falls, where a rise was asked); five jingles stop before their slot is up; and
-  the bass-heavy ones may be faint on laptop speakers. A cue that is wrong is one line in
+  the punch (falls, where a rise was asked); five jingles stop before their slot is up; the
+  fuse hiss ends a tenth of a second before the blast; and the bass-heavy ones may be
+  faint on laptop speakers. A cue that is wrong is one line in
   the script's table and one command to redo.</p>
 </section>
 
@@ -1252,8 +1381,9 @@
     kind, and is the balance between music and effects right?</li>
     <li><b>CPU levels.</b> Is 2 the right place to start, and is 1 easy enough? What should
     level 5 be better at?</li>
-    <li><b>Time-up draws</b> in a battle. With the measured rule, rounds between careful
-    CPUs often end with nobody winning. Leave it, or give the CPUs more nerve in the last minute?</li>
+    <li><b>Time-up draws</b> in a battle are gone: with the blocks going on to the last tile
+    (the owner's wish), not one of 5000 rounds between level-4 CPUs reached 0:00. A battle
+    with HURRY: MUSIC can still run to time up.</li>
     <li><b>What do I hold?</b> Nothing on screen shows that you have the Kick, the Mitt or
     the Remote once you have picked it up. (The shield is carried in plain sight.)</li>
     <li><b>The pickup mix.</b> 10 bombs, 10 blasts, 6 speeds, 3 kicks, 2 mitts, 1 remote, 2
@@ -1265,6 +1395,10 @@
     they simply appear. Is the warning wanted?</li>
     <li><b>The second keyboard set.</b> I J K L and Q W E R were chosen to keep clear of
     player one's hands; nobody has sat two people at it yet.</li>
+    <li><b>Stop the music and powder keg</b> are built to their suggestions' numbers and
+    nobody has played them yet. Are 4 s of silence and 7 s of BUILD the right lengths? With
+    many crates still standing a cushion can be out of reach for a player boxed in: should
+    the music wait until the arena is more open?</li>
   </ol>
 </section>
 
@@ -1289,20 +1423,21 @@
     <li><b>Space.</b> 256 sub-units to a tile, 16 to a pixel. A quarter-pixel speed step is
     4 sub-units, so no fractions are ever needed.</li>
     <li><b>Chance.</b> One seed per round decides the crates, the pickups under them, each
-    jinx and where scattered pickups land. Each CPU has its own generator, seeded from the
+    jinx, where scattered pickups land, and when the music stops and where the cushions go. Each CPU has its own generator, seeded from the
     round's. <code>?seed=7</code> in the address replays one arena.</li>
     <li><b>One file.</b> The build inlines the script, the sprite sheets and the sound into
-    <code>out/index.html</code>, 899 kB (about 172 kB of it is everything but the sound). It makes
+    <code>out/index.html</code>, 944 kB (about 187 kB of it is everything but the sound). It makes
     no network request when it runs.</li>
-    <li><b>Checks.</b> <code>make test</code>: 188 tests of the rules, the flop, capture the flag, the
-    join screen, what is remembered, the CPUs and who looks doomed, several hundred CPU rounds among them, in
-    about half a minute.
+    <li><b>Checks.</b> <code>make test</code>: 223 tests of the rules, the flop, capture the flag,
+    stop the music, powder keg, the join screen, what is remembered, the CPUs and who looks
+    doomed, several hundred CPU rounds among them, in about half a minute.
     <code>make soak</code>: 5000 battle rounds. <code>make smoke</code>: plays the built page
     in a headless browser - title, join screen, a three-round match with every pickup and a flop, the
     page opened again to find the join screen as it was left, four
     CPUs, the closing arena, time up, then capture the flag with a jump, a knock-out and
     return, sudden death and a capture, then cuff mode and its chain lengths, jinx football,
-    shield cover, a doomed player, each jinx's look and the dunce cap, worn into the next round and knocked off - checks that
+    shield cover, a doomed player, each jinx's look and the dunce cap, worn into the next round and knocked off, the
+    closing arena's last blocks, a stop of the music and a turn of powder keg - checks that
     every sound decodes, and saves screenshots. The pictures on this page are those, at the game's own 256 x 240.</li>
   </ul>
 </section>
@@ -1341,7 +1476,12 @@
     <tr><td>Round ends after the deciding knock-out</td><td class="n">130 ticks</td><td><span class="src owner">owner</span> measured: 256</td></tr>
     <tr><td>Round clock</td><td class="n">2:00</td><td><span class="src measured">measured</span></td></tr>
     <tr><td>"HURRY!", then the first block</td><td class="n">1:00, 256 ticks later</td><td><span class="src measured">measured</span></td></tr>
-    <tr><td>Wall blocks</td><td class="n">one every 16 ticks, 2 rings</td><td><span class="src measured">measured</span> the order is mine</td></tr>
+    <tr><td>Wall blocks</td><td class="n">one every 16 ticks, to the last tile</td><td><span class="src measured">measured</span> but how far: the <span class="src owner">owner</span>'s (the cartridge's is 2 rings); the order is mine</td></tr>
+    <tr><td>Stop the music: the first stop, then the next</td><td class="n">4 to 10 s after "HURRY!", then every 10 to 16 s</td><td><span class="src mine">mine</span> from suggestion 100</td></tr>
+    <tr><td>Stop the music: silence before the blocks drop</td><td class="n">4 s</td><td><span class="src mine">mine</span> from suggestion 100</td></tr>
+    <tr><td>Stop the music: cushions</td><td class="n">one fewer than standing; none within 3 tiles' walk, one within 8</td><td><span class="src mine">mine</span> from suggestion 100</td></tr>
+    <tr><td>Powder keg: BUILD, the fuse (counted 3, 2, 1), the rest</td><td class="n">7 s, 3 s, 2 s</td><td><span class="src owner">owner</span> that the count is the fuse; the rest <span class="src mine">mine</span> from suggestion 97</td></tr>
+    <tr><td>Powder keg: to start with</td><td class="n">3 bombs, a blast of 2, the Kick</td><td><span class="src mine">mine</span> from suggestion 97</td></tr>
     <tr><td>Flag: how far a blast sends it</td><td class="n">2 tiles</td><td><span class="src owner">owner</span></td></tr>
     <tr><td>Flag: a jump, a bounce</td><td class="n">40 ticks, 20 ticks</td><td><span class="src mine">mine</span></td></tr>
     <tr><td>Capture the flag: back after a knock-out</td><td class="n">10 s, within 3 tiles of the corner</td><td><span class="src owner">owner</span> the 3 tiles are mine</td></tr>

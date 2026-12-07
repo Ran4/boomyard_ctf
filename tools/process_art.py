@@ -16,6 +16,8 @@ Sheets written (all lossless PNG, cells left to right):
   tiles.png   16x16: floor, floor in shadow, wall, pillar, crate, crate burning x4,
               second floor, second floor in shadow, strong crate
   bomb.png    16x20: three pulse frames
+  bomb_unlit.png 16x20: the same three frames in grey without the spark: powder keg's unlit
+              bomb, made from bomb.png by rule
   flames.png  16x16: rows = blast thickness 0..4, columns = connection mask 0..15
   hero.png    32x28: rows = front, back, side; columns = left foot, standing, right foot.
               The raccoon; hero_duck.png, hero_fox.png and hero_bear.png are the others
@@ -35,6 +37,8 @@ Sheets written (all lossless PNG, cells left to right):
               clockwise, for its tumble
   capsmall.png 7x8: the dunce cap, small, for a face in the status bar or the result window
   moth.png    9x6: the moth that flutters out when No bombs refuses a bomb, wings out and up
+  cushion.png 16x16: stop the music's cushion, and then its front edge alone, which goes over
+              the feet of whoever sits on it
   flag.png    24x28: the capture-the-flag flag, four frames of it fluttering
   logo.png    the title, as one picture, at twice its drawn size
   favicon.png 32x32: the bomb, twice its size, for the browser tab
@@ -73,6 +77,10 @@ SHIELD_CELL = (9, 11)
 # The jinxes' own looks: Slow's iron ball, and the moth of No bombs (two frames).
 BALL_CELL = (7, 7)
 MOTH_CELL = (9, 6)
+# Stop the music: a cushion fills a tile, and its front edge is drawn again over a sitter's feet.
+CUSHION_CELL = (16, 16)
+# Powder keg: the unlit bomb's spark is whatever gold lies right of this column in a cell.
+SPARK_FROM_X = 10
 # The travelling dunce cap: a cell square enough to turn the 11 x 14 cone in; and a small one.
 CAP_CELL = (14, 14)
 CAP_SMALL_CELL = (7, 8)
@@ -866,6 +874,71 @@ def cap() -> None:
     save(put_pattern(small, colours), "capsmall", CAP_SMALL_CELL)
 
 
+def cushion() -> None:
+    """Stop the music's cushion, drawn by rule as suggestion 100 drew it: a fat pink square
+    seen from above and a little in front, a gold button in the middle and a gold tassel at
+    each corner, on the bottom 12 rows of a tile. Then its front edge alone, the bottom four
+    rows, to be drawn over the feet of whoever sits on it.
+
+    E edge, H highlight, P pink, S shade, F the front, G gold.
+    """
+    shape = [
+        "................",
+        "................",
+        "................",
+        "................",
+        "G.EEEEEEEEEEEE.G",
+        ".EHHHHHHHHHHHHE.",
+        "EHHPPPPPPPPPPPSE",
+        "EHPPPPPPPPPPPPSE",
+        "EPPPPPPPPPPPPPSE",
+        "EPPPPPPGGPPPPPSE",
+        "EPPPPPPGGPPPPSSE",
+        "EPPPPPPPPPPPPSSE",
+        "ESPPPPPPPPPPSSSE",
+        ".EFFFFFFFFFFFFE.",
+        ".EFFFFFFFFFFFFE.",
+        "G.EEEEEEEEEEEE.G",
+    ]
+    assert (len(shape[0]), len(shape)) == CUSHION_CELL
+    colours = {
+        "E": (58, 16, 40),
+        "H": (255, 216, 236),
+        "P": (240, 112, 184),
+        "S": (200, 72, 144),
+        "F": (160, 48, 112),
+        "G": (255, 210, 58),
+    }
+    whole = put_pattern(shape, colours)
+    front = whole.copy()
+    front[:12] = 0
+    save(sheet([[whole, front]]), "cushion", CUSHION_CELL)
+
+
+def unlit_bomb() -> None:
+    """Powder keg's unlit bomb: bomb.png's three pulse frames in grey - each pixel the grey of
+    its own lightness, a little lighter, so the shading stays - with the gold of the spark
+    (right of `SPARK_FROM_X` in the cell) gone and the gold shine on the shell pale. Made
+    from the finished bomb.png, so run it after `tiles`.
+    """
+    import colorsys
+
+    a = np.array(Image.open(OUT / "bomb.png").convert("RGBA"))
+    out = a.copy()
+    for y in range(a.shape[0]):
+        for x in range(a.shape[1]):
+            r, g, b, alpha = (int(v) for v in a[y, x])
+            if alpha == 0:
+                continue
+            hue, light, sat = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
+            if 25 <= hue * 360 <= 60 and sat > 0.5:
+                out[y, x] = (0, 0, 0, 0) if x % BOMB_CELL[0] >= SPARK_FROM_X else (208, 208, 216, 255)
+                continue
+            v = min(255, round(light * 255 * 1.5 + 12))
+            out[y, x] = (v, v, min(255, v + 8), 255)
+    save(out, "bomb_unlit", BOMB_CELL)
+
+
 def flag() -> None:
     """The capture-the-flag flag: four frames, the pole in the same place in each."""
     a = load("flag")
@@ -937,6 +1010,7 @@ def main() -> None:
     only = [arg for arg in sys.argv[1:] if not arg.startswith("--")]
     steps = {
         "tiles": tiles_and_bomb,
+        "unlit": unlit_bomb,
         "hero": hero,
         "doomed": doomed,
         "items": items,
@@ -947,6 +1021,7 @@ def main() -> None:
         "ball": ball,
         "moth": moth,
         "cap": cap,
+        "cushion": cushion,
         "flag": flag,
         "logo": logo,
         "favicon": favicon,

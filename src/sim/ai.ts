@@ -16,6 +16,12 @@
  * like anybody. With the Mitt, the stronger levels punch a rival on the next tile into a
  * blast that is coming.
  *
+ * When the music stops, every tile but a free cushion is deadly once the silence is over:
+ * it runs for the nearest cushion it gets to before anybody else, and sits tight on it -
+ * unless a blast is coming there. It never knows when the music will stop next. In powder
+ * keg an unlit bomb goes off when the bombs are due to be lit (which the status bar shows)
+ * and the fuse after that, and it lays bombs only in BUILD.
+ *
  * That is the strongest level. The weaker ones (`CPU_LEVELS` in config.ts) notice other
  * players' bombs late, do not foresee chain reactions, do not look for the trapping bomb,
  * pick fights less often and dawdle between errands.
@@ -41,15 +47,19 @@ import {
   WALL,
   centre,
   chainedBy,
+  cushionBars,
   flagOn,
   flopCourse,
   hasStarted,
   idx,
   isDazed,
   isFlopping,
+  isSitting,
+  mayLay,
   playerInSeat,
   punchTile,
   speedOf,
+  ticksToLight,
   tileOf,
 } from './world.ts';
 import type { Dir, Player, PlayerInput, World } from './world.ts';
@@ -133,6 +143,9 @@ const armourLeft = new Uint8Array(N);
 const rivals = new Uint8Array(N);
 /** Jinx football: tiles a jinx in the air is coming down on, or may bounce on to. */
 const jinxLand = new Uint8Array(N);
+/** Stop the music: tiles' walk from where another player stands, to see who gets to a cushion first; and its own queue, the search's being in use. */
+const theirSteps = new Int16Array(N);
+const theirQueue = new Int16Array(N);
 
 // --- bombs waiting to go off, for working out chain reactions.
 const MAX_PENDING = 64;
@@ -220,7 +233,8 @@ function findDanger(w: World, me: Player, extra: number): void {
     if (b.state === 'gone' || pending >= MAX_PENDING - 1) continue;
     // A weaker CPU takes a moment to notice a bomb that is not its own.
     if (b.owner !== me.id && b.age < lv.notice) continue;
-    let at = !b.remote ? b.fuse : remoteWaits ? NEVER : b.owner === me.id ? CPU.ownRemoteTicks : CPU.otherRemoteTicks;
+    // Powder keg: an unlit bomb is lit when BUILD is over, and everybody can see when that is.
+    let at = b.unlit ? ticksToLight(w) + b.fuse : !b.remote ? b.fuse : remoteWaits ? NEVER : b.owner === me.id ? CPU.ownRemoteTicks : CPU.otherRemoteTicks;
     let tile = idx(b.tx, b.ty);
     if (b.state === 'air') {
       // Coming down on something solid it will bounce on; where to is not worked out.
@@ -239,7 +253,8 @@ function findDanger(w: World, me: Player, extra: number): void {
     const burning = lv.chains && blast1From[extra] !== NEVER ? blast1From[extra]! + TUNING.chainDelayTicks : NEVER;
     pendTile[pending] = extra;
     pendRange[pending] = me.jinx === 'weak' ? 1 : me.range;
-    pendAt[pending] = Math.min(remote ? CPU.ownRemoteTicks : TUNING.bombFuseTicks, burning);
+    const fuse = w.mode === 'keg' ? ticksToLight(w) + TUNING.kegFuseTicks : TUNING.bombFuseTicks;
+    pendAt[pending] = Math.min(remote ? CPU.ownRemoteTicks : fuse, burning);
     pendDone[pending] = 0;
     pending++;
   }
@@ -306,9 +321,17 @@ function findDanger(w: World, me: Player, extra: number): void {
   }
 }
 
-function findWalls(w: World): void {
+function findWalls(w: World, me: Player): void {
   wallAt.fill(NEVER);
   restNeed = CPU.restTicks;
+  if (isSitting(w)) {
+    // Stop the music: when the silence is over, a block lands everywhere but on a cushion
+    // that is free or this CPU's own - so only such a cushion is somewhere to stand.
+    wallAt.fill(w.sitTicks);
+    for (const c of w.cushions) if (c.holder < 0 || c.holder === me.id) wallAt[c.tile] = NEVER;
+    restNeed = w.sitTicks + 1;
+    return;
+  }
   if (w.closeNext >= w.closeOrder.length) return;
   const until = Math.max(0, w.clock - TUNING.closeInAtSeconds * TICK_HZ);
   // Further ahead than this it does not matter yet.
@@ -367,6 +390,8 @@ function search(w: World, me: Player, start: number, tpt: number, shunJinx: bool
       const tile = w.tiles[j];
       if (tile !== FLOOR) continue;
       if (w.bombGrid[j] !== 0 || j === pretendBomb || j === flagTile) continue;
+      // Somebody else's cushion is solid.
+      if (w.cushions.length > 0 && cushionBars(w, j, me)) continue;
       // A chain reaches only so far; where the partner is now is all there is to go on.
       if (w.cuffs.length > 0 && chainedBy(w, me, i, j) >= 0) continue;
       if (shunJinx && (w.items[j] === JINX || jinxLand[j] !== 0)) continue;
@@ -517,15 +542,17 @@ function think(w: World, cpu: Cpu, me: Player): void {
   }
 
   const turn = random(cpu, 4);
-  findWalls(w);
+  findWalls(w, me);
   findDanger(w, me, -1);
   search(w, me, here, tpt, true, turn);
 
   // Flee: this tile is going to burn, or a wall block is coming.
   if (!canRest(here, 0)) {
     cpu.target = -1;
-    // Keep running for the refuge already chosen, if it still is one.
-    const refuge = cpu.path.length > 0 ? cpu.path[cpu.path.length - 1]! : -1;
+    // Keep running for the refuge already chosen, if it still is one. With the music
+    // stopped, rather for the nearest cushion it gets to before anybody else.
+    let refuge = cpu.path.length > 0 ? cpu.path[cpu.path.length - 1]! : -1;
+    if (isSitting(w)) refuge = firstCushion(w, me, refuge);
     if (flee(cpu, here, refuge)) return;
     // Jinxes were kept out of the search; better jinxed than knocked out.
     search(w, me, here, tpt, false, turn);
@@ -542,6 +569,13 @@ function think(w: World, cpu: Cpu, me: Player): void {
       // Shut in with a remote bomb of our own for good: set it off and be done.
       if (w.bombs.some((b) => b.owner === me.id && b.remote && b.state === 'ground' && b.age >= CPU.remoteGiveUpTicks)) cpu.pressDetonate = true;
     }
+    return;
+  }
+
+  // Sitting on a cushion while the music is stopped: stay there.
+  if (isSitting(w)) {
+    cpu.path.length = 0;
+    cpu.target = -1;
     return;
   }
 
@@ -569,7 +603,7 @@ function think(w: World, cpu: Cpu, me: Player): void {
   // The weaker levels take their time between one errand and the next.
   if (w.tick < cpu.idleUntil) return;
 
-  const canLay = me.activeBombs < (me.jinx === 'weak' ? 1 : me.maxBombs) && me.jinx !== 'noBombs';
+  const canLay = me.activeBombs < (me.jinx === 'weak' ? 1 : me.maxBombs) && me.jinx !== 'noBombs' && mayLay(w);
   // Rivals in reach of a bomb count only when it is in the mood for a fight, and normally
   // only from a spot it can be on at once: they move. From "HURRY!" on it goes looking.
   const rush = w.mode === 'ctf' ? w.clock === 0 : w.clock <= TUNING.closeInAtSeconds * TICK_HZ;
@@ -670,6 +704,45 @@ function think(w: World, cpu: Cpu, me: Player): void {
     cpu.target = -1;
     findDanger(w, me, -1);
     search(w, me, here, tpt, true, turn);
+  }
+}
+
+/**
+ * Stop the music: of the free cushions the latest search reaches in time, the nearest that
+ * this CPU gets to before anybody else could (walking the lanes at their own speed); if it
+ * gets to none first, `otherwise`.
+ */
+function firstCushion(w: World, me: Player, otherwise: number): number {
+  const theirs = new Map<number, number>();
+  for (const c of w.cushions) if (c.holder < 0) theirs.set(c.tile, NEVER);
+  for (const q of w.players) {
+    if (q === me || !q.alive) continue;
+    walkFrom(w, idx(tileOf(q.x), tileOf(q.y)));
+    const tpt = Math.ceil(TILE / speedOf(q));
+    for (const [tile, at] of theirs) if (theirSteps[tile]! >= 0) theirs.set(tile, Math.min(at, theirSteps[tile]! * tpt));
+  }
+  let best = -1;
+  for (const [tile, at] of theirs) {
+    if (steps[tile]! < 0 || !canRest(tile, enterAt[tile]!) || enterAt[tile]! >= at) continue;
+    if (best < 0 || enterAt[tile]! < enterAt[best]!) best = tile;
+  }
+  return best >= 0 ? best : otherwise;
+}
+
+/** Tiles' walk from tile `start` over the lanes - past no wall, crate or bomb - into `theirSteps`; -1 where it cannot. Near enough: a cushion somebody sits on is walked through. */
+function walkFrom(w: World, start: number): void {
+  theirSteps.fill(-1);
+  theirSteps[start] = 0;
+  theirQueue[0] = start;
+  let end = 1;
+  for (let head = 0; head < end; head++) {
+    const i = theirQueue[head]!;
+    for (const d of DIRS) {
+      const j = i + STEP[d];
+      if (theirSteps[j]! >= 0 || w.tiles[j] !== FLOOR || w.bombGrid[j] !== 0) continue;
+      theirSteps[j] = theirSteps[i]! + 1;
+      theirQueue[end++] = j;
+    }
   }
 }
 
@@ -828,7 +901,11 @@ export function cpuInput(w: World, cpu: Cpu): PlayerInput {
       e.type === 'wallDrop' ||
       e.type === 'flagLand' ||
       e.type === 'jinxJump' ||
-      e.type === 'hurry'
+      e.type === 'hurry' ||
+      e.type === 'musicStop' ||
+      e.type === 'cushionTaken' ||
+      e.type === 'cushionFreed' ||
+      e.type === 'kegLight'
     ) {
       if (cpu.thinkIn > CPU.reaction) cpu.thinkIn = CPU.reaction;
       break;
@@ -869,8 +946,14 @@ export function cpuInput(w: World, cpu: Cpu): PlayerInput {
   } else if (cpu.path.length > 0) {
     const next = cpu.path[0]!;
     const dir = DIRS.find((d) => here + STEP[d] === next);
-    if (dir === undefined || w.bombGrid[next] !== 0 || w.tiles[next] === WALL || (w.cuffs.length > 0 && chainedBy(w, me, here, next) >= 0)) {
-      // The path no longer fits the arena, or the chain has been pulled the other way.
+    if (
+      dir === undefined ||
+      w.bombGrid[next] !== 0 ||
+      w.tiles[next] === WALL ||
+      (w.cuffs.length > 0 && chainedBy(w, me, here, next) >= 0) ||
+      (w.cushions.length > 0 && cushionBars(w, next, me))
+    ) {
+      // The path no longer fits the arena, the chain has been pulled the other way, or somebody sits on the cushion.
       cpu.path.length = 0;
       cpu.thinkIn = 0;
     } else if (w.flameTtl[next]! > 1 && me.invulnTicks < 20) {
@@ -921,7 +1004,7 @@ export function doomedOnFoot(w: World, seat: number): boolean {
   // A kicked bomb stops at whoever stands in its way.
   rivals.fill(0);
   for (const p of w.players) if (p.alive) rivals[idx(tileOf(p.x), tileOf(p.y))] = 1;
-  findWalls(w);
+  findWalls(w, me);
   remoteWaits = true;
   findDanger(w, me, -1);
   remoteWaits = false;

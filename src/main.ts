@@ -12,10 +12,12 @@ import { loadSprites } from './render/sprites.ts';
 import { SETTINGS_KEY, restoreSettings, settingsText } from './settings.ts';
 import { cpuInput, createCpu } from './sim/ai.ts';
 import type { Cpu } from './sim/ai.ts';
-import { createWorld, step } from './sim/world.ts';
-import type { GameMode, SeatKind, World } from './sim/world.ts';
+import { createWorld, isLit, isSitting, step } from './sim/world.ts';
+import type { GameMode, HurryKind, SeatKind, World } from './sim/world.ts';
 
 const TICK = 1 / TICK_HZ;
+/** Stop the music: the clock ticks every this many ticks while everyone runs for a cushion. */
+const TICK_STOP_CLOCK = 30;
 
 async function boot(): Promise<void> {
   const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -58,7 +60,8 @@ async function boot(): Promise<void> {
   // `?seed=123` replays one particular arena; otherwise every round is different.
   // `?seats=hcco` skips the title and the join screen: one letter a seat, h human, c CPU,
   // o off. With it: `&rounds=2` the rounds to win, `&level=4` the CPU level, `&mode=ctf`
-  // capture the flag, `&teams=0101` who is with whom (a group number a seat), `&cuffs=1`
+  // capture the flag and `&mode=keg` powder keg, `&hurry=music` stop the music instead of
+  // the closing arena, `&teams=0101` who is with whom (a group number a seat), `&cuffs=1`
   // the cuff mode mutator, `&chain=3` how many tiles long a chain is, `&events=0` no random
   // events, `&event=cuffs` the cuff mode random event for certain (where it can happen at
   // all), and `&cap=0` no dunce cap. What the address leaves out is the game's own choice, not the remembered one:
@@ -84,6 +87,7 @@ async function boot(): Promise<void> {
     const seed = newSeed();
     world = createWorld(seed, match.seats, {
       mode: match.mode,
+      hurry: match.hurry,
       teams: match.teams,
       cuffMode: isCuffMode(match),
       cuffReach: match.mutators.chainLength,
@@ -105,9 +109,10 @@ async function boot(): Promise<void> {
     mode: GameMode = 'battle',
     teams: readonly number[] = [0, 1, 2, 3],
     mutators: Readonly<Mutators> = DEFAULT_MUTATORS,
+    hurry: HurryKind = 'blocks',
     roll: number = Math.random() * 100,
   ): void => {
-    match = createMatch(seats, roundsToWin, cpuLevel, mode, teams, mutators, roll);
+    match = createMatch(seats, roundsToWin, cpuLevel, mode, teams, mutators, roll, hurry);
     screen = 'round';
     startRound();
   };
@@ -119,7 +124,9 @@ async function boot(): Promise<void> {
     const teamsParam = params.get('teams') ?? '0123';
     const teams = Array.from({ length: SEATS }, (_, n) => Number(teamsParam[n] ?? n) || 0);
     if (seats.filter((s) => s !== 'off').length >= 2) {
-      const mode: GameMode = params.get('mode') === 'ctf' ? 'ctf' : 'battle';
+      const modeParam = params.get('mode');
+      const mode: GameMode = modeParam === 'ctf' || modeParam === 'keg' ? modeParam : 'battle';
+      const hurry: HurryKind = params.get('hurry') === 'music' ? 'music' : 'blocks';
       const chain = Number(params.get('chain'));
       const mutators: Mutators = {
         cuffMode: params.get('cuffs') === '1',
@@ -128,7 +135,7 @@ async function boot(): Promise<void> {
         dunceCap: params.get('cap') !== '0',
       };
       const roll = params.get('event') === 'cuffs' ? 0 : Math.random() * 100;
-      startMatch(seats, Number(params.get('rounds')) || defaults.roundsToWin, Number(params.get('level')) || defaults.cpuLevel, mode, teams, mutators, roll);
+      startMatch(seats, Number(params.get('rounds')) || defaults.roundsToWin, Number(params.get('level')) || defaults.cpuLevel, mode, teams, mutators, hurry, roll);
     }
   }
 
@@ -169,7 +176,7 @@ async function boot(): Promise<void> {
         saveSettings();
         if (start) {
           audio.play('menuStart');
-          startMatch(menu.seats, menu.roundsToWin, menu.cpuLevel, menu.mode, teamGroups(menu), menu.mutators);
+          startMatch(menu.seats, menu.roundsToWin, menu.cpuLevel, menu.mode, teamGroups(menu), menu.mutators, menu.hurry);
           break;
         }
         audio.play(press === 'up' || press === 'down' ? 'menuMove' : 'menuPick');
@@ -197,6 +204,12 @@ async function boot(): Promise<void> {
         if (world.tick === 1) audio.play('ready');
         if (world.tick === 1 && match.rounds === 0 && isCuffMode(match)) audio.play('cuffs');
         if (world.tick === TUNING.roundStartTicks - 31) audio.play('go');
+        // The round's tune stops while the music is stopped, with a clock ticking twice a
+        // second, and in powder keg while the fuses burn, for their hiss.
+        audio.music(isSitting(world) || isLit(world) ? null : 'musicBattle');
+        if (isSitting(world) && world.sitTicks < TUNING.musicSitTicks && world.sitTicks % TICK_STOP_CLOCK === 0) {
+          audio.play('tick', (world.sitTicks / TICK_STOP_CLOCK) % 2 === 0 ? 1 : 0.6);
+        }
         for (const e of world.events) {
           if (e.type !== 'roundOver') continue;
           recordRound(match, e.winner);

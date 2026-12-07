@@ -3,7 +3,8 @@
 // kick, mitt, the flop); then the page opened again, to see that the join screen and sound off are
 // remembered; then four CPU players, the arena closing in and the clock running out; then
 // capture the flag: a jump, a knock-out and return, sudden death, a capture; then cuff mode
-// as a random event; and further on, fast forward (a button held once the last human is out).
+// as a random event; further on, the blocks going on to the last tile, stop the music and
+// powder keg; and fast forward (a button held once the last human is out).
 // Saves screenshots to out/shots/ and exits non-zero if anything is off.
 //
 //   make smoke            (CHROME=/path/to/chrome to pick another browser)
@@ -123,8 +124,8 @@ try {
     () => page.evaluate(() => window.game.sounds),
     () => page.evaluate(() => window.game.sounds),
   );
-  check(sounds[0] === sounds[1] && sounds[1] === 32, `all ${sounds[1]} sounds decoded (${sounds[0]})`);
-  check(first.cursor === 9 && first.seats.join() === 'human,cpu,cpu,cpu', 'cursor on START; one player and three CPUs to begin with');
+  check(sounds[0] === sounds[1] && sounds[1] === 37, `all ${sounds[1]} sounds decoded (${sounds[0]})`);
+  check(first.cursor === 10 && first.seats.join() === 'human,cpu,cpu,cpu', 'cursor on START; one player and three CPUs to begin with');
   check(first.cpuLevel === 2 && first.mode === 'battle', 'CPU level 2 and a battle to begin with');
 
   await press('ArrowDown');
@@ -135,7 +136,7 @@ try {
   check((await menu()).seats[0] === 'cpu', 'right stops at CPU');
   await press('ArrowLeft');
   await press('ArrowUp');
-  check((await menu()).cursor === 9, 'up from the first row wraps to the last');
+  check((await menu()).cursor === 10, 'up from the first row wraps to the last');
   // The second keyboard set moves the same cursor.
   await press('KeyK', 'KeyK', 'KeyJ');
   const second = await menu();
@@ -151,7 +152,18 @@ try {
   await press('ArrowUp', 'ArrowLeft', 'ArrowDown');
   check((await menu()).cursor === 5, 'a battle has the teams row too: a team battle');
   await press('ArrowLeft', 'ArrowLeft', 'ArrowDown');
-  check((await menu()).teams === 0, 'back to everyone alone');
+  const hurryRow = await menu();
+  check(hurryRow.teams === 0 && hurryRow.cursor === 6 && hurryRow.hurry === 'blocks', 'back to everyone alone; under it HURRY, on blocks');
+  await press('ArrowRight', 'ArrowRight');
+  check((await menu()).hurry === 'music', 'right: stop the music, and no further');
+  await sleep(100);
+  await shot('menu-hurry-music');
+  await press('ArrowLeft', 'ArrowUp', 'ArrowUp', 'ArrowRight', 'ArrowRight', 'ArrowRight');
+  const kegMenu = await menu();
+  check(kegMenu.mode === 'keg' && kegMenu.hurry === 'blocks', 'mode: powder keg, at the far end');
+  await sleep(100);
+  await shot('menu-keg');
+  await press('ArrowLeft', 'ArrowLeft', 'ArrowDown', 'ArrowDown', 'ArrowDown');
   await press('ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight');
   check((await menu()).cpuLevel === 4, 'the CPU level goes up to 4 and stops there');
   await press('ArrowLeft', 'ArrowDown', 'ArrowLeft');
@@ -176,10 +188,10 @@ try {
   await press('ArrowRight', 'ArrowRight', 'ArrowRight');
   await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter');
   const backAgain = await menu();
-  check(backAgain.page === 'join' && backAgain.cursor === 8 && backAgain.screen === 'menu', 'BACK goes back to the join screen, without starting');
+  check(backAgain.page === 'join' && backAgain.cursor === 9 && backAgain.screen === 'menu', 'BACK goes back to the join screen, without starting');
   check(backAgain.mutators.chainLength === 4 && backAgain.mutators.randomEvents && backAgain.mutators.dunceCap, 'with the chain back on 4');
 
-  await press('ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowLeft');
+  await press('ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowLeft');
   await sleep(100);
   await shot('menu-needs-two');
   await press('Enter');
@@ -371,7 +383,7 @@ try {
   check(kept !== null && kept.seats.join() === 'human,human,off,off' && kept.roundsToWin === 2 && kept.cpuLevel === 3, 'the join screen was stored as it was changed');
   // Capture the flag, 1+3 against 2+4, cuff mode, a chain of 3, and sound off with M.
   await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowDown', 'ArrowRight', 'ArrowRight');
-  await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter', 'Enter', 'ArrowDown', 'ArrowLeft');
+  await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter', 'Enter', 'ArrowDown', 'ArrowLeft');
   await sleep(100);
   await shot('menu-mutators-set');
   await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter', 'KeyM');
@@ -403,7 +415,7 @@ try {
       reopened.mutators.randomEvents,
     'the join screen is as it was left',
   );
-  check(reopened.cursor === 9 && reopened.page === 'join', 'with the cursor on START');
+  check(reopened.cursor === 10 && reopened.page === 'join', 'with the cursor on START');
   check(await page.evaluate(() => window.game.muted), 'and the sound still off');
   await press('KeyM');
   check((await settings()).muted === false, 'M again: sound on, and stored');
@@ -801,6 +813,106 @@ try {
   await sleep(250);
   await shot('cap-off');
   check(await page.evaluate(() => !window.game.world.players[1].alive && window.game.world.cap === -1), 'its blast gets the duck, a rival: the cap comes off');
+
+  // ---------------------------------------------------------- the blocks go on to the last tile
+  // Two players, everything but the last three tiles of the spiral (7,7) (8,7) (9,7) filled
+  // already, the bear on (8,7) and the duck on (9,7): the next block lands beside them, the
+  // one after on the bear, and with the duck alone the blocks stop.
+  await open('seed=7&seats=hh&events=0');
+  await started();
+  await page.evaluate(() => {
+    const w = window.game.world;
+    w.clock = 50 * 60;
+    w.closeNext = w.closeOrder.length - 3;
+    w.closeWait = 40;
+    for (let k = 0; k < w.closeNext; k++) w.tiles[w.closeOrder[k]] = 1;
+    w.items.fill(-1);
+    const [p, q] = w.players;
+    p.x = p.prevX = 8 * 256 + 128;
+    p.y = p.prevY = 7 * 256 + 128;
+    q.x = q.prevX = 9 * 256 + 128;
+    q.y = q.prevY = 7 * 256 + 128;
+  });
+  check(await page.evaluate(() => window.game.world.closeOrder.slice(-3).join() === [7 * 17 + 7, 7 * 17 + 8, 7 * 17 + 9].join()), 'the spiral ends on the middle row');
+  await sleep(200);
+  await shot('closing-in-last');
+  await until(() => window.game.world.phase !== 'playing', undefined, 4000);
+  await sleep(300);
+  await shot('closing-in-last-block');
+  const lastBlocks = await page.evaluate(() => {
+    const w = window.game.world;
+    return { tiles: [7, 8, 9].map((x) => w.tiles[7 * 17 + x]), alive: w.players.map((p) => p.alive) };
+  });
+  check(lastBlocks.tiles.join() === '1,1,0' && lastBlocks.alive.join() === 'false,true', `a block on the bear, and then they stop: the duck's tile is still open (${lastBlocks.tiles.join()})`);
+
+  // ---------------------------------------------------------- stop the music
+  // The bear against three CPUs, with HURRY: MUSIC. A minute on the clock: "HURRY!", and a
+  // few seconds later the music stops. The CPUs run for the cushions; the bear, standing
+  // still (with shields, so that no bomb gets it first), gets the block.
+  await open('seed=7&seats=hccc&hurry=music&level=4&events=0');
+  check(
+    await page.evaluate(() => window.game.match.hurry === 'music' && window.game.world.hurry === 'music' && window.game.world.closeOrder.length === 0),
+    '&hurry=music: stop the music, and no closing arena',
+  );
+  await started();
+  await page.evaluate(() => {
+    const w = window.game.world;
+    w.clock = 60 * 60 + 2;
+    w.players[0].pickups.shield = 9;
+  });
+  await until(() => window.game.world.sitTicks > 0, undefined, 15000);
+  await sleep(150);
+  await shot('music-stop');
+  const stop = await page.evaluate(() => {
+    const w = window.game.world;
+    return { cushions: w.cushions.length, standing: w.players.filter((p) => p.alive).length, clock: w.clock };
+  });
+  check(stop.cushions === stop.standing - 1, `SIT!: ${stop.cushions} cushions for ${stop.standing} standing`);
+  check(stop.clock <= 56 * 60 && stop.clock >= 50 * 60 - 30, `4 to 10 s after "HURRY!" (at ${(stop.clock / 60).toFixed(1)} s)`);
+  await until(() => window.game.world.sitTicks < 100, undefined, 5000);
+  await shot('music-sit');
+  await until(() => window.game.world.sitTicks > 0 && window.game.world.sitTicks <= 6, undefined, 5000);
+  await shot('music-drop');
+  const bearAt = await page.evaluate(() => {
+    const p = window.game.world.players[0];
+    return Math.floor(p.y / 256) * 17 + Math.floor(p.x / 256);
+  });
+  await until(() => window.game.world.sitTicks === 0, undefined, 2000);
+  await sleep(400);
+  await shot('music-blocks');
+  const dropped = await page.evaluate(
+    (at) => ({ bear: window.game.world.players[0].alive, block: window.game.world.tiles[at], cushions: window.game.world.cushions.length }),
+    bearAt,
+  );
+  check(!dropped.bear && dropped.block === 1 && dropped.cushions === 0, 'the bear, on no cushion, gets a block where it stood; the cushions are gone');
+
+  // ---------------------------------------------------------- powder keg
+  // The bear and three CPUs. In BUILD the bear lays a bomb: grey, unlit. After seven seconds
+  // every bomb is lit at once, the fuse counted 3, 2, 1, and right after the 1 they all go off.
+  await open('seed=7&seats=hccc&mode=keg&level=3&events=0');
+  const kegStart = await page.evaluate(() => ({ mode: window.game.world.mode, bombs: window.game.world.players.map((p) => p.maxBombs) }));
+  check(kegStart.mode === 'keg' && kegStart.bombs.join() === '3,3,3,3', '&mode=keg: powder keg, everyone with three bombs');
+  await started();
+  await press('KeyZ');
+  check(await page.evaluate(() => window.game.world.bombs.some((b) => b.owner === 0 && b.unlit && b.fuse === 180)), 'a bomb laid in BUILD is unlit');
+  await page.evaluate(() => {
+    window.game.world.players[0].pickups.shield = 9;
+  });
+  const kegTick = () => (window.game.world.tick - 153) % 720;
+  await until(`(${kegTick})() > 240`, undefined, 10000);
+  await shot('keg-build');
+  await until(`(${kegTick})() >= 420`, undefined, 6000);
+  await sleep(150);
+  await shot('keg-light');
+  const lit = await page.evaluate(() => window.game.world.bombs.map((b) => b.unlit));
+  check(lit.length > 1 && lit.every((u) => !u), `at "3": all ${lit.length} bombs lit at once`);
+  await until(`(${kegTick})() >= 420 + 130`, undefined, 4000);
+  await shot('keg-count');
+  check(await page.evaluate(() => window.game.world.bombs.length > 1 && window.game.world.flameTtl.every((t) => t === 0)), 'at "1" they are still lit, not gone off');
+  await until(() => window.game.world.flameTtl.some((t) => t > 0), undefined, 4000);
+  await sleep(80);
+  await shot('keg-blast');
+  check(await page.evaluate(() => window.game.world.bombs.length === 0 && (window.game.world.tick - 153) % 720 < 600 + 10), 'and right after the 1 they all go off together');
 
   // ------------------------------------------------------------------ fast forward
   // The bear alone against two CPUs, and out: the CPUs fight on. A button held while going

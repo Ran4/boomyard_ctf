@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { CHAIN_LENGTH_MAX, CHAIN_LENGTH_MIN, CPU, CPU_LEVELS, CPU_LEVEL_DEFAULT, TICK_HZ, TUNING } from '../src/config.ts';
 import { NEVER, cpuInput, createCpu, dangerMap } from '../src/sim/ai.ts';
 import type { Cpu } from '../src/sim/ai.ts';
-import { CRATE, FLOOR, JINX, LEFT, RIGHT, UP, centre, createWorld, flagOn, idx, isFlopping, playerInSeat, step, tileOf } from '../src/sim/world.ts';
+import { CRATE, FLOOR, JINX, LEFT, RIGHT, UP, centre, createWorld, flagOn, idx, isFlopping, playerInSeat, step, ticksToLight, tileOf } from '../src/sim/world.ts';
 import type { Dir, PlayerInput, RoundSetup, SeatKind, World } from '../src/sim/world.ts';
 
 /** How many CPU-against-CPU rounds the soak test plays. `make soak` sets it to thousands. */
@@ -625,6 +625,101 @@ test('cuff mode: chained CPUs play whole rounds, and team-mates never get furthe
       if (cuffReach > CHAIN_LENGTH_MIN) assert.ok(decided > rounds / 2, `${what}: only ${decided} rounds decided`);
     }
   }
+});
+
+test('stop the music: CPU rounds all end and break no rule, and the CPUs get to the cushions', (t) => {
+  const seats: SeatKind[] = ['cpu', 'cpu', 'cpu', 'cpu'];
+  const rounds = 40;
+  for (const level of [2, TOP]) {
+    let stops = 0;
+    let cushions = 0;
+    let taken = 0;
+    let blocked = 0;
+    let draws = 0;
+    const wins = [0, 0, 0, 0];
+    for (let seed = 1; seed <= rounds; seed++) {
+      const w = play(seed, seats, {
+        levels: level,
+        setup: { hurry: 'music' },
+        each: (w) => {
+          checkRules(w, seed);
+          // Somebody else's cushion is as solid as a crate.
+          for (const c of w.cushions) {
+            for (const p of w.players) {
+              if (p.alive && c.holder >= 0 && c.holder !== p.id && idx(tileOf(p.x), tileOf(p.y)) === c.tile) {
+                assert.fail(`seed ${seed} tick ${w.tick}: seat ${p.id} on seat ${c.holder}'s cushion`);
+              }
+            }
+          }
+          if (w.events.some((e) => e.type === 'musicStop')) {
+            stops++;
+            cushions += w.cushions.length;
+          }
+          // The tick before the blocks drop: who sits.
+          if (w.sitTicks === 1) taken += w.cushions.filter((c) => c.holder >= 0).length;
+          if (w.events.some((e) => e.type === 'kick') && w.cushions.length > 0) blocked++;
+        },
+      });
+      assert.equal(w.phase, 'over', `level ${level} seed ${seed}: still going at tick ${w.tick}`);
+      assert.equal(w.closeNext, 0, 'nothing closes in');
+      if (w.result!.winner === null) draws++;
+      else wins[w.result!.winner]!++;
+    }
+    t.diagnostic(`level ${level}: ${stops} stops in ${rounds} rounds, ${taken} of ${cushions} cushions sat on at the drop, wins ${wins.join(' ')}, ${draws} draws`);
+    assert.ok(stops > rounds / 2, `level ${level}: the music stopped only ${stops} times`);
+    assert.ok(taken >= cushions * 0.8, `level ${level}: only ${taken} of ${cushions} cushions sat on`);
+  }
+});
+
+test('powder keg: an unlit bomb goes off, for a CPU, when the bombs are due to be lit and a fuse after that', () => {
+  const w = createWorld(1, VERSUS, { mode: 'keg' });
+  w.tick = START;
+  for (let i = 0; i < w.tiles.length; i++) if (w.tiles[i] === CRATE) w.tiles[i] = FLOOR;
+  place(w, 0, 5, 5);
+  place(w, 1, 13, 9);
+  for (let n = 0; n < 100; n++) step(w, []);
+  step(w, [BOMB]);
+  assert.ok(w.bombs[0]!.unlit);
+  const danger = dangerMap(w, 1);
+  assert.equal(danger[idx(5, 5)], ticksToLight(w) + TUNING.kegFuseTicks);
+  assert.equal(danger[idx(7, 5)], ticksToLight(w) + TUNING.kegFuseTicks);
+});
+
+test('powder keg: CPU rounds all end and break no rule; the CPUs lay their bombs in BUILD and get themselves no more often than in a battle', (t) => {
+  const seats: SeatKind[] = ['cpu', 'cpu', 'cpu', 'cpu'];
+  const rounds = 40;
+  let laid = 0;
+  let outs = 0;
+  let ownOuts = 0;
+  let draws = 0;
+  let seconds = 0;
+  const wins = [0, 0, 0, 0];
+  for (let seed = 1; seed <= rounds; seed++) {
+    const w = play(seed, seats, {
+      setup: { mode: 'keg' },
+      each: (w) => {
+        checkRules(w, seed);
+        for (const e of w.events) {
+          if (e.type === 'bombPlaced') {
+            laid++;
+            assert.ok(w.bombs.some((b) => b.tx === e.tx && b.ty === e.ty && b.unlit), `seed ${seed} tick ${w.tick}: a bomb laid lit`);
+          }
+          if (e.type === 'death') {
+            outs++;
+            if (e.by === e.player) ownOuts++;
+          }
+        }
+      },
+    });
+    assert.equal(w.phase, 'over', `seed ${seed}: still going at tick ${w.tick}`);
+    if (w.result!.winner === null) draws++;
+    else wins[w.result!.winner]!++;
+    seconds += w.tick / TICK_HZ;
+  }
+  t.diagnostic(`${laid} bombs laid in ${rounds} rounds, ${outs} knock-outs of which ${ownOuts} by their own blast, wins ${wins.join(' ')}, ${draws} draws, ${(seconds / rounds).toFixed(0)} s a round`);
+  assert.ok(laid > rounds * 20, `only ${laid} bombs laid`);
+  // About a third, as in a battle (where the same CPUs, 40 rounds, got themselves 43 times in 123).
+  assert.ok(ownOuts < outs * 0.4, `${ownOuts} of ${outs} knock-outs by a CPU's own blast`);
 });
 
 test('every level plays whole rounds without breaking a rule', (t) => {

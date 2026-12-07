@@ -16,6 +16,7 @@ import {
   MUT_CHAIN,
   MUT_CUFFS,
   MUT_EVENTS,
+  ROW_HURRY,
   ROW_LEVEL,
   ROW_MODE,
   ROW_MUTATORS,
@@ -64,15 +65,17 @@ test('join screen: up and down move the one cursor and wrap round', () => {
   assert.ok(stops.includes(ROW_TEAMS) && stops.includes(ROW_MUTATORS));
 });
 
-test('join screen: mode is battle or capture the flag, and the teams row is there for both', () => {
+test('join screen: mode is battle, capture the flag or powder keg, and the teams row is there for all', () => {
   const menu = createMenu();
   assert.equal(menu.mode, 'battle');
   menu.cursor = ROW_MODE;
   press(menu, 'left');
   assert.equal(menu.mode, 'battle', 'left stops at battle');
+  press(menu, 'right');
+  assert.equal(menu.mode, 'ctf');
   press(menu, 'right', 'right');
-  assert.equal(menu.mode, 'ctf', 'right stops at capture the flag');
-  press(menu, 'down');
+  assert.equal(menu.mode, 'keg', 'right stops at powder keg');
+  press(menu, 'left', 'down');
   assert.equal(menu.cursor, ROW_TEAMS);
   assert.equal(TEAM_SETS[menu.teams]!.label, 'EVERYONE ALONE');
   for (let i = 0; i < 20; i++) press(menu, 'right');
@@ -80,11 +83,31 @@ test('join screen: mode is battle or capture the flag, and the teams row is ther
   for (let i = 0; i < 20; i++) press(menu, 'left');
   assert.equal(menu.teams, 0);
   press(menu, 'down');
+  assert.equal(menu.cursor, ROW_HURRY);
+  press(menu, 'down');
   assert.equal(menu.cursor, ROW_LEVEL);
-  press(menu, 'up', 'up');
+  press(menu, 'up', 'up', 'up');
   assert.equal(menu.cursor, ROW_MODE);
   press(menu, 'left', 'down');
   assert.equal(menu.cursor, ROW_TEAMS, 'in a battle too: teams make it a team battle');
+});
+
+test('join screen: HURRY brings blocks or music, in a battle or powder keg; capture the flag has none', () => {
+  const menu = createMenu();
+  assert.equal(menu.hurry, 'blocks', 'the closing arena to begin with');
+  menu.cursor = ROW_HURRY;
+  press(menu, 'left');
+  assert.equal(menu.hurry, 'blocks', 'left stops at blocks');
+  press(menu, 'right', 'right');
+  assert.equal(menu.hurry, 'music', 'right stops at music');
+  menu.mode = 'ctf';
+  press(menu, 'left');
+  assert.equal(menu.hurry, 'music', 'in capture the flag the row does nothing, and keeps what it had');
+  menu.mode = 'keg';
+  press(menu, 'left');
+  assert.equal(menu.hurry, 'blocks', 'in powder keg it does');
+  assert.equal(createMatch(menu.seats, 3).hurry, 'blocks', 'left to itself a match has the closing arena');
+  assert.equal(createMatch(menu.seats, 3, 2, 'battle', [0, 1, 2, 3], DEFAULT_MUTATORS, 100, 'music').hurry, 'music');
 });
 
 test('join screen: teams - every way of making two sides out of four seats, named by their lowest seat', () => {

@@ -3,6 +3,8 @@ import ballUrl from '../assets/ball.png';
 import capUrl from '../assets/cap.png';
 import capSmallUrl from '../assets/capsmall.png';
 import bombUrl from '../assets/bomb.png';
+import bombUnlitUrl from '../assets/bomb_unlit.png';
+import cushionUrl from '../assets/cushion.png';
 import doomedUrl from '../assets/doomed.png';
 import doomedBearUrl from '../assets/doomed_bear.png';
 import doomedDuckUrl from '../assets/doomed_duck.png';
@@ -81,6 +83,12 @@ export const CAP_BASE: readonly (readonly [number, number])[] = [
   [7, 0],
   [13, 7],
 ];
+/**
+ * cushion.png: stop the music's cushion, a tile's worth, and then its front edge alone, to
+ * go over the feet of whoever sits on it; somebody (or a bomb) on it sits `CUSHION_LIFT`
+ * pixels higher.
+ */
+export const CUSHION_LIFT = 3;
 /** capsmall.png: the dunce cap on a face in the status bar or the result window. */
 export const CAP_SMALL_W = 7;
 export const CAP_SMALL_H = 8;
@@ -152,6 +160,10 @@ export interface Sprites {
   bomb: Drawable;
   /** The bomb re-dyed red: one waiting on the remote. */
   bombRemote: Drawable;
+  /** Powder keg: the bomb grey, with no spark - laid and not lit yet. */
+  bombUnlit: Drawable;
+  /** Stop the music: the cushion, and its front edge alone (two tiles side by side). */
+  cushion: Drawable;
   /** Rows = blast thickness 0 (thin) .. 4 (full), columns = connection mask 0..15. */
   flames: Drawable;
   /** The pickups in POWERUPS order. */
@@ -324,8 +336,10 @@ function boxes(sheet: Drawable, w: number, h: number): (readonly [number, number
 }
 
 export async function loadSprites(): Promise<Sprites> {
-  const [tiles, bomb, flames, items, wings, flag, logo, stars, shield, ball, moth, cap, capSmall] = await Promise.all(
-    [tilesUrl, bombUrl, flamesUrl, itemsUrl, angelUrl, flagUrl, logoUrl, starsUrl, shieldUrl, ballUrl, mothUrl, capUrl, capSmallUrl].map(loadImage),
+  const [tiles, bomb, flames, items, wings, flag, logo, stars, shield, ball, moth, cap, capSmall, bombUnlit, cushion] = await Promise.all(
+    [tilesUrl, bombUrl, flamesUrl, itemsUrl, angelUrl, flagUrl, logoUrl, starsUrl, shieldUrl, ballUrl, mothUrl, capUrl, capSmallUrl, bombUnlitUrl, cushionUrl].map(
+      loadImage,
+    ),
   );
   const sheets = await Promise.all(CHARACTER_URLS.map(loadImage));
   const flopSheets = await Promise.all(FLOP_URLS.map(loadImage));
@@ -341,6 +355,8 @@ export async function loadSprites(): Promise<Sprites> {
     tiles: tiles!,
     bomb: bomb!,
     bombRemote: dyed(bomb!, BOMB_REMOTE, BOMB_HUES),
+    bombUnlit: bombUnlit!,
+    cushion: cushion!,
     flames: flames!,
     items: items!,
     heroes,

@@ -123,13 +123,14 @@ export interface Player {
   pushDir: Dir;
   pushCount: number;
   pushTick: number;
-  /** Bits (1 << seat) of the partners whose chain stopped this player's walking this tick. */
+  /** Bits (1 << seat) of the partners whose chain held this player's walking back this tick: stopped it, or made it a drag. */
   chainHeld: number;
 }
 
 /**
  * Two players chained together: neither can step on to a tile more than `cuffReach` tiles
- * from the other's on either axis. `a` is the lower seat.
+ * from the other's on either axis. Walking on against the end drags the other along. `a` is
+ * the lower seat.
  */
 export interface Cuff {
   a: number;
@@ -668,10 +669,16 @@ export function step(w: World, inputs: ReadonlyArray<PlayerInput | undefined>): 
   const started = hasStarted(w);
   const divers: Player[] = [];
   const punchers: Player[] = [];
+  // Before anybody moves: a chain can drag a player along on somebody else's turn. And for
+  // a chain's tug, which way each seat that can walk this tick is pressing.
+  const pressing: (readonly Dir[])[] = [];
   for (const p of w.players) {
     p.prevX = p.x;
     p.prevY = p.y;
     p.chainHeld = 0;
+    pressing[p.id] = started && canWalk(p) ? (inputs[p.id] ?? NO_INPUT).dirs : [];
+  }
+  for (const p of w.players) {
     if (!p.alive) {
       p.deadTicks++;
       if (p.respawnIn > 0 && --p.respawnIn === 0) respawn(w, p);
@@ -703,7 +710,7 @@ export function step(w: World, inputs: ReadonlyArray<PlayerInput | undefined>): 
       p.frozenTicks--;
       p.moving = false;
     } else {
-      movePlayer(w, p, input.dirs);
+      movePlayer(w, p, input.dirs, pressing);
     }
     if (dazed) continue;
     // A jinx that lays bombs by itself goes on doing so, flat on your face or not.
@@ -744,13 +751,14 @@ function isOpen(w: World, tx: number, ty: number, p?: Player): boolean {
  * Which chain keeps player `p` from stepping from tile `from` on to tile `to`: the seat of
  * the partner at its other end, or -1 if none does. A partner who is knocked out holds
  * nobody. The step is kept from going further than `cuffReach` tiles from the partner's
- * tile on either axis, but never from going no further than `from` already is.
+ * tile on either axis, but never from going no further than `from` already is. The chain
+ * to `skip` is left out: with it, a second chain that keeps the step as well.
  */
-export function chainedBy(w: World, p: Player, from: number, to: number): number {
+export function chainedBy(w: World, p: Player, from: number, to: number, skip = -1): number {
   for (const c of w.cuffs) {
     if (c.a !== p.id && c.b !== p.id) continue;
     const q = playerInSeat(w, c.a === p.id ? c.b : c.a);
-    if (!q || !q.alive) continue;
+    if (!q || !q.alive || q.id === skip) continue;
     const qx = tileOf(q.x);
     const qy = tileOf(q.y);
     const far = (a: number, b: number, at: number): boolean => Math.abs(b - at) > w.cuffReach && Math.abs(b - at) > Math.abs(a - at);
@@ -776,25 +784,44 @@ function laneOpen(w: World, p: Player, dir: Dir): boolean {
 interface Move {
   x: number;
   y: number;
-  /** Distance covered, along and across together; 0 means nothing happens. */
+  /** Distance covered, along and across together, a partner dragged included; 0 means nothing happens. */
   dist: number;
+  /** The partner the chain drags along, and where to. */
+  drag?: { who: Player; x: number; y: number };
 }
+
+/** The tile next to the player's on the across axis, on the side a drift towards the centre line goes. */
+function acrossNext(p: Player, horizontal: boolean, off: number): number {
+  const s = off > 0 ? -1 : 1;
+  return horizontal ? idx(tileOf(p.x), tileOf(p.y) + s) : idx(tileOf(p.x) + s, tileOf(p.y));
+}
+
+/** Can this player walk this tick: standing, and not punched, flopping or held still? */
+const canWalk = (p: Player): boolean =>
+  p.alive && p.knockTicks === 0 && p.dazedTicks === 0 && p.diveTicks === 0 && p.downTicks === 0 && p.frozenTicks === 0;
 
 /**
  * Where one tick of walking in `dir` would take the player. See `TUNING` in config.ts
- * for the rules; T below is the tile under the player's centre.
+ * for the rules; T below is the tile under the player's centre. `pressing` (what each seat
+ * presses this tick) is given for walking only: then the end of a chain drags the partner
+ * along. A dive or a knock, without it, is stopped there as by a crate.
  */
-function plan(w: World, p: Player, dir: Dir, speed: number): Move {
+function plan(w: World, p: Player, dir: Dir, speed: number, pressing?: ReadonlyArray<readonly Dir[]>): Move {
   const horizontal = dir === LEFT || dir === RIGHT;
   const sign = dir === RIGHT || dir === DOWN ? 1 : -1;
   const along = horizontal ? p.x : p.y;
   const across = horizontal ? p.y : p.x;
   const aheadX = tileOf(p.x) + DX[dir];
   const aheadY = tileOf(p.y) + DY[dir];
-  // A chain stops you as a crate would: in the middle of your tile.
   const open = isOpen(w, aheadX, aheadY);
-  const holder = open ? chainedBy(w, p, idx(tileOf(p.x), tileOf(p.y)), idx(aheadX, aheadY)) : -1;
+  const from = idx(tileOf(p.x), tileOf(p.y));
+  const holder = open ? chainedBy(w, p, from, idx(aheadX, aheadY)) : -1;
   if (holder >= 0) p.chainHeld |= 1 << holder;
+  if (holder >= 0 && pressing) {
+    const drag = planDrag(w, p, dir, speed, holder, pressing);
+    if (drag) return drag;
+  }
+  // A chain that cannot drag its partner stops you as a crate would: in the middle of your tile.
   const free = open && holder < 0;
 
   // Along: free if the tile ahead is open, otherwise only up to T's centre.
@@ -804,14 +831,67 @@ function plan(w: World, p: Player, dir: Dir, speed: number): Move {
   // pillar. The outer wall, a crate or a bomb ahead pulls nowhere.
   const off = across - centre(tileOf(across));
   const pillar = w.tiles[idx(aheadX, aheadY)] === WALL && !isBorder(aheadX, aheadY);
-  const drift = free || pillar ? Math.min(speed, Math.abs(off)) : 0;
+  // Up against a pillar the drift only lines you up, and it does not pull back against a
+  // chain at its end: otherwise pressing into a pillar would hold off anybody dragging you.
+  const lineUp = pillar && !(off !== 0 && w.cuffs.length > 0 && chainedBy(w, p, from, acrossNext(p, horizontal, off)) >= 0);
+  const drift = free || lineUp ? Math.min(speed, Math.abs(off)) : 0;
 
   const newAlong = along + sign * stepAlong;
   const newAcross = across - Math.sign(off) * drift;
   return { x: horizontal ? newAlong : newAcross, y: horizontal ? newAcross : newAlong, dist: stepAlong + drift };
 }
 
-function movePlayer(w: World, p: Player, held: readonly Dir[]): void {
+/**
+ * Walking on against the end of the chain to `holder`: the partner is dragged the same way,
+ * by the rules of walking, at your speed less `chainDragSlow` - or less `chainTugSlow` if
+ * they press the other way, when on their own turn they drag you back as well. You go as far
+ * as they do, but not into the next tile until they have come a tile nearer: the chain is
+ * never longer than it was. Null if it holds you as a crate would: a second chain keeps the
+ * step as well, you are too slow to drag anybody, or the partner will not move that way -
+ * a wall, crate, bomb or the flag in their lane, another chain of theirs, a dive or a knock.
+ */
+function planDrag(w: World, p: Player, dir: Dir, speed: number, holder: number, pressing: ReadonlyArray<readonly Dir[]>): Move | null {
+  const horizontal = dir === LEFT || dir === RIGHT;
+  const sign = dir === RIGHT || dir === DOWN ? 1 : -1;
+  const fromX = tileOf(p.x);
+  const fromY = tileOf(p.y);
+  const second = chainedBy(w, p, idx(fromX, fromY), idx(fromX + DX[dir], fromY + DY[dir]), holder);
+  if (second >= 0) {
+    p.chainHeld |= 1 << second;
+    return null;
+  }
+  const q = playerInSeat(w, holder)!;
+  if (q.knockTicks > 0 || q.diveTicks > 0) return null;
+  const back = opposite(dir);
+  const against = (pressing[q.id] ?? []).includes(back) && isOpen(w, tileOf(q.x) + DX[back], tileOf(q.y) + DY[back]);
+  const pull = speed - (against ? TUNING.chainTugSlow : TUNING.chainDragSlow);
+  if (pull <= 0) return null;
+  const towed = plan(w, q, dir, pull);
+  const towedAlong = Math.abs(horizontal ? towed.x - q.x : towed.y - q.y);
+  if (towedAlong === 0) return null;
+
+  const along = horizontal ? p.x : p.y;
+  const across = horizontal ? p.y : p.x;
+  // Into the next tile only if the partner's new tile lets you, by the rule of `chainedBy`.
+  const from = horizontal ? fromX : fromY;
+  const to = from + sign;
+  const at = tileOf(horizontal ? towed.x : towed.y);
+  const stillFar = Math.abs(to - at) > w.cuffReach && Math.abs(to - at) > Math.abs(from - at);
+  const edge = sign > 0 ? (from + 1) * TILE - 1 : from * TILE;
+  const stepAlong = stillFar ? Math.min(towedAlong, Math.abs(edge - along)) : towedAlong;
+  const off = across - centre(tileOf(across));
+  const drift = Math.min(pull, Math.abs(off));
+  const newAlong = along + sign * stepAlong;
+  const newAcross = across - Math.sign(off) * drift;
+  return {
+    x: horizontal ? newAlong : newAcross,
+    y: horizontal ? newAcross : newAlong,
+    dist: stepAlong + drift + towedAlong,
+    drag: { who: q, x: towed.x, y: towed.y },
+  };
+}
+
+function movePlayer(w: World, p: Player, held: readonly Dir[], pressing: ReadonlyArray<readonly Dir[]>): void {
   if (held.length < 2) p.turnTile = -1;
   if (held.length === 0) {
     p.moving = false;
@@ -828,7 +908,7 @@ function movePlayer(w: World, p: Player, held: readonly Dir[]): void {
     if (a === p.facing || b === p.facing) {
       const other = a === p.facing ? b : a;
       const here = idx(tileOf(p.x), tileOf(p.y));
-      if (plan(w, p, p.facing, speed).dist === 0) {
+      if (plan(w, p, p.facing, speed, pressing).dist === 0) {
         // Held hard against something: the other key is ignored until this one is released.
         if (TUNING.blockedFacingKeyWins) {
           p.moving = false;
@@ -852,10 +932,10 @@ function movePlayer(w: World, p: Player, held: readonly Dir[]): void {
   }
 
   let dir = first;
-  let move = plan(w, p, first, speed);
+  let move = plan(w, p, first, speed, pressing);
   if (move.dist === 0 && second !== first) {
     dir = second;
-    move = plan(w, p, second, speed);
+    move = plan(w, p, second, speed, pressing);
   }
   if (move.dist === 0) {
     p.moving = false;
@@ -865,6 +945,10 @@ function movePlayer(w: World, p: Player, held: readonly Dir[]): void {
   }
   p.x = move.x;
   p.y = move.y;
+  if (move.drag) {
+    move.drag.who.x = move.drag.x;
+    move.drag.who.y = move.drag.y;
+  }
   p.facing = dir;
   p.moving = true;
   p.walkTicks++;

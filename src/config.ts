@@ -168,6 +168,18 @@ export const TUNING = {
    */
   cuffTicks: 600,
   cuffReach: 4,
+  /**
+   * The end of a chain does not stop you dead: walk on against it and you drag the other
+   * along, at your walking speed less `chainDragSlow` (0.5 px a tick) while they stand or
+   * go some other way, or less `chainTugSlow` (0.75 px) while they pull the other way - and
+   * then they drag you back as well, so the faster walker wins the tug. The owner's
+   * numbers. Mine: the chain still never gets longer (you wait at the edge of your tile for
+   * them to come a tile nearer); a wall, crate or bomb in their lane, or a second chain on
+   * either of you, holds you as before; nobody is dragged in a dive, a punch's knock or by
+   * one; and the CPUs still take the end of their chain for a wall.
+   */
+  chainDragSlow: 8,
+  chainTugSlow: 12,
 
   /**
    * A knocked-out player's pickups are scattered over free tiles of the arena, one for

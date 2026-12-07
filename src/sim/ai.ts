@@ -879,12 +879,13 @@ export function cpuInput(w: World, cpu: Cpu): PlayerInput {
       dirs.push(dir);
     }
   } else {
-    // Standing: settle on the middle of the tile.
+    // Standing: settle on the middle of the tile - unless the end of a chain lies that way,
+    // where the press would drag the partner instead: a CPU takes it for a wall.
     const dx = centre(tileOf(me.x)) - me.x;
     const dy = centre(tileOf(me.y)) - me.y;
     const speed = speedOf(me);
-    if (Math.abs(dx) >= speed) dirs.push(dx > 0 ? RIGHT : LEFT);
-    else if (Math.abs(dy) >= speed) dirs.push(dy > 0 ? DOWN : UP);
+    const settle = Math.abs(dx) >= speed ? (dx > 0 ? RIGHT : LEFT) : Math.abs(dy) >= speed ? (dy > 0 ? DOWN : UP) : -1;
+    if (settle >= 0 && !(w.cuffs.length > 0 && chainedBy(w, me, here, here + STEP[settle as Dir]) >= 0)) dirs.push(settle as Dir);
   }
 
   const input: PlayerInput = {

@@ -993,12 +993,15 @@ test('cuffs: walk on to them and a chain closes between you and the nearest riva
   assert.equal(alone.cuffs.length, 0);
 });
 
-test('cuffs: neither can step more than 4 tiles from the other on either axis; the chain stops you mid-tile', () => {
+test('cuffs: neither can step more than 4 tiles from the other on either axis; held by a partner who cannot come along, the chain stops you mid-tile', () => {
+  // A partner who can come along is dragged: see test/chain.test.ts. Here a crate in their
+  // lane keeps them where they are.
   const w = emptyWorld(DUEL);
   const [p, q] = w.players as [World['players'][0], World['players'][0]];
   assert.equal(w.cuffReach, 4, 'a round left to itself has the usual chain');
-  place(w, 3, 5);
+  place(w, 4, 5);
   place(w, 2, 5, 1);
+  w.tiles[idx(3, 5)] = CRATE;
   w.cuffs.push({ a: 0, b: 1, ticks: -1, taut: false });
   const events = record(w, 200, hold(RIGHT));
   assert.equal(p.x, centre(6), 'four tiles on, in the middle of the tile');
@@ -1006,19 +1009,22 @@ test('cuffs: neither can step more than 4 tiles from the other on either axis; t
   assert.equal(events.filter((e) => e.type === 'chainTaut').length, 1, 'once, not every tick');
   assert.equal(p.chainHeld, 1 << 1, 'and the player straining at it knows who is holding them');
   // The partner comes along, and there is chain to spare again.
+  w.tiles[idx(3, 5)] = FLOOR;
   for (let n = 0; n < 32; n++) step(w, [hold(RIGHT), hold(RIGHT)]);
   assert.equal(tileOf(q.x), 4);
   assert.equal(tileOf(p.x), 8);
   // Up and down the same: the axis that counts is each one on its own.
   place(w, 3, 3);
-  place(w, 3, 2, 1);
+  place(w, 3, 1, 1);
+  w.tiles[idx(3, 2)] = CRATE;
   run(w, 200, hold(DOWN));
-  assert.equal(p.y, centre(6));
+  assert.equal(p.y, centre(5));
   assert.equal(p.x, centre(3));
   // Over anything in between: pillars, crates and bombs do not shorten it.
   w.tiles[idx(3, 4)] = CRATE;
   place(w, 4, 5);
   place(w, 1, 5, 1);
+  w.tiles[idx(2, 5)] = CRATE;
   run(w, 200, hold(RIGHT));
   assert.equal(p.x, centre(5));
 });
@@ -1032,8 +1038,9 @@ test('cuffs: a chain is as long as the round says, 1 to 8 tiles - the pickup\'s 
     w.tick = TUNING.roundStartTicks;
     for (let i = 0; i < w.tiles.length; i++) if (w.tiles[i] === CRATE) w.tiles[i] = FLOOR;
     const p = w.players[0]!;
+    // The partner between the border and a pillar, so not to be dragged to the right.
     place(w, 2, 5);
-    place(w, 1, 5, 1);
+    place(w, 1, 4, 1);
     place(w, 15, 13, 2);
     run(w, 300, hold(RIGHT));
     assert.equal(p.x, centre(1 + tiles), `cuff mode, a chain of ${tiles}`);
@@ -1046,7 +1053,7 @@ test('cuffs: a chain is as long as the round says, 1 to 8 tiles - the pickup\'s 
     const v = emptyWorld(DUEL);
     v.cuffReach = tiles;
     place(v, 1, 3);
-    place(v, 1, 5, 1);
+    place(v, 1, 4, 1);
     v.items[idx(1, 3)] = item('cuffs');
     step(v, []);
     assert.equal(v.cuffs.length, 1);
@@ -1060,6 +1067,8 @@ test('cuffs: apart when the chain closes, you can only come closer', () => {
   const [p, q] = w.players as [World['players'][0], World['players'][0]];
   place(w, 1, 1);
   place(w, 13, 1, 1);
+  // A crate in the lane, or the one walking off would reel the other in (test/chain.test.ts).
+  w.tiles[idx(2, 1)] = CRATE;
   w.cuffs.push({ a: 0, b: 1, ticks: -1, taut: false });
   for (let n = 0; n < 60; n++) step(w, [undefined, hold(RIGHT)]);
   assert.equal(q.x, centre(13), 'no further away');

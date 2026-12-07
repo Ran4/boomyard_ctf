@@ -679,9 +679,19 @@
     <li><b>The nearest rival:</b> the closest player standing who is not on your team (the
     lower seat if two are as near). With nobody to chain, nothing happens.</li>
     <li><b>Four tiles.</b> Neither of you can step on to a tile more than 4 tiles from the
-    other's tile, on either axis. The chain stops you in the middle of your tile, as a crate
-    would, and passes over pillars, crates and bombs. Apart when it closes, you can only come
-    closer.</li>
+    other's tile, on either axis. The chain passes over pillars, crates and bombs.</li>
+    <li><b>Walk on against the end and you drag the other along</b>, at 0.5 px a tick less
+    than your walking speed (1 px becomes 0.5) while they stand still or walk some other way.
+    If they pull the other way it is a tug: each pulls at 0.75 px less, so two at the same
+    speed get nowhere and speed pickups win it (1.75 against 1 px drags the loser at 0.75 px
+    a tick). Being dragged is the rules of walking: on to the lane's centre line, over
+    pickups (collected) and into blasts. The chain never gets longer: you stay in your tile
+    until they come a tile nearer. Apart when it closes, walking further off reels them in.</li>
+    <li><b>It holds you as before</b>, in the middle of your tile as a crate would, when the
+    other cannot come along: a wall, crate, bomb or the flag in their lane (round a corner,
+    the pillars catch it), a second chain on either of you, or a dive or a punch's knock.
+    So does a walking speed of 0.5 px or less: the slow jinx drags nobody. Pressing into a
+    pillar does not hold off a drag. A dive and a punch's knock drag nobody.</li>
     <li><b>Or 1 to 8.</b> CHAIN LENGTH on the mutators page sets how long every chain of a
     match is, the pickup's and cuff mode's alike. It starts on 4.</li>
     <li><b>Up against the end</b>, the chain is pulled straight, flashes white and clanks,
@@ -707,11 +717,13 @@
     the corner (capture the flag), the other can only come closer.</li>
     <li><b>By choice:</b> the CUFF MODE mutator on the join screen. CHAIN LENGTH, the row
     under it, makes the chain anything from 1 tile (side by side, or one diagonal step) to 8.</li>
-    <li><b>CPUs on a short chain.</b> A CPU takes its chain for a wall and does not follow
-    its partner. From 2 tiles up that is enough: 20 rounds of two against two at each length
+    <li><b>CPUs on a short chain.</b> A CPU takes the end of its chain for a wall, even when
+    only settling on the middle of its tile: it drags nobody (not once in 40 rounds on chains
+    of 1 and 4), though it can be dragged, and it does not follow its partner. From 2 tiles up that is enough: 20 rounds of two against two at each length
     all ended, and at least 17 had a winner. On a 1-tile chain a CPU pair barely leaves its
     corner: in capture the flag all 20 rounds were drawn, with 19 crates burned instead of
-    110. Two humans on a 1-tile chain are held by the same rule and can walk in step.</li>
+    110. Two humans on a 1-tile chain are held by the same rule, and can walk in step or drag
+    each other.</li>
     <li><b>By chance:</b> with RANDOM EVENTS on (as it is to begin with), a capture-the-flag
     match with at least one team of two is in cuff mode 2 times in 100. "RANDOM EVENT: CUFF
     MODE!" stands over READY as the match opens. It is the only random event so far.</li>
@@ -720,7 +732,8 @@
   <code>features/100_suggestions.html</code>, built with the owner's change of 4 tiles to 5.
   The owner has since made the length a setting, 1 to 8, and put it back on 4 to begin with.
   Cuff mode, its 2 %, the mutators and random events are the owner's; two cuffs a round, 10
-  s, the chain's look and sounds are mine. The three new sounds (a clink, a clank, an unlock)
+  s, the chain's look and sounds are mine. The drag is the owner's, and so are its 0.5 and
+  0.75 px; when it holds you as before, and the reeling in, are mine. The three new sounds (a clink, a clank, an unlock)
   have not been heard by anyone yet.</p>
 </section>
 

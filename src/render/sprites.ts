@@ -1,4 +1,5 @@
 import angelUrl from '../assets/angel.png';
+import ballUrl from '../assets/ball.png';
 import bombUrl from '../assets/bomb.png';
 import doomedUrl from '../assets/doomed.png';
 import doomedBearUrl from '../assets/doomed_bear.png';
@@ -16,6 +17,7 @@ import heroDuckUrl from '../assets/hero_duck.png';
 import heroFoxUrl from '../assets/hero_fox.png';
 import itemsUrl from '../assets/items.png';
 import logoUrl from '../assets/logo.png';
+import mothUrl from '../assets/moth.png';
 import shieldUrl from '../assets/shield.png';
 import starsUrl from '../assets/stars.png';
 import tilesUrl from '../assets/tiles.png';
@@ -58,6 +60,12 @@ export const STARS_H = 10;
 /** shield.png: the shield a player carries while they hold one. */
 export const SHIELD_W = 9;
 export const SHIELD_H = 11;
+/** ball.png: the iron ball a Slow jinx drags on a chain. Round, so its middle is at half its size. */
+export const BALL_W = 7;
+export const BALL_H = 7;
+/** A cell of moth.png: the moth that flutters out when No bombs refuses a bomb, wings out and wings up. */
+export const MOTH_W = 9;
+export const MOTH_H = 6;
 
 /**
  * The characters, one for each seat: player one is the bear cub, two the duck, three the
@@ -154,6 +162,9 @@ export interface Sprites {
   stars: Drawable;
   /** The shield a player carries. */
   shield: Drawable;
+  /** Slow's iron ball, and the moth of No bombs (two frames). */
+  ball: Drawable;
+  moth: Drawable;
   /** The title. */
   logo: Drawable;
 }
@@ -265,8 +276,8 @@ function angel(wings: Drawable, hero: Drawable, heroH: number): HTMLCanvasElemen
 }
 
 export async function loadSprites(): Promise<Sprites> {
-  const [tiles, bomb, flames, items, wings, flag, logo, stars, shield] = await Promise.all(
-    [tilesUrl, bombUrl, flamesUrl, itemsUrl, angelUrl, flagUrl, logoUrl, starsUrl, shieldUrl].map(loadImage),
+  const [tiles, bomb, flames, items, wings, flag, logo, stars, shield, ball, moth] = await Promise.all(
+    [tilesUrl, bombUrl, flamesUrl, itemsUrl, angelUrl, flagUrl, logoUrl, starsUrl, shieldUrl, ballUrl, mothUrl].map(loadImage),
   );
   const sheets = await Promise.all(CHARACTER_URLS.map(loadImage));
   const flopSheets = await Promise.all(FLOP_URLS.map(loadImage));
@@ -296,6 +307,8 @@ export async function loadSprites(): Promise<Sprites> {
     flag: flag!,
     stars: stars!,
     shield: shield!,
+    ball: ball!,
+    moth: moth!,
     logo: logo!,
   };
 }

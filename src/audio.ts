@@ -366,6 +366,7 @@ export function createAudio(muted = false): Audio {
           // Too quiet a thing for a sound of its own, or (a capture, the end of a round)
           // played by whoever knows the score, as the one jingle that ends the round.
           case 'capture':
+          case 'noBomb': // the moth that flutters out says it all
           case 'crateBurning':
           case 'itemBurned':
           case 'itemDropped':

@@ -219,6 +219,8 @@ export type FlyingJinx = Flight;
 
 export type GameEvent =
   | { type: 'bombPlaced'; tx: number; ty: number; player: number }
+  /** The jinx No bombs has refused a press of the bomb button (`x`, `y`: where the player stands). */
+  | { type: 'noBomb'; player: number; x: number; y: number }
   | { type: 'explosion'; tx: number; ty: number }
   | { type: 'crateBurning'; tx: number; ty: number }
   /** A blast has knocked the iron off a strong crate; it still stands. */
@@ -958,7 +960,11 @@ function landFits(w: World, tx: number, ty: number): boolean {
 
 function placeBomb(w: World, p: Player): Bomb | null {
   const limit = p.jinx === 'weak' ? 1 : p.maxBombs;
-  if (p.activeBombs >= limit || p.jinx === 'noBombs') return null;
+  if (p.jinx === 'noBombs') {
+    w.events.push({ type: 'noBomb', player: p.id, x: p.x, y: p.y });
+    return null;
+  }
+  if (p.activeBombs >= limit) return null;
   const tx = tileOf(p.x);
   const ty = tileOf(p.y);
   const i = idx(tx, ty);

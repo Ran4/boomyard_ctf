@@ -29,6 +29,8 @@ Sheets written (all lossless PNG, cells left to right):
   angel.png   48x36: wings and halo for a knocked-out player, wings up and wings down
   stars.png   24x10: three stars circling a punched player's head, two frames
   shield.png  9x11: the shield a player holds while they have one
+  ball.png    7x7: the iron ball a Slow jinx drags along on a chain
+  moth.png    9x6: the moth that flutters out when No bombs refuses a bomb, wings out and up
   flag.png    24x28: the capture-the-flag flag, four frames of it fluttering
   logo.png    the title, as one picture, at twice its drawn size
   favicon.png 32x32: the bomb, twice its size, for the browser tab
@@ -64,6 +66,9 @@ FLAG_POLE_X = 4
 STARS_CELL = (24, 10)
 # The shield a player carries while they hold one.
 SHIELD_CELL = (9, 11)
+# The jinxes' own looks: Slow's iron ball, and the moth of No bombs (two frames).
+BALL_CELL = (7, 7)
+MOTH_CELL = (9, 6)
 
 # Rows of a character's sheet (HERO_FRONT and so on in src/render/sprites.ts).
 HERO_FRONT, HERO_BACK, HERO_SIDE = 0, 1, 2
@@ -745,6 +750,63 @@ def held_shield() -> None:
     save(cell, "shield", SHIELD_CELL)
 
 
+def put_pattern(shape: list[str], colours: dict[str, tuple[int, int, int]]) -> np.ndarray:
+    """A sprite drawn as rows of letters, one colour each; '.' is see-through."""
+    cell = np.zeros((len(shape), len(shape[0]), 4), dtype=np.uint8)
+    for y, row in enumerate(shape):
+        for x, ch in enumerate(row):
+            if ch != ".":
+                cell[y, x] = (*colours[ch], 255)
+    return cell
+
+
+def ball() -> None:
+    """Slow's iron ball, drawn by rule: round, lit from the top left like everything else.
+
+    E edge, H highlight, L light, M mid, D dark.
+    """
+    shape = [
+        "..EEE..",
+        ".EHLME.",
+        "EHLMMDE",
+        "ELMMMDE",
+        "EMMMDDE",
+        ".EMDDE.",
+        "..EEE..",
+    ]
+    assert (len(shape[0]), len(shape)) == BALL_CELL
+    colours = {"E": (24, 24, 40), "H": (232, 236, 248), "L": (160, 168, 188), "M": (104, 112, 136), "D": (64, 68, 92)}
+    save(put_pattern(shape, colours), "ball", BALL_CELL)
+
+
+def moth() -> None:
+    """The moth of No bombs, drawn by rule: seen from above, wings spread, then raised (and
+    so seen edge on, narrower); stepping between the two makes it flutter.
+
+    W wing, S a spot on the wing, B body, A antennae.
+    """
+    spread = [
+        ".A.....A.",
+        "..A...A..",
+        "WWW.B.WWW",
+        "WSWWBWWSW",
+        ".WWWBWWW.",
+        "..WW.WW..",
+    ]
+    raised = [
+        "...A.A...",
+        "....B....",
+        "..WWBWW..",
+        "..WSBSW..",
+        "...WBW...",
+        "....B....",
+    ]
+    for shape in (spread, raised):
+        assert (len(shape[0]), len(shape)) == MOTH_CELL
+    colours = {"W": (236, 220, 180), "S": (150, 118, 80), "B": (92, 68, 44), "A": (60, 44, 30)}
+    save(sheet([[put_pattern(spread, colours), put_pattern(raised, colours)]]), "moth", MOTH_CELL)
+
+
 def flag() -> None:
     """The capture-the-flag flag: four frames, the pole in the same place in each."""
     a = load("flag")
@@ -823,6 +885,8 @@ def main() -> None:
         "angel": angel,
         "stars": stars,
         "shield": held_shield,
+        "ball": ball,
+        "moth": moth,
         "flag": flag,
         "logo": logo,
         "favicon": favicon,

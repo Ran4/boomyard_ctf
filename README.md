@@ -53,6 +53,10 @@ When walking can no longer get you clear of a blast, your character knows first:
 **eyes go wide** while you are still steering. Kick, punch or flop your way out after all
 and they are as ever again.
 
+Each **jinx** shows: Slow drags an iron ball on a chain, Hasty runs with speed lines,
+bombs fall out of a Dropsy poncho, Weak's bombs stay small, and with No bombs the bomb
+button lets a moth out.
+
 <kbd>M</kbd> mutes. The join screen comes back as you left it, and so does mute: the
 browser keeps them (in localStorage).
 

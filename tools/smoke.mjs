@@ -696,6 +696,59 @@ try {
   await until(() => !window.game.world.players[0].alive, undefined, 3000);
   await sleep(30);
   await shot('doomed-out');
+
+  // ---------------------------------------------------------- each jinx's own look
+  // Four players on open lawn: the bear Weak (its bomb stays small), the duck Hasty (speed
+  // lines, bombs falling out of its poncho as it runs), the fox Slow (an iron ball on a
+  // chain), the raccoon Dropsy. Then the bear gets No bombs, and a press lets a moth out.
+  await open('seed=7&seats=hhhh&events=0');
+  await until(() => window.game.world.tick > 245, undefined, 6000);
+  await page.evaluate(() => {
+    const w = window.game.world;
+    for (const y of [3, 5, 7, 9, 11]) for (let x = 1; x <= 15; x++) w.tiles[y * 17 + x] = 0;
+    for (let y = 3; y <= 11; y++) w.tiles[y * 17 + 3] = 0;
+    w.items.fill(-1);
+    const put = (p, tx, ty, facing, jinx) => {
+      p.x = p.prevX = tx * 256 + 128;
+      p.y = p.prevY = ty * 256 + 128;
+      p.facing = facing;
+      p.jinx = jinx;
+      p.jinxTicks = 2000;
+    };
+    const [bear, duck, fox, raccoon] = w.players;
+    put(bear, 3, 7, 1, 'weak');
+    put(duck, 1, 9, 1, 'hasty');
+    duck.maxBombs = 6;
+    put(fox, 9, 5, 1, 'slow');
+    put(raccoon, 13, 3, 2, 'dropsy');
+  });
+  await press('KeyZ');
+  check(await page.evaluate(() => window.game.world.bombs.some((b) => b.owner === 0 && b.range === 1)), 'Weak: a bomb with a one-tile blast');
+  await page.keyboard.down('ArrowDown');
+  await page.keyboard.down('KeyL');
+  await sleep(150);
+  // Between two purple flickers.
+  await until(() => (window.game.world.tick >> 2) % 2 === 1, undefined, 1000);
+  await shot('jinx-looks');
+  await page.keyboard.up('KeyL');
+  await page.keyboard.up('ArrowDown');
+  const looks = await page.evaluate(() => {
+    const w = window.game.world;
+    return { duckBombs: w.bombs.filter((b) => b.owner === 1).length, raccoonBombs: w.bombs.filter((b) => b.owner === 3).length };
+  });
+  check(looks.duckBombs >= 2 && looks.raccoonBombs >= 1, `Hasty and Dropsy lay bombs by themselves (${looks.duckBombs}, ${looks.raccoonBombs})`);
+  await page.evaluate(() => {
+    const bear = window.game.world.players[0];
+    bear.jinx = 'noBombs';
+  });
+  const before61 = await page.evaluate(() => window.game.world.bombs.filter((b) => b.owner === 0).length);
+  await press('KeyZ');
+  await sleep(250);
+  await press('KeyZ');
+  await sleep(200);
+  await until(() => (window.game.world.tick >> 2) % 2 === 1, undefined, 1000);
+  await shot('jinx-moth');
+  check((await page.evaluate(() => window.game.world.bombs.filter((b) => b.owner === 0).length)) === before61, 'No bombs: the press lays nothing');
 } finally {
   await browser.close();
 }

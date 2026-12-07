@@ -889,6 +889,19 @@ test('jinx: what each handicap does', () => {
   const noBombs = jinxed('noBombs');
   step(noBombs, [BOMB]);
   assert.equal(noBombs.bombs.length, 0);
+  // The press is refused out loud (a moth flutters out): once a press, and only then.
+  assert.deepEqual(
+    noBombs.events.filter((e) => e.type === 'noBomb'),
+    [{ type: 'noBomb', player: 0, x: centre(5), y: centre(5) }],
+  );
+  step(noBombs, []);
+  assert.ok(!noBombs.events.some((e) => e.type === 'noBomb'), 'not without a press');
+  // A press with every bomb out is no business of the jinx's.
+  const full = jinxed('weak');
+  step(full, [BOMB]);
+  step(full, [BOMB]);
+  assert.equal(full.bombs.length, 1);
+  assert.ok(!full.events.some((e) => e.type === 'noBomb'));
 
   const dropsy = jinxed('dropsy');
   step(dropsy, []);

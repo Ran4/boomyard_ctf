@@ -603,6 +603,35 @@
   on the cartridge "too fast" comes both with and without the bomb-laying; here Hasty always
   lays bombs. A "reversed directions" handicap of this game's own was built and removed.</p>
 
+  <h3 id="jinx-looks">Each jinx's own look</h3>
+  <p>Besides the purple flicker, each handicap shows what it does - the same for all four
+  characters - so the room can see who has which without a label.</p>
+  <div class="figs">
+    <figure><img class="shot" src="img/jinx-looks.png" width="256" height="240" alt="The blue duck runs along a lane with white speed lines behind it and a row of bombs it has dropped; the yellow fox drags a small iron ball on a chain; the red bear stands below its own bomb, drawn at its smallest.">
+      <figcaption>Hasty runs with speed lines and drops bombs, Slow drags its ball, Weak's bomb stays small.</figcaption></figure>
+    <figure><img class="shot" src="img/jinx-moth.png" width="256" height="240" alt="Two small cream moths flutter up over the red bear's head.">
+      <figcaption>No bombs: the bomb button lets a moth out.</figcaption></figure>
+    <ul style="flex:1 1 300px">
+      <li><b>Slow</b> drags an iron ball on a chain. It lies on the ground behind the feet
+      and is pulled along once they get further off than the chain is long, bumping as it
+      goes; walk back towards it and it stays where it is.</li>
+      <li><b>Hasty</b> trails three white speed lines, and its walk cycle runs three times as
+      fast.</li>
+      <li><b>Dropsy and Hasty:</b> the bombs the jinx lays fall out of the poncho, from waist
+      height to the ground in 8 ticks, and a sweat drop pops off the head.</li>
+      <li><b>Weak:</b> its bombs stay the smallest frame of the pulse.</li>
+      <li><b>No bombs:</b> pressing the bomb button lets a moth flutter up out of the poncho.
+      (The simulation says so with a <code>noBomb</code> event; the moth makes no sound.)</li>
+      <li><b>Unseen</b> has no look of its own: you can hardly see it, after all.</li>
+      <li>Catching a jinx still shows the label naming it.</li>
+    </ul>
+  </div>
+  <p class="note">The looks of suggestion 64 of the hundred in
+  <code>features/100_suggestions.html</code>, at the owner's wish without the cold: no
+  "AH...", no "ACHOO!", no sneeze or spray, and catching still works as before. The iron
+  ball and the moth are drawn by rule in the art script; the chain, the speed lines and the
+  sweat drop are drawn by the game, a pixel at a time.</p>
+
   <h3 id="jinx-football">Jinx football</h3>
   <p>A blast no longer burns a lying jinx: it sends it two tiles on, and whoever it comes
   down on has caught it. Every other pickup still burns.</p>
@@ -919,7 +948,7 @@
   <p><b>Where the art comes from.</b> An image model draws "pixel art" as big squares in a
   large picture; <code>tools/process_art.py</code> finds that grid, reads one colour per
   square and reduces each sheet to a small palette, giving real low-resolution sprites. Blast
-  tiles, the angel's wings and halo, the stars round a punched player's head, the shield a player carries, the strong crate's iron, each character lying flat
+  tiles, the angel's wings and halo, the stars round a punched player's head, the shield a player carries, Slow's iron ball, the moth of No bombs, the strong crate's iron, each character lying flat
   (from its own walk cycle) and each character's wide eyes when doomed are drawn by rule in the same script. The duck, the fox and the bear were drawn by the image model from the raccoon's
   sheet (its edit call, with that sheet as the picture to work from), so that the layout,
   the poses and the style match. Nothing in <code>src/assets/</code> is edited by hand.</p>
@@ -958,7 +987,7 @@
     for the result jingle.</li>
     <li><b>Many of one thing at once is one sound:</b> ten blasts in the same instant are
     one bang.</li>
-    <li><b>Size:</b> effects 133 kB, music 422 kB; with them the page is 890 kB. The budget
+    <li><b>Size:</b> effects 133 kB, music 422 kB; with them the page is 894 kB. The budget
     was 200 and 600.</li>
     <li><kbd>M</kbd> mutes, and that is remembered between visits, with the join screen.</li>
   </ul>
@@ -1202,7 +1231,7 @@
     jinx and where scattered pickups land. Each CPU has its own generator, seeded from the
     round's. <code>?seed=7</code> in the address replays one arena.</li>
     <li><b>One file.</b> The build inlines the script, the sprite sheets and the sound into
-    <code>out/index.html</code>, 890 kB (about 163 kB of it is everything but the sound). It makes
+    <code>out/index.html</code>, 894 kB (about 167 kB of it is everything but the sound). It makes
     no network request when it runs.</li>
     <li><b>Checks.</b> <code>make test</code>: 172 tests of the rules, the flop, capture the flag, the
     join screen, what is remembered, the CPUs and who looks doomed, several hundred CPU rounds among them, in
@@ -1212,7 +1241,7 @@
     page opened again to find the join screen as it was left, four
     CPUs, the closing arena, time up, then capture the flag with a jump, a knock-out and
     return, sudden death and a capture, then cuff mode and its chain lengths, jinx football,
-    shield cover and a doomed player - checks that
+    shield cover, a doomed player and each jinx's look - checks that
     every sound decodes, and saves screenshots. The pictures on this page are those, at the game's own 256 x 240.</li>
   </ul>
 </section>

@@ -39,6 +39,8 @@ import {
   ANGEL_H,
   ANGEL_PAD,
   ANGEL_W,
+  BALL_H,
+  BALL_W,
   BOMB_H,
   BOMB_W,
   FLAG_H,
@@ -55,6 +57,8 @@ import {
   HERO_FRONT,
   HERO_SIDE,
   HERO_W,
+  MOTH_H,
+  MOTH_W,
   PLAYER_COLOURS,
   SHIELD_H,
   SHIELD_W,
@@ -135,6 +139,21 @@ const SHIELD_AT: readonly (readonly [number, number])[] = [
 ];
 /** Lying flat, the shield lies a little lower. */
 const SHIELD_FLOP_DROP = 5;
+/**
+ * Each jinx's own look (suggestion 64 of `features/100_suggestions.html`, without the
+ * sneeze). Slow: the iron ball trails this many pixels from the feet, on its chain. Hasty:
+ * the walk cycle goes this many times as fast. Dropsy and Hasty: a bomb the jinx lays falls
+ * out of the poncho, from this high, in this many ticks. No bombs: a moth flutters up for
+ * this long, in seconds, and no more than this many at once.
+ */
+const BALL_CHAIN = 11;
+const HASTY_STEP = 3;
+const DROP_FROM = 10;
+const DROP_TICKS = 8;
+const MOTH_LIFE = 1.2;
+const MOTHS_MAX = 12;
+/** A sweat drop off the head lasts this long, in seconds. */
+const SWEAT_LIFE = 0.45;
 /** How long "HURRY!" and "TIME UP!" stay up, in frames. Measured for the first: about 193. */
 const BANNER_FRAMES = 193;
 /**
@@ -250,6 +269,15 @@ export class Renderer {
   private lonelySlot = -1;
   /** Chains that came off because both players went out together: their angels rise still linked. */
   private angelLinks: { a: number; b: number }[] = [];
+  /** Slow: where each slowed player's iron ball lies, in arena pixels, by seat. */
+  private balls = new Map<number, { x: number; y: number }>();
+  /** Bombs a jinx laid by itself (Dropsy, Hasty), which fall out of the poncho; and Weak's, which stay small. */
+  private dropped = new WeakSet<Bomb>();
+  private weakBombs = new WeakSet<Bomb>();
+  /** No bombs: moths fluttering up out of ponchos. Arena pixels; age in seconds. */
+  private moths: { x: number; y: number; age: number; phase: number }[] = [];
+  /** Sweat drops flying off the head of a player whose jinx has just dropped a bomb. */
+  private sweat: { x: number; y: number; vx: number; vy: number; age: number }[] = [];
 
   constructor(canvas: HTMLCanvasElement, sprites: Sprites) {
     this.canvas = canvas;
@@ -280,6 +308,9 @@ export class Renderer {
     this.resultAt = -1;
     this.aloneSince = -1;
     this.angelLinks.length = 0;
+    this.balls.clear();
+    this.moths.length = 0;
+    this.sweat.length = 0;
   }
 
   private tile(g: CanvasRenderingContext2D, cell: number, tx: number, ty: number): void {
@@ -337,6 +368,24 @@ export class Renderer {
       case 'pickup':
         // No label: you can see what you picked up. A jinx names its handicap (see 'jinxed').
         this.burst(cx, cy, 8, 55, 0.35, ['#ffffff', '#f8e060', '#a0f0f8'], 1, 0);
+        break;
+      case 'bombPlaced': {
+        // Laid by a jinx (Dropsy, Hasty): it falls out of the poncho, and a sweat drop pops
+        // off the head. Laid while Weak: it stays the smallest pulse frame.
+        const p = playerInSeat(w, e.player);
+        const b = w.bombs.find((q) => q.state === 'ground' && q.tx === e.tx && q.ty === e.ty && q.owner === e.player);
+        if (!p || !b) break;
+        if (p.jinx === 'weak') this.weakBombs.add(b);
+        if (p.jinx === 'dropsy' || p.jinx === 'hasty') {
+          this.dropped.add(b);
+          const side = Math.random() < 0.5 ? -1 : 1;
+          this.sweat.push({ x: p.x / SUB + side * 7, y: p.y / SUB - 20, vx: side * 35, vy: -55, age: 0 });
+        }
+        break;
+      }
+      case 'noBomb':
+        // No bombs: the bomb button, and out of the poncho flutters a moth.
+        if (this.moths.length < MOTHS_MAX) this.moths.push({ x: e.x / SUB, y: e.y / SUB - 6, age: 0, phase: Math.random() * 2 * Math.PI });
         break;
       case 'jinxed':
         this.burst(e.x / SUB, e.y / SUB - 6, 10, 50, 0.5, ['#9048d8', '#c890f8', '#402068'], 2, -60);
@@ -422,7 +471,6 @@ export class Renderer {
         break;
       }
       case 'explosion':
-      case 'bombPlaced':
       case 'crateBurning':
       case 'punch':
       case 'detonate':
@@ -498,7 +546,8 @@ export class Renderer {
       things.push({ y, draw: () => this.drawFlag(w, flag, blend) });
     }
     for (const b of w.bombs) {
-      const y = Math.floor((b.prevY + (b.y - b.prevY) * blend) / SUB) + (b.state === 'air' ? T : 0);
+      // A bomb falling out of a jinxed poncho goes in front of whoever dropped it.
+      const y = Math.floor((b.prevY + (b.y - b.prevY) * blend) / SUB) + (b.state === 'air' || this.isDropping(b) ? T : 0);
       things.push({ y, draw: () => this.drawBomb(b, blend) });
     }
     for (const j of w.jinxes) {
@@ -508,13 +557,18 @@ export class Renderer {
     for (const p of w.players) {
       const y = Math.floor((p.prevY + (p.y - p.prevY) * blend) / SUB);
       things.push({ y, draw: () => this.drawPlayer(w, p, doomed[p.id] === true, blend) });
+      // Slow: the iron ball, on the ground behind - or in front of - the player.
+      const ball = this.dragBall(p, blend);
+      if (ball) things.push({ y: Math.round(ball.y) - 5, draw: () => this.drawBall(w, p, ball, blend) });
     }
     things.sort((a, b) => a.y - b.y);
     for (const t of things) t.draw();
 
     this.drawFallingBlock(w);
     this.drawParticles(dt);
+    this.drawSweat(dt);
     this.drawFloaters(dt);
+    this.drawMoths(dt);
     this.drawLonelyFlag(w, blend);
     g.restore();
 
@@ -709,8 +763,9 @@ export class Renderer {
 
   /** The bomb sprite with its bottom-centre at (x, feet), in arena pixels. */
   private bombSprite(b: Bomb, x: number, feet: number): void {
-    // Pulse big, medium, small, medium: a new frame every 16 ticks (measured).
-    const frame = [0, 1, 2, 1][(b.age >> 4) & 3]!;
+    // Pulse big, medium, small, medium: a new frame every 16 ticks (measured). A Weak
+    // jinx's bomb stays the smallest.
+    const frame = this.weakBombs.has(b) ? 2 : [0, 1, 2, 1][(b.age >> 4) & 3]!;
     const sheet = b.remote ? this.sprites.bombRemote : this.sprites.bomb;
     this.g.drawImage(sheet, frame * BOMB_W, 0, BOMB_W, BOMB_H, x - BOMB_W / 2, feet - BOMB_H, BOMB_W, BOMB_H);
   }
@@ -720,7 +775,15 @@ export class Renderer {
     let x = Math.floor((b.prevX + (b.x - b.prevX) * blend) / SUB);
     let y = Math.floor((b.prevY + (b.y - b.prevY) * blend) / SUB);
     if (b.state !== 'air') {
-      this.bombSprite(b, x, y + T / 2);
+      let rise = 0;
+      if (this.isDropping(b)) {
+        // Out of a jinxed poncho: down from waist height, quicker as it goes, over its shadow.
+        const at = Math.min(1, Math.max(0, (b.age - 1 + blend) / DROP_TICKS));
+        rise = Math.floor(DROP_FROM * (1 - at * at));
+        g.fillStyle = 'rgba(0, 0, 0, 0.3)';
+        g.fillRect(x - 4, y + 5, 8, 2);
+      }
+      this.bombSprite(b, x, y + T / 2 - rise);
       return;
     }
     // In the air: an arc over its shadow. Over the outer wall it leaves on one side and
@@ -732,6 +795,60 @@ export class Renderer {
     g.fillStyle = 'rgba(0, 0, 0, 0.3)';
     g.fillRect(x - 4, y + 5, 8, 2);
     this.bombSprite(b, x, y + T / 2 - rise);
+  }
+
+  /** Is this a bomb a jinx has just laid, still falling out of the poncho? */
+  private isDropping(b: Bomb): boolean {
+    return b.state === 'ground' && b.age <= DROP_TICKS && this.dropped.has(b);
+  }
+
+  /**
+   * Slow: where the player's iron ball is now, or null if they drag none. It lies on the
+   * ground and follows the feet on its chain: pulled along once they are further off than
+   * the chain is long, left where it is while they come back towards it.
+   */
+  private dragBall(p: Player, blend: number): { x: number; y: number } | null {
+    if (!p.alive || p.jinx !== 'slow') {
+      this.balls.delete(p.id);
+      return null;
+    }
+    const fx = (p.prevX + (p.x - p.prevX) * blend) / SUB;
+    const fy = (p.prevY + (p.y - p.prevY) * blend) / SUB + 6;
+    let ball = this.balls.get(p.id);
+    if (!ball) {
+      // Caught just now: it lies behind them.
+      ball = { x: fx - DX[p.facing] * BALL_CHAIN, y: fy - DY[p.facing] * BALL_CHAIN };
+      this.balls.set(p.id, ball);
+    }
+    const dx = ball.x - fx;
+    const dy = ball.y - fy;
+    const length = Math.hypot(dx, dy);
+    if (length > BALL_CHAIN) {
+      ball.x = fx + (dx * BALL_CHAIN) / length;
+      ball.y = fy + (dy * BALL_CHAIN) / length;
+    }
+    return ball;
+  }
+
+  /** The iron ball and its chain, from the player's ankle to the ball. It bumps along as it is dragged. */
+  private drawBall(w: World, p: Player, ball: { x: number; y: number }, blend: number): void {
+    const g = this.g;
+    const ax = Math.floor((p.prevX + (p.x - p.prevX) * blend) / SUB);
+    const ay = Math.floor((p.prevY + (p.y - p.prevY) * blend) / SUB) + 6;
+    const bx = Math.round(ball.x);
+    const by = Math.round(ball.y) - (p.moving && (w.tick >> 3) % 2 === 1 ? 1 : 0);
+    g.fillStyle = 'rgba(0, 0, 0, 0.3)';
+    g.fillRect(bx - 3, by + 3, BALL_W, 1);
+    const links = Math.max(1, Math.floor(Math.hypot(bx - ax, by - ay) / 3));
+    for (let i = 1; i < links; i++) {
+      const lx = Math.floor(ax + ((bx - ax) * i) / links);
+      const ly = Math.floor(ay + ((by - ay) * i) / links);
+      g.fillStyle = '#181828';
+      g.fillRect(lx, ly + 1, 2, 1);
+      g.fillStyle = i % 2 === 0 ? '#a0a8bc' : '#687088';
+      g.fillRect(lx, ly, 2, 1);
+    }
+    g.drawImage(this.sprites.ball, bx - (BALL_W >> 1), by - (BALL_H >> 1));
   }
 
   /** Jinx football: a jinx in the air, on an arc over its shadow. */
@@ -813,8 +930,10 @@ export class Renderer {
     // Punched: rocking from one foot to the other, side on, facing left and then right.
     const dazed = isDazed(p);
     const row = dazed ? HERO_SIDE : p.facing === UP ? HERO_BACK : p.facing === DOWN ? HERO_FRONT : HERO_SIDE;
-    // Step, stand, other step, stand - a new pose every 7 ticks.
-    const col = p.moving ? [0, 1, 2, 1][Math.floor(p.walkTicks / 7) & 3]! : 1;
+    // Step, stand, other step, stand - a new pose every 7 ticks; with Hasty, three times as fast.
+    const pace = p.jinx === 'hasty' ? HASTY_STEP : 1;
+    const col = p.moving ? [0, 1, 2, 1][Math.floor((p.walkTicks * pace) / 7) & 3]! : 1;
+    if (p.jinx === 'hasty' && p.moving && !dazed && !hidden) this.drawSpeedLines(w, p.facing, x, y, top);
     const left = dazed ? Math.floor(w.tick / DAZE_ROCK_TICKS) % 2 === 1 : p.facing === LEFT;
     if (hidden) {
       // nothing this frame
@@ -892,6 +1011,25 @@ export class Renderer {
     const back = 14 + (FLOP_KICK_TICKS - 1 - (p.downTicks % FLOP_KICK_TICKS));
     g.fillStyle = '#d8e0b0';
     g.fillRect(x - DX[d] * back + (DX[d] === 0 ? side : 0), y - 1 - DY[d] * (back - 3) + (DY[d] === 0 ? side : 0), 2, 1);
+  }
+
+  /**
+   * Hasty: three speed lines trailing behind a player who is walking the way `facing`
+   * goes, `top` the top edge of their sprite. They flicker between two sets of lengths.
+   */
+  private drawSpeedLines(w: World, facing: Dir, x: number, y: number, top: number): void {
+    const g = this.g;
+    const lengths = (w.tick >> 2) % 2 === 0 ? [6, 10, 5] : [9, 6, 8];
+    g.fillStyle = '#ffffff';
+    lengths.forEach((n, k) => {
+      if (facing === LEFT || facing === RIGHT) {
+        const row = top + 11 + k * 4;
+        g.fillRect(facing === RIGHT ? x - 14 - n : x + 14, row, n, 1);
+      } else {
+        const col = x - 5 + k * 5;
+        g.fillRect(col, facing === DOWN ? top - 1 - n : y + 10, 1, n);
+      }
+    });
   }
 
   /** The shield a player carries, on the side they face; `top` is the top edge of their sprite. */
@@ -996,6 +1134,36 @@ export class Renderer {
       p.y += p.vy * dt;
       g.fillStyle = p.colour;
       g.fillRect(Math.floor(p.x), Math.floor(p.y), p.size, p.size);
+    }
+  }
+
+  /** Sweat drops off the head of a player whose jinx has just dropped a bomb: up, out and down. */
+  private drawSweat(dt: number): void {
+    const g = this.g;
+    this.sweat = this.sweat.filter((d) => (d.age += dt) < SWEAT_LIFE);
+    for (const d of this.sweat) {
+      d.vy += 300 * dt;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      const x = Math.floor(d.x);
+      const y = Math.floor(d.y);
+      g.fillStyle = '#a0d0ff';
+      g.fillRect(x, y + 1, 2, 2);
+      g.fillStyle = '#ffffff';
+      g.fillRect(x, y, 1, 1);
+    }
+  }
+
+  /** No bombs: moths fluttering up and away, wobbling from side to side, wings beating. */
+  private drawMoths(dt: number): void {
+    this.moths = this.moths.filter((m) => (m.age += dt) < MOTH_LIFE);
+    for (const m of this.moths) {
+      // Blink out at the end, as a label does.
+      if (m.age > MOTH_LIFE * 0.8 && this.frame % 4 < 2) continue;
+      const x = Math.round(m.x + 4 * Math.sin(m.age * 9 + m.phase));
+      const y = Math.round(m.y - m.age * 32);
+      const frame = Math.floor(m.age * 14) % 2;
+      this.g.drawImage(this.sprites.moth, frame * MOTH_W, 0, MOTH_W, MOTH_H, x - (MOTH_W >> 1), y - (MOTH_H >> 1), MOTH_W, MOTH_H);
     }
   }
 

@@ -9,7 +9,7 @@ in `initial_prompt.md`.
 `docs/gdd.html` is the game design document: the rules as they are, with drawings, and the
 design of what is still to come. This file is the order of work.
 
-## Where it stands (S1 to S7 built, cuffs, the flop, punching players, jinx football, shield cover, doomed eyes)
+## Where it stands (S1 to S7 built, cuffs, the flop, punching players, jinx football, shield cover, doomed eyes, jinx looks)
 
 - It opens on a title screen; any key or button goes on to the join screen (and lets the
   browser play sound).
@@ -64,6 +64,12 @@ design of what is still to come. This file is the order of work.
   all snaps the eyes back at the next check. The sweat drop, the gulp and the "!?" after an
   escape went with the arms; say if you want any of them. The eyes are drawn by rule over
   each character's sheet; who is doomed is kept outside the world, for the screen only.
+- **Each jinx's own look** (7 December, suggestion 64, the looks only, as you asked: no
+  "AH...", "ACHOO!" or sneeze): Slow drags an iron ball on a chain; Hasty trails speed lines
+  and walks three times as fast; bombs that Dropsy and Hasty lay by themselves fall out of
+  the poncho with a sweat drop; Weak's bombs stay the smallest pulse frame; No bombs lets a
+  moth flutter out at a press of the bomb button (a new `noBomb` event, no sound). Unseen
+  has none. The label naming a caught jinx stays. Ball and moth are drawn by rule.
 - **Battle.** A round opens with "READY"; the last one standing wins it. The clock starts
   at 2:00. At 1:00 "HURRY!" goes up and the outer two rings of the arena fill with wall
   blocks; at 0:00 everyone left is knocked out and nobody wins.
@@ -94,7 +100,7 @@ design of what is still to come. This file is the order of work.
 - Sound effects and music (S5 below). Nobody has listened to them yet.
 
 ```
-make build   one self-contained page, out/index.html (890 kB, of which sound 727)
+make build   one self-contained page, out/index.html (894 kB, of which sound 727)
 make run     hot-reloading dev server on port 47816, opens Firefox
 make test    simulation, capture-the-flag, CPU, join-screen and match tests (node, no browser)
 make soak    5000 CPU-against-CPU rounds, about two minutes

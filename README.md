@@ -49,6 +49,10 @@ down on catches it. **Jinx football.** (The Mitt punches a lying jinx, too.)
 A **shield** is carried in plain sight, and a blast stops at whoever holds one: anybody
 queueing behind them is safe - until they step aside just before the bang.
 
+When walking can no longer get you clear of a blast, your character knows first: its
+**eyes go wide** while you are still steering. Kick, punch or flop your way out after all
+and they are as ever again.
+
 <kbd>M</kbd> mutes. The join screen comes back as you left it, and so does mute: the
 browser keeps them (in localStorage).
 

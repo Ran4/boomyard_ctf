@@ -703,6 +703,35 @@
     for each collected, for the others to take. (Not jinxes, and not shields already used up.)</li>
     <li>You stay out until the next round. (In capture the flag you come back, and what you had does not drop; see below.)</li>
   </ul>
+  <h3 id="doomed">Your character gives up first</h3>
+  <p>When walking can no longer save you, your character knows before you do: its eyes go
+  wide - white, with a pinprick pupil, staring out of the screen - while you still steer.</p>
+  <div class="figs">
+    <figure><img class="shot" src="img/doomed.png" width="256" height="240" alt="The red bear stands in the top-left corner, shut in by crates, with a bomb on the tile next to it; its eyes are wide white squares with a dot in each.">
+      <figcaption>Shut in by crates with a bomb at the mouth: the bear has given up.</figcaption></figure>
+    <ul style="flex:1 1 300px">
+      <li><b>Doomed:</b> a blast is coming to your tile and no tile you can walk to in time
+      stays clear of it. Every 4 ticks each player standing is checked, as the strongest CPU
+      would see it with no safety margin; two checks running that find you doomed, and the
+      eyes go wide. Your own tile counts too: a side lane is no way out if the blast gets to
+      you before you are off.</li>
+      <li><b>Only fuses count.</b> A remote bomb waits - unless a blast with a fuse behind it
+      will set it off.</li>
+      <li><b>Kick, punch, remote and the flop are left out on purpose.</b> Get out by one of
+      those after all and the next check finds a way out: the eyes are as ever again.</li>
+      <li><b>Never doomed:</b> a player holding a shield or blinking after one, one in a flop
+      or seeing stars (none of them can walk anyway), and nobody before GO!.</li>
+      <li><b>Knocked out,</b> the wide eyes flash with you; the angel is serene. Back on the
+      lawn in capture the flag, you look as ever.</li>
+      <li>Walking up the screen the eyes do not show: from behind, nobody can see them.</li>
+    </ul>
+  </div>
+  <p class="note">Suggestion 61 of the hundred in <code>features/100_suggestions.html</code>,
+  but only the eyes, at the owner's wish: no arms flung up, no knees knocking, no waving
+  goodbye. The sweat drop, the gulp and the "!?" after an escape are left out with them. The
+  eyes are drawn by rule in the art script over each character's own sheet, at eye
+  positions read off it. Who is doomed is kept outside the world (<code>src/doom.ts</code>):
+  it is for the screen only, and changes nothing in the game.</p>
   <h3>The clock and the closing arena</h3>
   <div class="scroll"><table>
     <tr><th class="n">Clock</th><th>What happens</th></tr>
@@ -890,8 +919,8 @@
   <p><b>Where the art comes from.</b> An image model draws "pixel art" as big squares in a
   large picture; <code>tools/process_art.py</code> finds that grid, reads one colour per
   square and reduces each sheet to a small palette, giving real low-resolution sprites. Blast
-  tiles, the angel's wings and halo, the stars round a punched player's head, the shield a player carries, the strong crate's iron and each character lying flat
-  (from its own walk cycle) are drawn by rule in the same script. The duck, the fox and the bear were drawn by the image model from the raccoon's
+  tiles, the angel's wings and halo, the stars round a punched player's head, the shield a player carries, the strong crate's iron, each character lying flat
+  (from its own walk cycle) and each character's wide eyes when doomed are drawn by rule in the same script. The duck, the fox and the bear were drawn by the image model from the raccoon's
   sheet (its edit call, with that sheet as the picture to work from), so that the layout,
   the poses and the style match. Nothing in <code>src/assets/</code> is edited by hand.</p>
   <p><b>S6, more art.</b> <span class="chip built">built</span> the title logo and the flag
@@ -929,7 +958,7 @@
     for the result jingle.</li>
     <li><b>Many of one thing at once is one sound:</b> ten blasts in the same instant are
     one bang.</li>
-    <li><b>Size:</b> effects 133 kB, music 422 kB; with them the page is 857 kB. The budget
+    <li><b>Size:</b> effects 133 kB, music 422 kB; with them the page is 890 kB. The budget
     was 200 and 600.</li>
     <li><kbd>M</kbd> mutes, and that is remembered between visits, with the join screen.</li>
   </ul>
@@ -1157,6 +1186,7 @@
     <tr><td>The game</td><td><code>src/sim/world.ts</code></td><td>The whole simulation. Pure, integers only, no browser. <code>step(world, inputs)</code> advances one tick and lists what happened as events.</td></tr>
     <tr><td>CPU players</td><td><code>src/sim/ai.ts</code></td><td>Read the world, return the same input a human gives.</td></tr>
     <tr><td>Join screen, match, who-holds-what</td><td><code>src/menu.ts</code> <code>match.ts</code> <code>controls.ts</code></td><td>Pure data and functions, tested without a browser.</td></tr>
+    <tr><td>Who looks doomed</td><td><code>src/doom.ts</code></td><td>Checks every few ticks who can no longer walk clear of a blast, with the CPUs' danger map; for the screen only.</td></tr>
     <tr><td>What is remembered</td><td><code>src/settings.ts</code></td><td>The join screen and sound off or on, as text, each piece checked on its way back in. <code>main.ts</code> keeps the text in localStorage, under <code>boomyard.settings</code>.</td></tr>
     <tr><td>Drawing</td><td><code>src/render/</code></td><td>Reads the world and draws it; turns events into sparks and labels. Never changes the game.</td></tr>
     <tr><td>Devices</td><td><code>src/input.ts</code></td><td>Keyboards and gamepads into the four buttons and held directions.</td></tr>
@@ -1172,16 +1202,17 @@
     jinx and where scattered pickups land. Each CPU has its own generator, seeded from the
     round's. <code>?seed=7</code> in the address replays one arena.</li>
     <li><b>One file.</b> The build inlines the script, the sprite sheets and the sound into
-    <code>out/index.html</code>, 857 kB (about 130 kB of it is everything but the sound). It makes
+    <code>out/index.html</code>, 890 kB (about 163 kB of it is everything but the sound). It makes
     no network request when it runs.</li>
-    <li><b>Checks.</b> <code>make test</code>: 127 tests of the rules, the flop, capture the flag, the
-    join screen, what is remembered and the CPUs, several hundred CPU rounds among them, in
+    <li><b>Checks.</b> <code>make test</code>: 172 tests of the rules, the flop, capture the flag, the
+    join screen, what is remembered, the CPUs and who looks doomed, several hundred CPU rounds among them, in
     about half a minute.
     <code>make soak</code>: 5000 battle rounds. <code>make smoke</code>: plays the built page
     in a headless browser - title, join screen, a three-round match with every pickup and a flop, the
     page opened again to find the join screen as it was left, four
     CPUs, the closing arena, time up, then capture the flag with a jump, a knock-out and
-    return, sudden death and a capture, then cuff mode and its chain lengths - checks that
+    return, sudden death and a capture, then cuff mode and its chain lengths, jinx football,
+    shield cover and a doomed player - checks that
     every sound decodes, and saves screenshots. The pictures on this page are those, at the game's own 256 x 240.</li>
   </ul>
 </section>
@@ -1213,6 +1244,7 @@
     <tr><td>Jinx: slow and fast walking</td><td class="n">0.375 and 4 px a tick</td><td><span class="src measured">measured</span></td></tr>
     <tr><td>Jinx: catching distance</td><td class="n">15 px</td><td><span class="src measured">measured</span></td></tr>
     <tr><td>Jinx football: how far, a jump, a bounce</td><td class="n">2 tiles, 24 ticks, 12 ticks</td><td><span class="src mine">mine</span> suggestion 25's numbers</td></tr>
+    <tr><td>Doomed: a check, how many running</td><td class="n">every 4 ticks, 2</td><td><span class="src mine">mine</span> suggestion 61's numbers</td></tr>
     <tr><td>"READY" before anyone can move</td><td class="n">152 ticks</td><td><span class="src measured">measured</span></td></tr>
     <tr><td>Knocked-out animation</td><td class="n">118 ticks</td><td><span class="src measured">measured</span> the angel is the owner's</td></tr>
     <tr><td>Round ends after the deciding knock-out</td><td class="n">130 ticks</td><td><span class="src owner">owner</span> measured: 256</td></tr>

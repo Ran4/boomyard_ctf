@@ -465,10 +465,11 @@ export class Renderer {
   // ------------------------------------------------------------------ draw
 
   /**
-   * @param blend how far we are between the previous tick and the current one, 0..1
-   * @param time  seconds, for effects that are not tied to the simulation
+   * @param doomed by seat: who can no longer walk clear of a blast, and looks it
+   * @param blend  how far we are between the previous tick and the current one, 0..1
+   * @param time   seconds, for effects that are not tied to the simulation
    */
-  draw(w: World, match: Match, blend: number, time: number): void {
+  draw(w: World, match: Match, doomed: readonly boolean[], blend: number, time: number): void {
     const dt = Math.min(0.05, Math.max(0, time - this.lastTime));
     this.lastTime = time;
     this.frame++;
@@ -506,7 +507,7 @@ export class Renderer {
     }
     for (const p of w.players) {
       const y = Math.floor((p.prevY + (p.y - p.prevY) * blend) / SUB);
-      things.push({ y, draw: () => this.drawPlayer(w, p, blend) });
+      things.push({ y, draw: () => this.drawPlayer(w, p, doomed[p.id] === true, blend) });
     }
     things.sort((a, b) => a.y - b.y);
     for (const t of things) t.draw();
@@ -759,7 +760,8 @@ export class Renderer {
     g.drawImage(this.sprites.tiles, TILE_PILLAR * T, 0, T, T, tx * T, ty * T - (w.closeWait - 1) * BLOCK_FALL, T, T);
   }
 
-  private drawPlayer(w: World, p: Player, blend: number): void {
+  /** @param doomed walking can no longer get them clear of a blast: their eyes go wide (and stay so as they are knocked out). */
+  private drawPlayer(w: World, p: Player, doomed: boolean, blend: number): void {
     const g = this.g;
     const h = this.sprites.heroH;
     const x = Math.floor((p.prevX + (p.x - p.prevX) * blend) / SUB);
@@ -767,7 +769,7 @@ export class Renderer {
     const top = y + T / 2 - h; // feet on the bottom edge of the tile
     const look = lookOfPlayer(w, p);
     const who = characterOf(p.id);
-    const heroes = this.sprites.heroes[who]!;
+    const heroes = (doomed ? this.sprites.doomed : this.sprites.heroes)[who]!;
 
     if (!p.alive) {
       if (p.deadTicks >= TUNING.deathTicks) return;

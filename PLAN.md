@@ -9,7 +9,7 @@ in `initial_prompt.md`.
 `docs/gdd.html` is the game design document: the rules as they are, with drawings, and the
 design of what is still to come. This file is the order of work.
 
-## Where it stands (S1 to S7 built, cuffs, the flop, punching players, jinx football, shield cover)
+## Where it stands (S1 to S7 built, cuffs, the flop, punching players, jinx football, shield cover, doomed eyes)
 
 - It opens on a title screen; any key or button goes on to the join screen (and lets the
   browser play sound).
@@ -55,6 +55,15 @@ design of what is still to come. This file is the order of work.
   there at no cost. Where the centre is when the bomb goes off is what counts, so the holder
   can step aside on the last pulse. CPUs still treat players as see-through, so they never
   count on cover. The held shield is drawn by rule in the pickup's colours.
+- **Your character gives up first** (7 December, suggestion 61, but only the eyes, as you
+  asked: no arms up, no knees knocking, no waving): when walking can no longer get a player
+  clear of the blast coming to their tile, their eyes go wide - white with a pinprick pupil -
+  while they still steer. Checked every 4 ticks with the CPUs' danger map at full strength
+  and no margin, doomed at two checks running; only fuses count, and a shield, a flop or
+  seeing stars means never doomed. A kick, punch, remote or flop that gets them out after
+  all snaps the eyes back at the next check. The sweat drop, the gulp and the "!?" after an
+  escape went with the arms; say if you want any of them. The eyes are drawn by rule over
+  each character's sheet; who is doomed is kept outside the world, for the screen only.
 - **Battle.** A round opens with "READY"; the last one standing wins it. The clock starts
   at 2:00. At 1:00 "HURRY!" goes up and the outer two rings of the arena fill with wall
   blocks; at 0:00 everyone left is knocked out and nobody wins.
@@ -85,7 +94,7 @@ design of what is still to come. This file is the order of work.
 - Sound effects and music (S5 below). Nobody has listened to them yet.
 
 ```
-make build   one self-contained page, out/index.html (863 kB, of which sound 727)
+make build   one self-contained page, out/index.html (890 kB, of which sound 727)
 make run     hot-reloading dev server on port 47816, opens Firefox
 make test    simulation, capture-the-flag, CPU, join-screen and match tests (node, no browser)
 make soak    5000 CPU-against-CPU rounds, about two minutes

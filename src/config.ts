@@ -353,6 +353,17 @@ export const CPU = {
   nearness: 3,
 };
 
+/**
+ * Your character gives up first: every `checkEvery` ticks each player standing is checked
+ * for whether walking can still get them clear of the blast coming to their tile; found
+ * doomed `inARow` checks running, their eyes go wide. Mine, as suggestion 61 of
+ * `features/100_suggestions.html` has them.
+ */
+export const DOOM = {
+  checkEvery: 4,
+  inARow: 2,
+};
+
 /** Number of seats. Each is off, a human or a CPU player. */
 export const SEATS = 4;
 

@@ -660,6 +660,42 @@ try {
   });
   check(cover.flame.join() === 'true,true,false,false', `the blast ends under the shield (${cover.flame.join()})`);
   check(cover.shield === 0 && cover.alive[1] && cover.alive[2], 'the shield is used up, and the one behind is safe');
+
+  // ---------------------------------------------------------- your character gives up first
+  // Player one shut in the top-left corner - crates on (4,1), (1,2) and (3,2) - and player
+  // two's bomb at the mouth, on (3,1): walking cannot get the bear clear, and its eyes go wide.
+  await open('seed=7&seats=hh&events=0');
+  await started();
+  await page.evaluate(() => {
+    const w = window.game.world;
+    for (const x of [1, 2, 3]) w.tiles[17 + x] = 0;
+    for (const i of [17 + 4, 2 * 17 + 1, 2 * 17 + 3]) w.tiles[i] = 2;
+    w.items.fill(-1);
+    const [p, q] = w.players;
+    p.x = p.prevX = 1 * 256 + 128;
+    p.y = p.prevY = 1 * 256 + 128;
+    p.facing = 2;
+    q.x = q.prevX = 3 * 256 + 128;
+    q.y = q.prevY = 1 * 256 + 128;
+  });
+  await until(() => window.game.world.tick > 245, undefined, 3000);
+  await press('KeyQ');
+  check(await bombCount(1), 'a bomb at the mouth of the dead end');
+  await page.evaluate(() => {
+    const w = window.game.world;
+    w.bombs[0].fuse = 60;
+    const q = w.players[1];
+    w.tiles[7 * 17 + 9] = 0;
+    q.x = q.prevX = 9 * 256 + 128;
+    q.y = q.prevY = 7 * 256 + 128;
+  });
+  const gaveUp = await until(() => window.game.doomed[0], undefined, 1000).then(() => true, () => false);
+  check(gaveUp, 'shut in with the bomb, player one is doomed');
+  check(await page.evaluate(() => !window.game.doomed[1]), 'and player two, out in the open, is not');
+  await shot('doomed');
+  await until(() => !window.game.world.players[0].alive, undefined, 3000);
+  await sleep(30);
+  await shot('doomed-out');
 } finally {
   await browser.close();
 }

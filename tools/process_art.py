@@ -22,6 +22,9 @@ Sheets written (all lossless PNG, cells left to right):
   flop.png    32x32: the same character flat on its belly, made from the sheet above by
               rule. Rows = head up the screen, to the right, down the screen; columns as
               above, which makes the legs go. flop_duck.png and so on are the others
+  doomed.png  32x28: the character's sheet with its eyes gone wide, white with a pinprick
+              pupil, for a player who can no longer walk clear of a blast. Drawn by rule
+              over the sheet above; doomed_duck.png and so on are the others
   items.png   16x16: the nine pickups, in POWERUPS order
   angel.png   48x36: wings and halo for a knocked-out player, wings up and wings down
   stars.png   24x10: three stars circling a punched player's head, two frames
@@ -61,6 +64,33 @@ FLAG_POLE_X = 4
 STARS_CELL = (24, 10)
 # The shield a player carries while they hold one.
 SHIELD_CELL = (9, 11)
+
+# Rows of a character's sheet (HERO_FRONT and so on in src/render/sprites.ts).
+HERO_FRONT, HERO_BACK, HERO_SIDE = 0, 1, 2
+# Where the eyes are on each character's sheet, read off the finished sheets: by row (the
+# back view shows none), then one entry per column, then the centre of each eye in cell
+# pixels (x, y). The side view faces right. Should a sheet be drawn again, read them again:
+# `doomed` checks only that each lands on the face.
+EYES = {
+    "hero_bear": {
+        HERO_FRONT: [[(11, 13), (19, 13)], [(12, 13), (19, 13)], [(12, 13), (19, 13)]],
+        HERO_SIDE: [[(21, 11)], [(21, 11)], [(21, 11)]],
+    },
+    "hero_duck": {
+        HERO_FRONT: [[(12, 10), (19, 10)], [(12, 10), (19, 10)], [(12, 10), (19, 10)]],
+        HERO_SIDE: [[(21, 10)], [(21, 10)], [(21, 10)]],
+    },
+    "hero_fox": {
+        HERO_FRONT: [[(12, 14), (19, 14)], [(11, 14), (19, 14)], [(11, 14), (19, 14)]],
+        HERO_SIDE: [[(21, 11)], [(21, 12)], [(21, 11)]],
+    },
+    "hero": {
+        HERO_FRONT: [[(12, 14), (19, 14)], [(12, 14), (19, 14)], [(12, 14), (19, 14)]],
+        HERO_SIDE: [[(22, 13)], [(22, 12)], [(22, 12)]],
+    },
+}
+# A white face would swallow a white eye: these characters' eyes get a dark rim as well.
+EYE_RIMMED = {"hero_duck"}
 
 # Order of the icons on the generated sheet (two rows of five) = POWERUPS order in config.ts.
 ITEM_ORDER = ["bomb", "fire", "speed", "kick", "mitt", "remote", "shield", "jinx", "cuffs"]
@@ -480,6 +510,36 @@ def flop(name: str, views: list[np.ndarray]) -> None:
     save(sheet(cells), name.replace("hero", "flop"), (FLOP_CELL, FLOP_CELL))
 
 
+def doomed() -> None:
+    """Your character gives up first: each character's sheet with its eyes gone wide.
+
+    Every eye in the front and side views (`EYES`) becomes a 3 x 3 white square with a
+    one-pixel pupil in the middle, staring out of the screen; on a white face (`EYE_RIMMED`)
+    a dark rim goes round it, where the face is light. The back view stays as it is. Made
+    from the finished sheets, so run it after `hero`.
+    """
+    white, dark = (248, 248, 255, 255), (16, 16, 32, 255)
+    ring = [(dx, dy) for dx in range(-2, 3) for dy in range(-2, 3) if max(abs(dx), abs(dy)) == 2 and abs(dx) + abs(dy) < 4]
+    for name in CHARACTERS:
+        a = np.array(Image.open(OUT / f"{name}.png").convert("RGBA"))
+        h = a.shape[0] // 3
+        out = a.copy()
+        for row, columns in EYES[name].items():
+            for col, eyes in enumerate(columns):
+                for x, y in eyes:
+                    cx, cy = col * HERO_CELL_W + x, row * h + y
+                    around = a[cy - 1 : cy + 2, cx - 1 : cx + 2]
+                    assert (around[..., 3] > 0).all(), f"{name}: an eye at {(x, y)} in row {row}, column {col} is off the face"
+                    if name in EYE_RIMMED:
+                        for dx, dy in ring:
+                            p = a[cy + dy, cx + dx]
+                            if p[3] > 0 and int(p[0]) + int(p[1]) + int(p[2]) > 540:
+                                out[cy + dy, cx + dx] = dark
+                    out[cy - 1 : cy + 2, cx - 1 : cx + 2] = white
+                    out[cy, cx] = dark
+        save(out, name.replace("hero", "doomed"), (HERO_CELL_W, h))
+
+
 def items() -> None:
     a = load("powerups")
     rows = in_reading_order(blobs(a[..., 3] > 0, grow=14), rows=2)
@@ -757,6 +817,7 @@ def main() -> None:
     steps = {
         "tiles": tiles_and_bomb,
         "hero": hero,
+        "doomed": doomed,
         "items": items,
         "flames": flames,
         "angel": angel,

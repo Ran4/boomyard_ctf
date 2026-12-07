@@ -159,6 +159,8 @@ let restNeed: number = CPU.restTicks;
 let flagTile = -1;
 /** The level of the CPU doing the thinking. */
 let lv: CpuLevel = profile(CPU_LEVELS.length);
+/** Remote bombs wait for their owner, for good: only a blast that reaches one sets it off. */
+let remoteWaits = false;
 
 function random(cpu: Cpu, n: number): number {
   cpu.rng = rngStep(cpu.rng);
@@ -218,7 +220,7 @@ function findDanger(w: World, me: Player, extra: number): void {
     if (b.state === 'gone' || pending >= MAX_PENDING - 1) continue;
     // A weaker CPU takes a moment to notice a bomb that is not its own.
     if (b.owner !== me.id && b.age < lv.notice) continue;
-    let at = b.remote ? (b.owner === me.id ? CPU.ownRemoteTicks : CPU.otherRemoteTicks) : b.fuse;
+    let at = !b.remote ? b.fuse : remoteWaits ? NEVER : b.owner === me.id ? CPU.ownRemoteTicks : CPU.otherRemoteTicks;
     let tile = idx(b.tx, b.ty);
     if (b.state === 'air') {
       // Coming down on something solid it will bounce on; where to is not worked out.
@@ -248,6 +250,8 @@ function findDanger(w: World, me: Player, extra: number): void {
     for (let j = 0; j < pending; j++) if (pendDone[j] === 0 && (k < 0 || pendAt[j]! < pendAt[k]!)) k = j;
     pendDone[k] = 1;
     const at = pendAt[k]!;
+    // The rest wait for ever (remote bombs nothing sets off).
+    if (at >= NEVER) break;
     const from = pendTile[k]!;
     markBlast(from, at);
     for (const d of DIRS) {
@@ -892,6 +896,49 @@ export function cpuInput(w: World, cpu: Cpu): PlayerInput {
   cpu.pressBomb = false;
   cpu.pressDetonate = false;
   return input;
+}
+
+/**
+ * Your character gives up first: can the player in `seat` no longer walk clear? True when a
+ * blast is coming to their tile and no tile they can walk to in time stays clear of it -
+ * worked out as the strongest CPU would, cutting it as fine as can be (no safety margin).
+ * Only fuses count: a remote bomb waits, unless a blast with a fuse behind it sets it off.
+ * Kicking, punching, the remote and the flop are left out on purpose - whoever gets out by
+ * one of those has beaten the odds. Never doomed: a player holding a shield or blinking
+ * because one has just been used up, and one in a flop or seeing stars, who cannot walk.
+ * For the screen only; it changes nothing in the world.
+ */
+export function doomedOnFoot(w: World, seat: number): boolean {
+  const me = playerInSeat(w, seat);
+  if (!me || !me.alive || !hasStarted(w) || w.phase === 'over') return false;
+  if (me.pickups.shield > 0 || me.invulnTicks > 0 || isFlopping(me) || isDazed(me)) return false;
+  lv = profile(CPU_LEVELS.length);
+  const flag = w.flag;
+  flagTile = flag && flag.state === 'ground' && flagOn(w, flag.tx, flag.ty) ? idx(flag.tx, flag.ty) : -1;
+  // A jinx coming down is no reason to give up.
+  jinxLand.fill(0);
+  // A kicked bomb stops at whoever stands in its way.
+  rivals.fill(0);
+  for (const p of w.players) if (p.alive) rivals[idx(tileOf(p.x), tileOf(p.y))] = 1;
+  findWalls(w);
+  remoteWaits = true;
+  findDanger(w, me, -1);
+  remoteWaits = false;
+  const here = idx(tileOf(me.x), tileOf(me.y));
+  if (blast1From[here] === NEVER) return false;
+  margin = 0;
+  search(w, me, here, Math.ceil(TILE / speedOf(me)), false, 0);
+  // The search lets a walk leave this tile whenever it likes; the blast may get here first.
+  const leaveBy = blast1From[here]!;
+  let shutIn = true;
+  for (let q = 1; q < reached && shutIn; q++) {
+    const i = queue[q]!;
+    let first = i;
+    while (cameFrom[first] !== here) first = cameFrom[first]!;
+    if (enterAt[first]! <= leaveBy && canRest(i, enterAt[i]!)) shutIn = false;
+  }
+  margin = CPU.safety;
+  return shutIn;
 }
 
 /** For tests: the danger map as a CPU of the given level in `seat` sees it - ticks until a blast is on each tile. */

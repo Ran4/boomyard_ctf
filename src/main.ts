@@ -1,6 +1,7 @@
 import { createAudio } from './audio.ts';
 import { CHAIN_LENGTH_MAX, CHAIN_LENGTH_MIN, SEATS, TICK_HZ, TUNING } from './config.ts';
 import { assignControls, controlsLabel } from './controls.ts';
+import { createDoomWatch, watchDoom } from './doom.ts';
 import { createControls } from './input.ts';
 import { DEFAULT_MUTATORS, createMatch, isCuffMode, recordRound } from './match.ts';
 import type { Match, Mutators } from './match.ts';
@@ -69,6 +70,8 @@ async function boot(): Promise<void> {
   let match: Match = createMatch(defaults.seats, defaults.roundsToWin, defaults.cpuLevel);
   let world: World = createWorld(0, match.seats);
   let cpus: Cpu[] = [];
+  // Who looks doomed (their eyes gone wide): for the screen, kept outside the world.
+  let doom = createDoomWatch();
   let overSince = 0;
   // The title's tune, for when sound is allowed; a round started from the address bar changes it.
   audio.music('musicMenu');
@@ -77,6 +80,7 @@ async function boot(): Promise<void> {
     const seed = newSeed();
     world = createWorld(seed, match.seats, { mode: match.mode, teams: match.teams, cuffMode: isCuffMode(match), cuffReach: match.mutators.chainLength });
     cpus = world.players.filter((p) => p.cpu).map((p) => createCpu(seed, p.id, match.cpuLevel));
+    doom = createDoomWatch();
     renderer.reset();
     controls.clearPresses();
     audio.musicRate(1);
@@ -172,6 +176,7 @@ async function boot(): Promise<void> {
         const inputs = controls.take(match.seats);
         for (const cpu of cpus) inputs[cpu.seat] = cpuInput(world, cpu);
         step(world, inputs);
+        watchDoom(doom, world);
         renderer.handleEvents(world);
         audio.playEvents(world.events);
         // "READY" as the round opens, "GO!" as the word comes up. Cuff mode, first shown
@@ -189,7 +194,7 @@ async function boot(): Promise<void> {
         }
       }
       // The result window is drawn by the renderer, on the game screen itself.
-      renderer.draw(world, match, world.phase === 'over' ? 1 : owed / TICK, now / 1000);
+      renderer.draw(world, match, doom.doomed, world.phase === 'over' ? 1 : owed / TICK, now / 1000);
     }
     requestAnimationFrame(frame);
   };
@@ -209,6 +214,10 @@ async function boot(): Promise<void> {
       },
       get world(): World {
         return world;
+      },
+      /** By seat: who looks doomed. */
+      get doomed(): readonly boolean[] {
+        return doom.doomed;
       },
       /** [decoded, in all]. */
       get sounds(): [number, number] {

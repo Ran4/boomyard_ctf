@@ -24,6 +24,8 @@ make sound   generate missing sound effects and music
 - `src/sim/ai.ts` - the CPU players: they read the world and return the same input a human gives.
 - `src/menu.ts`, `src/match.ts`, `src/controls.ts` - join screen (and its mutators page),
   match score and random events, who plays with which keys or gamepad. Pure, tested in node.
+- `src/doom.ts` - who looks doomed (can no longer walk clear of a blast): checked every few
+  ticks with `doomedOnFoot` from `src/sim/ai.ts`, kept outside the world, for the screen only.
 - `src/settings.ts` - what is remembered between visits (the join screen, its mutators page
   and mute) as text, checked piece by piece on the way back in. Pure; `src/main.ts` keeps
   the text in localStorage (`boomyard.settings`) and writes it whenever one of them changes.

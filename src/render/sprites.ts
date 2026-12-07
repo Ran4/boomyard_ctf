@@ -1,5 +1,9 @@
 import angelUrl from '../assets/angel.png';
 import bombUrl from '../assets/bomb.png';
+import doomedUrl from '../assets/doomed.png';
+import doomedBearUrl from '../assets/doomed_bear.png';
+import doomedDuckUrl from '../assets/doomed_duck.png';
+import doomedFoxUrl from '../assets/doomed_fox.png';
 import flagUrl from '../assets/flag.png';
 import flamesUrl from '../assets/flames.png';
 import flopUrl from '../assets/flop.png';
@@ -64,6 +68,8 @@ export const CHARACTERS = ['Bear', 'Duck', 'Fox', 'Raccoon'] as const;
 const CHARACTER_URLS = [heroBearUrl, heroDuckUrl, heroFoxUrl, heroUrl];
 /** Each character flat on its belly, for the flop: made from its walk cycle by `tools/process_art.py`. */
 const FLOP_URLS = [flopBearUrl, flopDuckUrl, flopFoxUrl, flopUrl];
+/** Each character's sheet with its eyes gone wide, for a player who can no longer walk clear: made by `tools/process_art.py`. */
+const DOOMED_URLS = [doomedBearUrl, doomedDuckUrl, doomedFoxUrl, doomedUrl];
 /** The character a seat plays. */
 export const characterOf = (seat: number): number => seat % CHARACTERS.length;
 
@@ -126,6 +132,8 @@ export interface Sprites {
   items: Drawable;
   /** By character, then look: 3 rows (front, back, side) x 3 columns (left foot, standing, right foot). */
   heroes: Drawable[][];
+  /** By character, then look: the same sheet with the eyes gone wide (your character gives up first). */
+  doomed: Drawable[][];
   /** By character: the same sheet as a white silhouette, for the knocked-out flash. */
   heroFlash: Drawable[];
   /** And as a purple one, flickered over a jinxed player. */
@@ -262,6 +270,7 @@ export async function loadSprites(): Promise<Sprites> {
   );
   const sheets = await Promise.all(CHARACTER_URLS.map(loadImage));
   const flopSheets = await Promise.all(FLOP_URLS.map(loadImage));
+  const doomedSheets = await Promise.all(DOOMED_URLS.map(loadImage));
   const heroH = sheets[0]!.height / 3;
   // Every look of every character: a palette swap of its poncho.
   const looks = (sheet: Drawable): Drawable[] =>
@@ -276,6 +285,7 @@ export async function loadSprites(): Promise<Sprites> {
     flames: flames!,
     items: items!,
     heroes,
+    doomed: doomedSheets.map(looks),
     heroFlash: sheets.map((hero) => silhouette(hero, '#ffffff')),
     heroJinx: sheets.map((hero) => silhouette(hero, '#9048d8')),
     flops: flopSheets.map(looks),

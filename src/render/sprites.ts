@@ -12,6 +12,7 @@ import heroDuckUrl from '../assets/hero_duck.png';
 import heroFoxUrl from '../assets/hero_fox.png';
 import itemsUrl from '../assets/items.png';
 import logoUrl from '../assets/logo.png';
+import starsUrl from '../assets/stars.png';
 import tilesUrl from '../assets/tiles.png';
 
 /** Pixels per tile. Everything is drawn 1:1 on a 256 x 240 screen and scaled up whole. */
@@ -46,6 +47,9 @@ export const ANGEL_H = 36;
 export const FLAG_W = 24;
 export const FLAG_H = 28;
 export const FLAG_POLE_X = 4;
+/** A cell of stars.png: three stars on a flat ring, to circle a punched player's head. */
+export const STARS_W = 24;
+export const STARS_H = 10;
 
 /**
  * The characters, one for each seat: player one is the bear cub, two the duck, three the
@@ -134,6 +138,8 @@ export interface Sprites {
   heads: Drawable[][];
   /** The capture-the-flag flag, four frames of it fluttering. */
   flag: Drawable;
+  /** Stars circling a punched player's head, two frames. */
+  stars: Drawable;
   /** The title. */
   logo: Drawable;
 }
@@ -245,8 +251,8 @@ function angel(wings: Drawable, hero: Drawable, heroH: number): HTMLCanvasElemen
 }
 
 export async function loadSprites(): Promise<Sprites> {
-  const [tiles, bomb, flames, items, wings, flag, logo] = await Promise.all(
-    [tilesUrl, bombUrl, flamesUrl, itemsUrl, angelUrl, flagUrl, logoUrl].map(loadImage),
+  const [tiles, bomb, flames, items, wings, flag, logo, stars] = await Promise.all(
+    [tilesUrl, bombUrl, flamesUrl, itemsUrl, angelUrl, flagUrl, logoUrl, starsUrl].map(loadImage),
   );
   const sheets = await Promise.all(CHARACTER_URLS.map(loadImage));
   const flopSheets = await Promise.all(FLOP_URLS.map(loadImage));
@@ -272,6 +278,7 @@ export async function loadSprites(): Promise<Sprites> {
     heroH,
     heads: heroes.map((looks) => looks.map((h) => head(h, heroH))),
     flag: flag!,
+    stars: stars!,
     logo: logo!,
   };
 }

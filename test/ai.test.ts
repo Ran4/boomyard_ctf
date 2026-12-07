@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { CHAIN_LENGTH_MAX, CHAIN_LENGTH_MIN, CPU_LEVELS, CPU_LEVEL_DEFAULT, TICK_HZ, TUNING } from '../src/config.ts';
+import { CHAIN_LENGTH_MAX, CHAIN_LENGTH_MIN, CPU, CPU_LEVELS, CPU_LEVEL_DEFAULT, TICK_HZ, TUNING } from '../src/config.ts';
 import { NEVER, cpuInput, createCpu, dangerMap } from '../src/sim/ai.ts';
 import type { Cpu } from '../src/sim/ai.ts';
-import { CRATE, FLOOR, LEFT, centre, createWorld, flagOn, idx, isFlopping, playerInSeat, step, tileOf } from '../src/sim/world.ts';
-import type { PlayerInput, RoundSetup, SeatKind, World } from '../src/sim/world.ts';
+import { CRATE, FLOOR, LEFT, RIGHT, UP, centre, createWorld, flagOn, idx, isFlopping, playerInSeat, step, tileOf } from '../src/sim/world.ts';
+import type { Dir, PlayerInput, RoundSetup, SeatKind, World } from '../src/sim/world.ts';
 
 /** How many CPU-against-CPU rounds the soak test plays. `make soak` sets it to thousands. */
 const SOAK = Number(process.env.SOAK) || 250;
@@ -290,6 +290,74 @@ test('flop: a CPU that has been landed on lies there, and gets up and carries on
   assert.notEqual([cpu.x, cpu.y].join(), at, 'up and about');
 });
 
+/**
+ * The CPU of seat 1 at (3,5) with the Mitt, facing `facing`; the human of seat 0 on the
+ * next tile, (4,5); and a bomb of the human's at (5,3) going off in `fuse` ticks, its blast
+ * reaching (5,5) - the tile a punch would knock the human on to - but not (4,5).
+ */
+function punchSetUp(level: number, fuse: number, facing: Dir, seats: SeatKind[] = VERSUS, setup?: RoundSetup): { w: World; cpus: Cpu[] } {
+  const w = createWorld(1, seats, setup);
+  w.tick = START;
+  for (let i = 0; i < w.tiles.length; i++) {
+    if (w.tiles[i] === CRATE) w.tiles[i] = FLOOR;
+    w.hidden[i] = -1;
+  }
+  const cpus = cpusFor(w, 1, level);
+  const human = w.players[0]!;
+  place(w, 0, 5, 3);
+  tick(w, [], BOMB);
+  w.bombs[0]!.fuse = fuse;
+  w.bombs[0]!.age = 100; // noticed by every level
+  place(w, 0, 4, 5);
+  human.range = 2;
+  place(w, 1, 3, 5);
+  const cpu = w.players[1]!;
+  cpu.pickups.mitt = 1;
+  cpu.facing = facing;
+  return { w, cpus };
+}
+
+/** Play until the bomb has gone off and its blast is over: what the human did is nothing. */
+function punchPlay(w: World, cpus: Cpu[], fuse: number): string[] {
+  const seen: string[] = [];
+  for (let i = 0; i < fuse + TUNING.flameTicks; i++) {
+    tick(w, cpus);
+    for (const e of w.events) if (e.type === 'punched' || e.type === 'death') seen.push(`${e.type} ${'victim' in e ? e.victim : e.player}`);
+  }
+  return seen;
+}
+
+test('the Mitt: a strong CPU punches a rival on the next tile into a blast that is coming', () => {
+  for (const level of [3, 4]) {
+    for (const facing of [RIGHT, UP, LEFT] as const) {
+      const { w, cpus } = punchSetUp(level, 30, facing);
+      assert.deepEqual(punchPlay(w, cpus, 30), ['punched 0', 'death 0'], `level ${level}, facing ${facing}`);
+      assert.ok(w.players[1]!.alive, 'and stays clear itself');
+    }
+  }
+});
+
+test('the Mitt: a weaker CPU does not punch players; nor does any, with no blast coming, or at a team-mate', () => {
+  for (const level of [1, 2]) {
+    const { w, cpus } = punchSetUp(level, 30, RIGHT);
+    assert.deepEqual(punchPlay(w, cpus, 30), [], `level ${level}`);
+  }
+  // A blast that stops a tile short of where the human would be knocked.
+  const { w, cpus } = punchSetUp(TOP, 30, RIGHT);
+  w.bombs[0]!.range = 1;
+  assert.deepEqual(punchPlay(w, cpus, 30), []);
+  // One that is over before the human would get there.
+  const late = punchSetUp(TOP, 30, RIGHT);
+  late.w.flameTtl[idx(5, 5)] = 3;
+  late.w.bombs.length = 0;
+  late.w.bombGrid.fill(0);
+  late.w.players[0]!.activeBombs = 0;
+  assert.deepEqual(punchPlay(late.w, late.cpus, 30), []);
+  // A team-mate (a CPU that is told to do nothing by being the human of the set-up).
+  const team = punchSetUp(TOP, 30, RIGHT, VERSUS, { teams: [0, 0, 1, 1] });
+  assert.deepEqual(punchPlay(team.w, team.cpus, 30), []);
+});
+
 test('a CPU does not lay a bomb it cannot get away from', () => {
   const w = emptyWorld(VERSUS);
   const cpus = cpusFor(w, 1);
@@ -536,10 +604,14 @@ test(`soak: ${SOAK} rounds of four top-level CPUs all end, break no rule, and mo
   let flops = 0;
   let flopsLost = 0;
   let flopsInto = 0;
+  let punches = 0;
+  let punchesHome = 0;
   for (let seed = 1; seed <= SOAK; seed++) {
     let firstOut = -1;
     // By seat: the tick until which a flop is under way (the dive, and the lying down).
     const flopUntil = [0, 0, 0, 0];
+    // By seat: until when a knock-out counts as the work of a punch (the knock, the stars, a moment more).
+    const punchedUntil = [0, 0, 0, 0];
     const w = play(seed, seats, {
       each: (w) => {
         checkRules(w, seed);
@@ -548,6 +620,11 @@ test(`soak: ${SOAK} rounds of four top-level CPUs all end, break no rule, and mo
         for (const e of w.events) {
           // Nobody was ahead when it made up its mind; somebody may walk into the way after that.
           if (e.type === 'tackle') flopsInto++;
+          if (e.type === 'punched') {
+            punches++;
+            punchedUntil[e.victim] = w.tick + CPU.punchWithin;
+          }
+          if (e.type === 'death' && w.tick <= punchedUntil[e.player]!) punchesHome++;
           if (e.type === 'dive') {
             flops++;
             flopUntil[e.player] = w.tick + TUNING.flopDiveTicks + TUNING.flopDownTicks;
@@ -567,6 +644,7 @@ test(`soak: ${SOAK} rounds of four top-level CPUs all end, break no rule, and mo
     `wins by seat ${wins.join(' ')}, draws ${draws} (${timeUps} by time up), ${(seconds / SOAK).toFixed(0)} s a round, someone out in the first 10 s in ${early} rounds`,
   );
   t.diagnostic(`${flops} flops: ${flopsLost} knocked out before getting up again, ${flopsInto} into somebody who walked into the way`);
+  t.diagnostic(`${punches} players punched, ${punchesHome} of them knocked out before they were up and away`);
   assert.ok(flopsInto <= flops / 10, `${flopsInto} of ${flops} flops landed on somebody`);
   assert.ok(draws < SOAK * 0.4, `${draws} draws`);
   for (const n of wins) assert.ok(n > SOAK * 0.1 && n < SOAK * 0.35, `no corner is favoured: ${wins.join(' ')}`);

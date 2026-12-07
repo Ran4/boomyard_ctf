@@ -9,7 +9,7 @@ in `initial_prompt.md`.
 `docs/gdd.html` is the game design document: the rules as they are, with drawings, and the
 design of what is still to come. This file is the order of work.
 
-## Where it stands (S1 to S7 built, cuffs and the flop)
+## Where it stands (S1 to S7 built, cuffs, the flop and punching players)
 
 - It opens on a title screen; any key or button goes on to the join screen (and lets the
   browser play sound).
@@ -34,6 +34,15 @@ design of what is still to come. This file is the order of work.
   frames are made by rule from the walk cycles and its sounds are borrowed (punch, flag
   landing, wall block): there is no `.env` with the art and sound keys on this machine, so
   nothing new was drawn or recorded.
+- **The Mitt punches players too** (7 December, suggestion 24 of
+  `features/100_suggestions.html`, with its numbers; team-mates too, as you asked): with no
+  bomb on the tile ahead, the punch finds whoever stands there and knocks them a tile on in 8
+  ticks, then they see stars for 24, rocking under three circling stars, and nothing they
+  press counts, a jinx's bombs included. Blasts and pickups catch them on the way; nobody is
+  punched twice within 90 ticks; someone in a flop is under the punch. CPUs of levels 3 and
+  4 punch a rival into a blast that is coming (in 5000 soak rounds: 5591 punches, 2713 of
+  them ending in a knock-out; rounds are a little shorter and fewer are drawn). The stars are drawn by rule in the art script; the hit's sound is
+  borrowed (the wall block's thud), as the sound service's key is switched off in `.env`.
 - **Battle.** A round opens with "READY"; the last one standing wins it. The clock starts
   at 2:00. At 1:00 "HURRY!" goes up and the outer two rings of the arena fill with wall
   blocks; at 0:00 everyone left is knocked out and nobody wins.
@@ -64,7 +73,7 @@ design of what is still to come. This file is the order of work.
 - Sound effects and music (S5 below). Nobody has listened to them yet.
 
 ```
-make build   one self-contained page, out/index.html (857 kB, of which sound 727)
+make build   one self-contained page, out/index.html (860 kB, of which sound 727)
 make run     hot-reloading dev server on port 47816, opens Firefox
 make test    simulation, capture-the-flag, CPU, join-screen and match tests (node, no browser)
 make soak    5000 CPU-against-CPU rounds, about two minutes
@@ -81,7 +90,7 @@ whom, `&cuffs=1` for cuff mode, `&chain=3` for the chain's length, `&event=cuffs
 random event for certain, `&events=0` for none). Such a match takes nothing from the
 remembered join screen.
 
-Not tried, because it needs you: the sound (by ear, the cuffs' clink, clank and unlock too, and the three the flop borrows), how the flop's double press feels in the hand, two people on one keyboard (some
+Not tried, because it needs you: the sound (by ear, the cuffs' clink, clank and unlock too, the three the flop borrows and the thud a punched player gets), how the flop's double press feels in the hand, two people on one keyboard (some
 keyboards drop keys when many are held), and a real gamepad - that code has only been read,
 never run.
 

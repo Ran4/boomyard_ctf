@@ -363,7 +363,7 @@
     <tr><td><span class="icon" style="--i:1"></span></td><td><b>Blast</b></td><td>The blast one tile longer each way, up to 10.</td><td class="n">10</td><td><span class="src measured">measured</span></td></tr>
     <tr><td><span class="icon" style="--i:2"></span></td><td><b>Speed</b></td><td>A quarter of a pixel a tick faster. The first three count: 1, 1.25, 1.5, 1.75 px.</td><td class="n">6</td><td><span class="src measured">steps</span> <span class="src owner">start</span></td></tr>
     <tr><td><span class="icon" style="--i:3"></span></td><td><b>Kick</b></td><td>Push against a bomb and it slides away along the lane. See below.</td><td class="n">3</td><td><span class="src measured">measured</span></td></tr>
-    <tr><td><span class="icon" style="--i:4"></span></td><td><b>Mitt</b></td><td>Button 2 punches the bomb in front of you three tiles on, over anything. See below.</td><td class="n">2</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td><span class="icon" style="--i:4"></span></td><td><b>Mitt</b></td><td>Button 2 punches the bomb in front of you three tiles on, over anything; with no bomb there, it punches the player in front of you a tile on, seeing stars. See below.</td><td class="n">2</td><td><span class="src measured">measured</span></td></tr>
     <tr><td><span class="icon" style="--i:5"></span></td><td><b>Remote</b></td><td>Your bombs have no fuse (and are red). Button 3 sets off the oldest, at once, one per press. Another blast still sets them off. If you are knocked out, each goes off by itself 148 ticks later.</td><td class="n">1</td><td><span class="src measured">measured</span></td></tr>
     <tr><td><span class="icon" style="--i:6"></span></td><td><b>Shield</b></td><td>The blast that would knock you out uses it up instead, and nothing hurts you for 2 s while you blink. No help against a wall block or time up. Each one collected is one blast survived.</td><td class="n">2</td><td><span class="src mine">mine</span></td></tr>
     <tr><td><span class="icon" style="--i:7"></span></td><td><b>Jinx</b></td><td>A random handicap for 17 s. See below.</td><td class="n">3</td><td><span class="src measured">measured</span></td></tr>
@@ -457,6 +457,45 @@
   its glove is a punch, so that is what the Mitt is. On the cartridge a punched bomb that
   comes down on a player lands at their feet (seen in two runs); here it bounces on, at the
   owner's wish.</p>
+
+  <h3 id="punch-player">Punching a player</h3>
+  <p>With no bomb on the tile the punch reaches, it finds a player whose centre is there -
+  rival or team-mate - and knocks them one tile on. A skill shot with a price: you have to
+  stand in their way, face them and time it, and then you stand still for 11 ticks on the
+  tile you chose, sometimes in the same blast.</p>
+  <div class="figs">
+    <figure><img class="shot" src="img/punch-player.png" width="256" height="240" alt="The blue duck seeing stars a tile on from the red bear, who has just punched it; sparks still in the air.">
+      <figcaption>Punched a tile on, seeing stars.</figcaption></figure>
+    <ul style="flex:1 1 300px">
+      <li><b>A bomb there is still punched first.</b> Only with none does the punch look for
+      a player: anybody whose centre is on that tile, the same 13.5 px ahead.</li>
+      <li><b>Knocked a tile on</b> the way you face, at 2 px a tick, as a kicked bomb goes:
+      8 ticks. It runs along the lane by the rules of walking, so it draws them on to the
+      lane's centre line; a wall, crate, bomb, the flag or the end of a chain on the next
+      tile keeps them where they are (in the middle of their tile at most). Other players
+      are no obstacle.</li>
+      <li><b>Then they see stars</b> for 24 ticks, rocking from foot to foot under three
+      circling stars. All 32 ticks nothing they press counts - no walking, no bomb, no
+      punch, no remote, no fourth button - and a jinx that lays bombs by itself is held
+      back too.</li>
+      <li><b>Blasts and pickups catch them on the way:</b> knocked into a blast they are
+      knocked out (the stars go up with the angel, until they would have stopped); on to a
+      pickup they collect it, a jinx too.</li>
+      <li><b>Not twice in a row:</b> for 90 ticks after a hit no punch finds them.</li>
+      <li><b>Not in a flop:</b> someone diving or lying flat is under the punch. A dive into
+      somebody seeing stars floors them, and the stars are over.</li>
+      <li><b>You stand still for 11 ticks</b>, hit or miss, as after any punch. The hit has
+      a burst of sparks and a thud.</li>
+      <li>Two players who punch each other at the same moment are both knocked; who is
+      punched is settled for every punch of the tick before any lands, so seats make no
+      difference.</li>
+    </ul>
+  </div>
+  <p class="note">Suggestion 24 of the hundred in <code>features/100_suggestions.html</code>,
+  with every number as it was suggested; team-mates can be punched, as the owner asked. The
+  stars are drawn by rule in the art script. <b>No sound of its own yet</b>: the hit plays
+  the wall block's thud with the punch's whoosh, because the sound service's key is switched
+  off on the machine this was built on. Nobody has heard it.</p>
 </section>
 
 <section id="flop">
@@ -658,7 +697,12 @@
     nothing left to burn, closes in on the nearest rival. From "HURRY!" on every CPU goes
     looking for a fight, so careful players do not just wait for time up.</li>
   </ol>
-  <p>CPUs do not punch, press the fourth button only to flop, and never pick up a jinx on purpose. (They
+  <p><b>The Mitt:</b> levels 3 and 4 punch a rival on the next tile when the tile it would
+  be knocked on to has a blast on it between 4 and 40 ticks from then - while it is being
+  knocked along or seeing stars. Facing another way, the CPU turns as it punches. It thinks
+  of this only standing on a tile no blast is coming to, so its own 11 ticks of standing
+  still cost it nothing; and it never punches a team-mate. CPUs punch no bombs, press the
+  fourth button only to flop, and never pick up a jinx on purpose. (They
   will burn one that is in the way.) <b>Chained</b>, a CPU searches only the tiles the chain
   lets it step on, reckoned from where its partner stands now; when the partner pulls the
   other way and the next step is no longer allowed, it thinks again at once.</p>
@@ -671,22 +715,25 @@
   <p>One level for all CPUs, chosen on the join screen: <b>1 to 4, starting on 2</b>. Level 4
   is everything above; the lower levels take things away.</p>
   <div class="scroll"><table>
-    <tr><th>Level</th><th>Notices someone else's bomb after</th><th>Sees chain reactions coming</th><th>Lays the trapping bomb</th><th>Bombs a rival in reach</th><th>Between errands</th></tr>
-    <tr><td><b>1</b></td><td>0.8 s</td><td>no</td><td>no</td><td>1 look in 10</td><td>stands about up to 1.5 s; wanders rather than stalks</td></tr>
-    <tr><td><b>2</b></td><td>0.5 s</td><td>no</td><td>no</td><td>1 look in 3</td><td>stands about up to 0.75 s</td></tr>
-    <tr><td><b>3</b></td><td>0.2 s</td><td>yes</td><td>no</td><td>always</td><td>hardly pauses</td></tr>
-    <tr><td><b>4</b></td><td>at once</td><td>yes</td><td>yes</td><td>always</td><td>never</td></tr>
-    <tr><td><b>5</b></td><td colspan="5"><span class="chip planned">planned</span> A stronger player, to be designed as its own step. The join screen stops at 4 until then.</td></tr>
+    <tr><th>Level</th><th>Notices someone else's bomb after</th><th>Sees chain reactions coming</th><th>Lays the trapping bomb</th><th>Bombs a rival in reach</th><th>Punches a rival into a blast</th><th>Between errands</th></tr>
+    <tr><td><b>1</b></td><td>0.8 s</td><td>no</td><td>no</td><td>1 look in 10</td><td>no</td><td>stands about up to 1.5 s; wanders rather than stalks</td></tr>
+    <tr><td><b>2</b></td><td>0.5 s</td><td>no</td><td>no</td><td>1 look in 3</td><td>no</td><td>stands about up to 0.75 s</td></tr>
+    <tr><td><b>3</b></td><td>0.2 s</td><td>yes</td><td>no</td><td>always</td><td>yes</td><td>hardly pauses</td></tr>
+    <tr><td><b>4</b></td><td>at once</td><td>yes</td><td>yes</td><td>always</td><td>yes</td><td>never</td></tr>
+    <tr><td><b>5</b></td><td colspan="6"><span class="chip planned">planned</span> A stronger player, to be designed as its own step. The join screen stops at 4 until then.</td></tr>
   </table></div>
   <p><b>How they measure up.</b> In 60-round duels, swapping corners, level 4 beats level 1 by
   45 to 11 and level 2 by 40 to 14; level 2 beats level 1 by 35 to 11. Left alone for 40
   seconds, level 1 clears 18 crates and level 4 clears 30. Over 5000 battle rounds of four
-  level-4 CPUs, each corner wins 20 or 21 %, a round lasts 90 s on average, and someone is
-  out in the first ten seconds in 78 rounds. In those 5000 rounds they flopped 2180 times:
-  176 were knocked out before they were up again, and 39 dives landed on somebody who had
-  walked into the way after the dive was decided on.</p>
+  level-4 CPUs, each corner wins between 20 and 24 % (the top-left most, the bottom-left
+  least), 10 % are drawn, a round lasts 84 s on average, and someone is out in the first
+  ten seconds in 78 rounds. In those 5000 rounds they flopped 1758 times: 143 were knocked
+  out before they were up again, and 24 dives landed on somebody who had walked into the
+  way after the dive was decided on. They punched 5591 players, and 2713 of those were
+  knocked out before they were up and away. (Before punching players, a corner won 20 or
+  21 %, a round lasted 90 s and about one in six was drawn.)</p>
   <p class="note">Known weak spots. Left to themselves, careful CPUs draw on time a lot:
-  about one four-CPU battle round in six at level 4, one in three at level 2. They are slow to hunt before
+  about one four-CPU battle round in ten at level 4, one in three at level 2. They are slow to hunt before
   "HURRY!". The Hasty and Dropsy jinxes can get one killed by its own chain. And the levels
   are a first guess: whether 2 is the right place to start is for the owner to say after
   playing them.</p>
@@ -775,7 +822,7 @@
   <p><b>Where the art comes from.</b> An image model draws "pixel art" as big squares in a
   large picture; <code>tools/process_art.py</code> finds that grid, reads one colour per
   square and reduces each sheet to a small palette, giving real low-resolution sprites. Blast
-  tiles, the angel's wings and halo, the strong crate's iron and each character lying flat
+  tiles, the angel's wings and halo, the stars round a punched player's head, the strong crate's iron and each character lying flat
   (from its own walk cycle) are drawn by rule in the same script. The duck, the fox and the bear were drawn by the image model from the raccoon's
   sheet (its edit call, with that sheet as the picture to work from), so that the layout,
   the poses and the style match. Nothing in <code>src/assets/</code> is edited by hand.</p>
@@ -802,7 +849,8 @@
     and coming off (an unlock). Cuff mode clinks as the match opens. A strong crate losing its iron borrows the
     wall block's thud. The flop has no sounds of its own yet and borrows three: the punch's
     whoosh, quieter, as it takes off; the flag's thump as it lands; the wall block's thud,
-    quieter, when it lands on somebody. The game adds READY and GO!, a jingle for a
+    quieter, when it lands on somebody. A punch that finds a player borrows the wall
+    block's thud too, over its own whoosh. The game adds READY and GO!, a jingle for a
     round won, a draw and a match won, and three small sounds for the join screen.</li>
     <li><b>Music:</b> one tune for the title and join screen (16 bars, 32 s), one for a round
     (32 bars, 51.2 s). Each is cut on a bar line and loops on it: the next lap starts exactly
@@ -1087,6 +1135,7 @@
     <tr><td>Punch: reach, distance</td><td class="n">13.5 px, 3 tiles</td><td><span class="src measured">measured</span></td></tr>
     <tr><td>Punch: air time sideways / down / up</td><td class="n">17 / 19 / 24 ticks</td><td><span class="src measured">measured</span></td></tr>
     <tr><td>Punch: standing still after, a bounce</td><td class="n">11 ticks, 12 ticks</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td>Punch on a player: knocked, seeing stars, not punched again</td><td class="n">1 tile in 8 ticks; 24 ticks; 90 ticks</td><td><span class="src mine">mine</span> suggestion 24's numbers</td></tr>
     <tr><td>Remote bomb after its owner is out</td><td class="n">148 ticks</td><td><span class="src measured">measured</span> one set-up only</td></tr>
     <tr><td>Shield: untouchable after it is used</td><td class="n">120 ticks</td><td><span class="src mine">mine</span></td></tr>
     <tr><td>Jinx: how long</td><td class="n">1022 ticks</td><td><span class="src measured">measured</span></td></tr>

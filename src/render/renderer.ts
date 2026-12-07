@@ -32,7 +32,7 @@ import {
   teamOfSeat,
 } from '../menu.ts';
 import type { Menu } from '../menu.ts';
-import { CRATE, DOWN, DX, DY, FLOOR, LEFT, UP, WALL, hasStarted, idx, isClosingIn, isFlopping, playerInSeat } from '../sim/world.ts';
+import { CRATE, DOWN, DX, DY, FLOOR, LEFT, UP, WALL, hasStarted, idx, isClosingIn, isDazed, isFlopping, playerInSeat } from '../sim/world.ts';
 import type { Bomb, Flag, GameEvent, Player, World } from '../sim/world.ts';
 import { drawPlainText, drawText, drawTextCentred, textWidth } from './font.ts';
 import {
@@ -56,6 +56,8 @@ import {
   HERO_SIDE,
   HERO_W,
   PLAYER_COLOURS,
+  STARS_H,
+  STARS_W,
   T,
   TILE_CRATE,
   TILE_CRATE_BURN,
@@ -115,6 +117,9 @@ const FLOP_KICK_TICKS = 4;
 const BLOCK_FALL = 3;
 /** Knocked out: ticks of white flash before the angel rises. */
 const KNOCK_FLASH = 16;
+/** Punched: the player rocks from one foot to the other every this many ticks, and the stars go round every this many. */
+const DAZE_ROCK_TICKS = 6;
+const STARS_SPIN_TICKS = 5;
 /** How long "HURRY!" and "TIME UP!" stay up, in frames. Measured for the first: about 193. */
 const BANNER_FRAMES = 193;
 /**
@@ -339,6 +344,10 @@ export class Renderer {
       case 'tackle':
         // Stars over whoever was landed on.
         this.burst(e.x / SUB, e.y / SUB - 4, 8, 60, 0.4, ['#ffffff', '#f8e060'], 2, 40);
+        break;
+      case 'punched':
+        // Sparks where the Mitt landed.
+        this.burst(e.x / SUB, e.y / SUB - 8, 12, 90, 0.3, ['#ffffff', '#f8e060', '#f8a030'], 2, 0);
         break;
       case 'wallDrop':
         this.burst(cx, cy + 4, 8, 55, 0.35, ['#a0a8b8', '#707888', '#d0d8e0'], 2, 160);
@@ -719,10 +728,13 @@ export class Renderer {
 
     if (!p.alive) {
       if (p.deadTicks >= TUNING.deathTicks) return;
+      // Knocked out while seeing stars: they go on round the head until they would have stopped.
+      const stars = p.deadTicks < p.dazedTicks;
       if (p.deadTicks < KNOCK_FLASH) {
         // The hit: a white flash.
         const sheet = (p.deadTicks >> 2) % 2 === 0 ? this.sprites.heroFlash[who]! : heroes[look]!;
         g.drawImage(sheet, HERO_W, HERO_FRONT * h, HERO_W, h, x - HERO_W / 2, top, HERO_W, h);
+        if (stars) this.drawStars(w, x, top);
         return;
       }
       // Then up and away as an angel, half see-through (a flat 50 %, not a fade), wings beating.
@@ -730,6 +742,7 @@ export class Renderer {
       const beat = (p.deadTicks >> 3) & 1;
       g.globalAlpha = 0.5;
       g.drawImage(this.sprites.angels[who]![look]!, beat * ANGEL_W, 0, ANGEL_W, ANGEL_H, x - ANGEL_W / 2, top - ANGEL_PAD - rise, ANGEL_W, ANGEL_H);
+      if (stars) this.drawStars(w, x, top - rise);
       g.globalAlpha = 1;
       return;
     }
@@ -751,12 +764,15 @@ export class Renderer {
     g.fillRect(x - 5, y + 8, 10, 1);
 
     const sheet = purple ? this.sprites.heroJinx[who]! : heroes[look]!;
-    const row = p.facing === UP ? HERO_BACK : p.facing === DOWN ? HERO_FRONT : HERO_SIDE;
+    // Punched: rocking from one foot to the other, side on, facing left and then right.
+    const dazed = isDazed(p);
+    const row = dazed ? HERO_SIDE : p.facing === UP ? HERO_BACK : p.facing === DOWN ? HERO_FRONT : HERO_SIDE;
     // Step, stand, other step, stand - a new pose every 7 ticks.
     const col = p.moving ? [0, 1, 2, 1][Math.floor(p.walkTicks / 7) & 3]! : 1;
+    const left = dazed ? Math.floor(w.tick / DAZE_ROCK_TICKS) % 2 === 1 : p.facing === LEFT;
     if (hidden) {
       // nothing this frame
-    } else if (p.facing === LEFT) {
+    } else if (left) {
       g.save();
       g.translate(x, 0);
       g.scale(-1, 1);
@@ -765,6 +781,7 @@ export class Renderer {
     } else {
       g.drawImage(sheet, col * HERO_W, row * h, HERO_W, h, x - HERO_W / 2, top, HERO_W, h);
     }
+    if (dazed && !hidden) this.drawStars(w, x, top);
 
     // Up against the end of a chain: sweat drops either side of the head.
     if (p.chainHeld !== 0 && !hidden) {
@@ -826,6 +843,12 @@ export class Renderer {
     const back = 14 + (FLOP_KICK_TICKS - 1 - (p.downTicks % FLOP_KICK_TICKS));
     g.fillStyle = '#d8e0b0';
     g.fillRect(x - DX[d] * back + (DX[d] === 0 ? side : 0), y - 1 - DY[d] * (back - 3) + (DY[d] === 0 ? side : 0), 2, 1);
+  }
+
+  /** Stars going round the head of a player whose sprite's top edge is at `top`. */
+  private drawStars(w: World, x: number, top: number): void {
+    const frame = Math.floor(w.tick / STARS_SPIN_TICKS) % 2;
+    this.g.drawImage(this.sprites.stars, frame * STARS_W, 0, STARS_W, STARS_H, x - STARS_W / 2, top - 3, STARS_W, STARS_H);
   }
 
   /** A label and an arrow: above the head, or under the feet when the status bar is in the way. */

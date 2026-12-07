@@ -96,6 +96,21 @@ export const TUNING = {
   punchLockTicks: 11,
   bounceTicks: 12,
 
+  /**
+   * The Mitt on a player. With no bomb on the tile `punchReach` ahead, a punch finds a
+   * player whose centre is on it - rival or team-mate - and knocks them one tile on the way
+   * the puncher faces: `punchKnockTicks` ticks at `kickSpeed`, as a kicked bomb goes,
+   * along the lane by the rules of walking (a wall, crate, bomb, the flag or the end of a
+   * chain stops them in the middle of their own tile). Then they see stars for
+   * `punchDazeTicks`. All that time nothing they press counts - not even a jinx that lays
+   * bombs - and for `punchProofTicks` from the hit no punch finds them again. A player in a
+   * flop is under the punch and is not found. Mine, all of them as suggestion 24 of
+   * `features/100_suggestions.html` has them; that team-mates can be punched is the owner's.
+   */
+  punchKnockTicks: 8,
+  punchDazeTicks: 24,
+  punchProofTicks: 90,
+
   /** Shield: the blast that would knock you out uses it up, and nothing hurts you for this long. Mine. */
   shieldTicks: 120,
 
@@ -251,13 +266,15 @@ export interface CpuLevel {
   dawdle: number;
   /** How far off its choice of where to go can be: up to this many hundredths knocked off a score. */
   whim: number;
+  /** With the Mitt: does it punch a rival on the tile ahead into a blast that is coming? */
+  punchesPlayers: boolean;
 }
 
 export const CPU_LEVELS: readonly CpuLevel[] = [
-  { notice: 50, chains: false, traps: false, attack: 10, stalks: false, dawdle: 90, whim: 50 },
-  { notice: 30, chains: false, traps: false, attack: 35, stalks: true, dawdle: 45, whim: 30 },
-  { notice: 12, chains: true, traps: false, attack: 100, stalks: true, dawdle: 10, whim: 10 },
-  { notice: 0, chains: true, traps: true, attack: 100, stalks: true, dawdle: 0, whim: 0 },
+  { notice: 50, chains: false, traps: false, attack: 10, stalks: false, dawdle: 90, whim: 50, punchesPlayers: false },
+  { notice: 30, chains: false, traps: false, attack: 35, stalks: true, dawdle: 45, whim: 30, punchesPlayers: false },
+  { notice: 12, chains: true, traps: false, attack: 100, stalks: true, dawdle: 10, whim: 10, punchesPlayers: true },
+  { notice: 0, chains: true, traps: true, attack: 100, stalks: true, dawdle: 0, whim: 0, punchesPlayers: true },
 ];
 
 /** The level the join screen starts on. */
@@ -303,6 +320,13 @@ export const CPU = {
    */
   flopTapGap: 5,
   flopMargin: 2,
+  /**
+   * The Mitt on a rival (levels with `punchesPlayers`): worth it when the tile the rival
+   * would be knocked on to has a blast on it between this many ticks from now - half-way
+   * through the knock - and `punchWithin`, while they are still seeing stars or just up.
+   */
+  punchFrom: 4,
+  punchWithin: 40,
   /** What things are worth when choosing where to go; divided by the distance in tiles plus `nearness`. */
   itemValue: 50,
   crateValue: 12,

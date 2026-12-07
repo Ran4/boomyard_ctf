@@ -301,7 +301,23 @@ try {
   await page.keyboard.up('ArrowRight');
   check((await state()).down === 0, 'and walking');
 
-  // Knock out the rival: the round is won, the match is not yet.
+  // The Mitt on a player: the rival, put on the tile ahead, is knocked a tile on and sees stars.
+  await page.evaluate(() => {
+    const w = window.game.world;
+    const [p, q] = w.players;
+    p.x = p.prevX = Math.floor(p.x / 256) * 256 + 128;
+    q.x = q.prevX = p.x + [0, 256, 0, -256][p.facing];
+    q.y = q.prevY = p.y + [-256, 0, 256, 0][p.facing];
+  });
+  const before = await page.evaluate(() => window.game.world.players[1].x);
+  await press('KeyX');
+  await until(() => window.game.world.players[1].knockTicks === 0 && window.game.world.players[1].dazedTicks > 0, undefined, 2000);
+  await sleep(60);
+  await shot('mitt-player');
+  const knocked = await page.evaluate(() => window.game.world.players[1].x);
+  check(Math.abs(knocked - before) >= 200, `X with a player ahead: knocked a tile on (${((knocked - before) / 256).toFixed(2)})`);
+
+  // Knock out the rival: the round is won, the match is not yet. (Still seeing stars, which go up with the angel.)
   await knockOutRivals();
   await sleep(700);
   await shot('angel');

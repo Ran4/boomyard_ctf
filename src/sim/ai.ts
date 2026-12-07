@@ -13,7 +13,8 @@
  *     with that bomb added to the danger map, there is still somewhere to flee to.
  *
  * And when no walk gets clear in time, it flops, if a dive does: the fourth button twice,
- * like anybody.
+ * like anybody. With the Mitt, the stronger levels punch a rival on the next tile into a
+ * blast that is coming.
  *
  * That is the strongest level. The weaker ones (`CPU_LEVELS` in config.ts) notice other
  * players' bombs late, do not foresee chain reactions, do not look for the trapping bomb,
@@ -44,8 +45,10 @@ import {
   flopCourse,
   hasStarted,
   idx,
+  isDazed,
   isFlopping,
   playerInSeat,
+  punchTile,
   speedOf,
   tileOf,
 } from './world.ts';
@@ -69,6 +72,8 @@ export interface Cpu {
   /** A flop being carried out: the way it goes (or -1), and how many ticks into the two presses it is. */
   flop: Dir | -1;
   flopTick: number;
+  /** A punch to throw on the coming tick, the way it goes (turning that way first if need be), or -1. */
+  punch: Dir | -1;
   /** A tile where laying a bomb turned out to leave no way out, and until which tick to remember that. */
   noBombTile: number;
   noBombUntil: number;
@@ -95,6 +100,7 @@ export function createCpu(seed: number, seat: number, level: number = CPU_LEVEL_
     pressDetonate: false,
     flop: -1,
     flopTick: 0,
+    punch: -1,
     noBombTile: -1,
     noBombUntil: 0,
     idleUntil: 0,
@@ -518,6 +524,17 @@ function think(w: World, cpu: Cpu, me: Player): void {
     }
   }
 
+  // A rival on the next tile, and a blast coming to where a punch would knock them: punch.
+  if (lv.punchesPlayers && me.pickups.mitt > 0 && me.frozenTicks === 0) {
+    const way = punchWay(w, me, here);
+    if (way >= 0) {
+      cpu.punch = way;
+      cpu.path.length = 0;
+      cpu.target = -1;
+      return;
+    }
+  }
+
   // The weaker levels take their time between one errand and the next.
   if (w.tick < cpu.idleUntil) return;
 
@@ -626,6 +643,36 @@ function think(w: World, cpu: Cpu, me: Player): void {
 }
 
 /**
+ * The Mitt on a rival: the way in which a punch would find a rival on the next tile and
+ * knock them on to a tile that a blast reaches while they are being knocked or seeing
+ * stars - or -1. A way the CPU does not face it turns to as it punches, with a step of its
+ * walking; the punch has to reach the same tile from before and after that step. It is
+ * thought of only on a tile no blast is coming to, so the 11 ticks of standing still after
+ * the punch cost nothing: the way out is to stay put.
+ */
+function punchWay(w: World, me: Player, here: number): Dir | -1 {
+  for (const d of DIRS) {
+    const turned: Player = { ...me, facing: d };
+    const at = punchTile(turned);
+    const step = d === me.facing ? 0 : speedOf(me);
+    if (at === here || w.bombGrid[at] !== 0 || punchTile({ ...turned, x: me.x + DX[d] * step, y: me.y + DY[d] * step }) !== at) continue;
+    const rival = w.players.some(
+      (q) => q.team !== me.team && q.alive && q.punchProofTicks === 0 && !isFlopping(q) && !isDazed(q) && idx(tileOf(q.x), tileOf(q.y)) === at,
+    );
+    if (!rival) continue;
+    // Where they end up: the next tile on, unless something there stops them.
+    let land = at + STEP[d];
+    if (w.tiles[land] !== FLOOR || w.bombGrid[land] !== 0 || land === flagTile) land = at;
+    const keep = margin;
+    margin = 0;
+    const caught = burnsBetween(land, CPU.punchFrom, CPU.punchWithin);
+    margin = keep;
+    if (caught) return d;
+  }
+  return -1;
+}
+
+/**
  * Set the path to a tile that can be rested on: `prefer` if it will do, otherwise the
  * nearest. Uses the latest search.
  */
@@ -721,11 +768,12 @@ export function cpuInput(w: World, cpu: Cpu): PlayerInput {
     return NO_INPUT;
   }
 
-  // Diving, or flat on the ground: nothing to press, and whatever was planned is off.
-  if (isFlopping(me)) {
+  // Diving, flat on the ground or punched: nothing to press, and whatever was planned is off.
+  if (isFlopping(me) || isDazed(me)) {
     cpu.path.length = 0;
     cpu.target = -1;
     cpu.flop = -1;
+    cpu.punch = -1;
     cpu.thinkIn = 1;
     return NO_INPUT;
   }
@@ -744,6 +792,7 @@ export function cpuInput(w: World, cpu: Cpu): PlayerInput {
       e.type === 'explosion' ||
       e.type === 'kick' ||
       e.type === 'punch' ||
+      e.type === 'punched' ||
       e.type === 'bombLanded' ||
       e.type === 'wallDrop' ||
       e.type === 'flagLand' ||
@@ -777,7 +826,12 @@ export function cpuInput(w: World, cpu: Cpu): PlayerInput {
   }
 
   const dirs: Dir[] = [];
-  if (cpu.pressBomb) {
+  const punch = cpu.punch;
+  cpu.punch = -1;
+  if (punch >= 0) {
+    // Turn that way, if not facing it already, and punch on the same tick.
+    if (me.facing !== punch) dirs.push(punch as Dir);
+  } else if (cpu.pressBomb) {
     // Stand still for the tick the bomb goes down: a step could carry the centre into
     // the next tile, and the bomb with it, which is not the tile the way out was planned from.
   } else if (cpu.path.length > 0) {
@@ -804,6 +858,7 @@ export function cpuInput(w: World, cpu: Cpu): PlayerInput {
   const input: PlayerInput = {
     dirs,
     bomb: cpu.pressBomb,
+    punch: punch >= 0,
     detonate: cpu.pressDetonate,
   };
   cpu.pressBomb = false;

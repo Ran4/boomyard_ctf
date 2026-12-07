@@ -38,6 +38,11 @@ tiles forward on your belly, then lie there for most of a second with your legs 
 gets you clear of a blast, or flat on your face at its very tip. Dive into somebody and you
 both go down.
 
+With the **Mitt**, the second button punches the bomb in front of you three tiles on. With
+no bomb there, it punches whoever stands there instead - a team-mate too - one tile on,
+where they see stars for half a second, unable to do a thing. Time it so that tile is about
+to burn.
+
 <kbd>M</kbd> mutes. The join screen comes back as you left it, and so does mute: the
 browser keeps them (in localStorage).
 

@@ -309,6 +309,11 @@ export function createAudio(muted = false): Audio {
           case 'tackle':
             audio.play('wall', 0.5);
             break;
+          // The Mitt finding a player has no 'thwock' of its own yet: the wall block's
+          // thud, as well as the punch's whoosh.
+          case 'punched':
+            audio.play('wall', 0.9);
+            break;
           case 'bombLanded':
             audio.play('bounce', 0.6);
             break;

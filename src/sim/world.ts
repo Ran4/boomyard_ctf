@@ -99,6 +99,17 @@ export interface Player {
   jinxTicks: number;
   /** Ticks left of standing still after a punch. */
   frozenTicks: number;
+  /**
+   * Punched by somebody with the Mitt: ticks left of the knock (the slide, the way
+   * `knockDir` goes), and then of seeing stars. Nothing pressed counts meanwhile. Knocked
+   * out while dazed, `dazedTicks` is how long the stars would still have gone on, from the
+   * knock-out: the angel goes up with them.
+   */
+  knockTicks: number;
+  knockDir: Dir;
+  dazedTicks: number;
+  /** Ticks left during which no punch finds this player (they have just been hit). */
+  punchProofTicks: number;
   /** The flop: the tick the fourth button was last pressed with nothing coming of it yet, or -1. */
   tapTick: number;
   /** The flop: ticks of the dive left, and then ticks left lying where it ended. */
@@ -204,7 +215,10 @@ export type GameEvent =
   | { type: 'itemDropped'; tx: number; ty: number; kind: PowerupKind }
   | { type: 'pickup'; tx: number; ty: number; kind: PowerupKind; player: number }
   | { type: 'kick'; tx: number; ty: number; player: number }
+  /** The second button with the Mitt: `hit` if it found a bomb or a player. */
   | { type: 'punch'; player: number; hit: boolean }
+  /** A punch has found `victim` (at `x`, `y`), who is knocked a tile on and sees stars. */
+  | { type: 'punched'; player: number; victim: number; x: number; y: number }
   /** The flop: a player has thrown themselves forward; has come down (`x`, `y`: where); has floored `victim` on the way. */
   | { type: 'dive'; player: number; x: number; y: number }
   | { type: 'flop'; player: number; x: number; y: number }
@@ -548,6 +562,10 @@ function createPlayer(id: number, team: number, cpu: boolean, tx: number, ty: nu
     jinx: null,
     jinxTicks: 0,
     frozenTicks: 0,
+    knockTicks: 0,
+    knockDir: DOWN,
+    dazedTicks: 0,
+    punchProofTicks: 0,
     tapTick: -1,
     diveTicks: 0,
     downTicks: 0,
@@ -594,6 +612,7 @@ export function step(w: World, inputs: ReadonlyArray<PlayerInput | undefined>): 
 
   const started = hasStarted(w);
   const divers: Player[] = [];
+  const punchers: Player[] = [];
   for (const p of w.players) {
     p.prevX = p.x;
     p.prevY = p.y;
@@ -604,14 +623,22 @@ export function step(w: World, inputs: ReadonlyArray<PlayerInput | undefined>): 
       continue;
     }
     if (p.invulnTicks > 0) p.invulnTicks--;
+    if (p.punchProofTicks > 0) p.punchProofTicks--;
     if (p.jinxTicks > 0 && --p.jinxTicks === 0) {
       p.jinx = null;
       w.events.push({ type: 'jinxOver', player: p.id });
     }
     const input = (started && inputs[p.id]) || NO_INPUT;
+    // Punched - knocked along, or seeing stars - nothing counts, not even a jinx's bombs.
+    const dazed = isDazed(p);
     // In a flop - diving, or lying where it ended - nothing the player presses counts.
     const flopping = isFlopping(p);
-    if (p.diveTicks > 0) {
+    if (p.knockTicks > 0) {
+      knock(w, p);
+    } else if (p.dazedTicks > 0) {
+      p.dazedTicks--;
+      p.moving = false;
+    } else if (p.diveTicks > 0) {
       dive(w, p);
       divers.push(p);
     } else if (p.downTicks > 0) {
@@ -623,19 +650,21 @@ export function step(w: World, inputs: ReadonlyArray<PlayerInput | undefined>): 
     } else {
       movePlayer(w, p, input.dirs);
     }
+    if (dazed) continue;
     // A jinx that lays bombs by itself goes on doing so, flat on your face or not.
     const jinxLays = started && (p.jinx === 'dropsy' || p.jinx === 'hasty');
     if (flopping) {
       if (jinxLays) placeBomb(w, p);
       continue;
     }
-    if (input.punch) punch(w, p);
+    if (input.punch && punch(w, p)) punchers.push(p);
     if (input.bomb || jinxLays) placeBomb(w, p);
     if (input.detonate) detonate(w, p);
     if (input.stop) pressStop(w, p);
   }
   // Once everybody has moved, so that who sits in which seat makes no difference.
   for (const p of divers) landDive(w, p);
+  if (punchers.length > 0) punchPlayers(w, punchers);
 
   tickBombs(w);
   tickFlag(w);
@@ -845,6 +874,9 @@ function floor(p: Player): void {
   p.diveTicks = 0;
   p.downTicks = TUNING.flopDownTicks;
   p.moving = false;
+  // Landed on while seeing stars: flat out instead.
+  p.knockTicks = 0;
+  p.dazedTicks = 0;
 }
 
 /**
@@ -987,23 +1019,78 @@ function stopKicked(w: World, p: Player): void {
   }
 }
 
+/** The tile a punch reaches: the one `punchReach` ahead of the player's centre, the way they face. */
+export function punchTile(p: Player): number {
+  const d = p.facing;
+  return idx(tileOf(p.x + DX[d] * TUNING.punchReach), tileOf(p.y + DY[d] * TUNING.punchReach));
+}
+
 /**
- * The second button, with the mitt: the bomb on the tile just ahead flies off the way the
- * player faces. Hit or miss, the player stands still for a moment.
+ * The second button, with the Mitt: the bomb on the tile just ahead flies off the way the
+ * player faces. Hit or miss, the player stands still for a moment. With no bomb there,
+ * true: whether there is a player to hit instead is settled once everybody has moved.
  */
-function punch(w: World, p: Player): void {
-  if (p.pickups.mitt === 0 || p.frozenTicks > 0) return;
+function punch(w: World, p: Player): boolean {
+  if (p.pickups.mitt === 0 || p.frozenTicks > 0) return false;
   p.frozenTicks = TUNING.punchLockTicks;
   const d = p.facing;
-  const bomb = bombAt(w, tileOf(p.x + DX[d] * TUNING.punchReach), tileOf(p.y + DY[d] * TUNING.punchReach));
-  w.events.push({ type: 'punch', player: p.id, hit: bomb !== undefined });
-  if (!bomb) return;
+  const at = punchTile(p);
+  const bomb = bombAt(w, at % COLS, Math.floor(at / COLS));
+  if (!bomb) return true;
+  w.events.push({ type: 'punch', player: p.id, hit: true });
   unground(w, bomb);
   bomb.x = centre(bomb.tx);
   bomb.y = centre(bomb.ty);
   bomb.bounces = 0;
   launch(bomb, bomb.tx, bomb.ty, d, TUNING.punchTiles, TUNING.punchTicks[d]!);
   bomb.airTicks = -1; // bombs move later this same tick; the flight is counted from the next
+  return false;
+}
+
+/** Has a punch found this player: being knocked along, or seeing stars? (Of a player standing.) */
+export const isDazed = (p: Player): boolean => p.knockTicks > 0 || p.dazedTicks > 0;
+
+/**
+ * The punches of this tick that found no bomb, once everybody has moved: each hits every
+ * other player whose centre is on the tile it reaches - rival or team-mate - unless they
+ * are in a flop (it goes over them) or were hit too recently. They are knocked a tile on
+ * the way the puncher faces, from the next tick, and then see stars. Who is hit is settled
+ * for every punch before any lands, so that two players can punch each other.
+ */
+function punchPlayers(w: World, punchers: readonly Player[]): void {
+  const hits = punchers.map((p) => {
+    const at = punchTile(p);
+    return w.players.filter((q) => q !== p && q.alive && q.punchProofTicks === 0 && !isFlopping(q) && idx(tileOf(q.x), tileOf(q.y)) === at);
+  });
+  punchers.forEach((p, n) => {
+    const victims = hits[n]!;
+    w.events.push({ type: 'punch', player: p.id, hit: victims.length > 0 });
+    for (const q of victims) {
+      // Found by two punches at once: the first (in seat order) decides the way.
+      if (q.knockTicks > 0) continue;
+      q.knockTicks = TUNING.punchKnockTicks;
+      q.knockDir = p.facing;
+      q.dazedTicks = TUNING.punchDazeTicks;
+      q.punchProofTicks = TUNING.punchProofTicks;
+      q.frozenTicks = 0;
+      q.tapTick = -1;
+      q.moving = false;
+      w.events.push({ type: 'punched', player: p.id, victim: q.id, x: q.x, y: q.y });
+    }
+  });
+}
+
+/**
+ * One tick of being knocked along by a punch: on the way `knockDir` goes at `kickSpeed`,
+ * by the rules of walking - so a wall, crate, bomb, the flag or the end of a chain stops
+ * it in the middle of the tile before, and there the knock ends.
+ */
+function knock(w: World, p: Player): void {
+  const move = plan(w, p, p.knockDir, TUNING.kickSpeed);
+  p.x = move.x;
+  p.y = move.y;
+  p.moving = false;
+  p.knockTicks = move.dist === 0 ? 0 : p.knockTicks - 1;
 }
 
 const wrap = (v: number, n: number): number => ((v % n) + n) % n;
@@ -1243,6 +1330,10 @@ function knockOut(w: World, p: Player): void {
   p.tapTick = -1;
   p.diveTicks = 0;
   p.downTicks = 0;
+  // Seeing stars when it happened: the angel goes up with them, for as long as they had left.
+  p.dazedTicks += p.knockTicks;
+  p.knockTicks = 0;
+  p.punchProofTicks = 0;
   // Remote bombs left behind go off by themselves a while later.
   for (const b of w.bombs) {
     if (b.owner === p.id && b.remote) {
@@ -1288,6 +1379,7 @@ function respawn(w: World, p: Player): void {
   p.facing = DOWN;
   p.moving = false;
   p.turnTile = -1;
+  p.dazedTicks = 0;
   p.maxBombs = TUNING.startBombs;
   p.range = TUNING.startRange;
   p.pushCount = 0;

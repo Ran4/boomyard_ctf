@@ -24,6 +24,7 @@ Sheets written (all lossless PNG, cells left to right):
               above, which makes the legs go. flop_duck.png and so on are the others
   items.png   16x16: the nine pickups, in POWERUPS order
   angel.png   48x36: wings and halo for a knocked-out player, wings up and wings down
+  stars.png   24x10: three stars circling a punched player's head, two frames
   flag.png    24x28: the capture-the-flag flag, four frames of it fluttering
   logo.png    the title, as one picture, at twice its drawn size
   favicon.png 32x32: the bomb, twice its size, for the browser tab
@@ -55,6 +56,8 @@ ANGEL_CELL = (48, 36)
 # The flag: its pole stands at FLAG_POLE_X in the cell, the cloth flies to the right.
 FLAG_CELL = (24, 28)
 FLAG_POLE_X = 4
+# Stars circling the head of a player who has been punched: a flat ring seen from above.
+STARS_CELL = (24, 10)
 
 # Order of the icons on the generated sheet (two rows of five) = POWERUPS order in config.ts.
 ITEM_ORDER = ["bomb", "fire", "speed", "kick", "mitt", "remote", "shield", "jinx", "cuffs"]
@@ -606,6 +609,34 @@ def angel() -> None:
     save(sheet([frames]), "angel", ANGEL_CELL)
 
 
+def stars() -> None:
+    """Three stars circling a punched player's head, drawn by rule: two frames, the stars a
+    sixth of a turn further round in the second, so that stepping between them spins the ring.
+
+    Each star is five pixels across: five yellow points round a white heart, the lower two
+    a deeper yellow.
+    """
+    white, yellow, orange = (255, 255, 240), (248, 224, 64), (240, 168, 32)
+    star = ["..Y..", ".YYY.", "YYWYY", ".YYY.", ".O.O."]
+    colours = {"W": white, "Y": yellow, "O": orange}
+    w, h = STARS_CELL
+    cx, cy, rx, ry = (w - 1) / 2, (h - 1) / 2, 9.0, 2.5
+    frames = []
+    for turn in (0, 1):
+        cell = np.zeros((h, w, 4), dtype=np.uint8)
+        # The star furthest back first, so the nearer ones are drawn over it.
+        angles = sorted((np.pi / 2 + turn * np.pi / 3 + k * 2 * np.pi / 3) % (2 * np.pi) for k in range(3))
+        for a in sorted(angles, key=lambda a: np.sin(a)):
+            x0 = round(cx + rx * np.cos(a)) - 2
+            y0 = round(cy + ry * np.sin(a)) - 2
+            for dy, row in enumerate(star):
+                for dx, ch in enumerate(row):
+                    if ch != ".":
+                        cell[y0 + dy, x0 + dx] = (*colours[ch], 255)
+        frames.append(cell)
+    save(sheet([frames]), "stars", STARS_CELL)
+
+
 def flag() -> None:
     """The capture-the-flag flag: four frames, the pole in the same place in each."""
     a = load("flag")
@@ -681,6 +712,7 @@ def main() -> None:
         "items": items,
         "flames": flames,
         "angel": angel,
+        "stars": stars,
         "flag": flag,
         "logo": logo,
         "favicon": favicon,

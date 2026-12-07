@@ -55,7 +55,7 @@ export interface PlayerInput {
   punch?: boolean;
   /** Third button: true on the tick it went down. With the remote: set off your oldest bomb. */
   detonate?: boolean;
-  /** Fourth button: true on the tick it went down. Stops the bombs you have kicked. */
+  /** Fourth button: true on the tick it went down. Stops the bombs you have kicked; twice in quick succession it is the flop. */
   stop?: boolean;
 }
 
@@ -99,6 +99,11 @@ export interface Player {
   jinxTicks: number;
   /** Ticks left of standing still after a punch. */
   frozenTicks: number;
+  /** The flop: the tick the fourth button was last pressed with nothing coming of it yet, or -1. */
+  tapTick: number;
+  /** The flop: ticks of the dive left, and then ticks left lying where it ended. */
+  diveTicks: number;
+  downTicks: number;
   /** Kicking: the direction pushed against a bomb, for how many ticks running, and the last such tick. */
   pushDir: Dir;
   pushCount: number;
@@ -200,6 +205,10 @@ export type GameEvent =
   | { type: 'pickup'; tx: number; ty: number; kind: PowerupKind; player: number }
   | { type: 'kick'; tx: number; ty: number; player: number }
   | { type: 'punch'; player: number; hit: boolean }
+  /** The flop: a player has thrown themselves forward; has come down (`x`, `y`: where); has floored `victim` on the way. */
+  | { type: 'dive'; player: number; x: number; y: number }
+  | { type: 'flop'; player: number; x: number; y: number }
+  | { type: 'tackle'; player: number; victim: number; x: number; y: number }
   | { type: 'bounce'; tx: number; ty: number }
   | { type: 'bombLanded'; tx: number; ty: number }
   | { type: 'detonate'; player: number }
@@ -539,6 +548,9 @@ function createPlayer(id: number, team: number, cpu: boolean, tx: number, ty: nu
     jinx: null,
     jinxTicks: 0,
     frozenTicks: 0,
+    tapTick: -1,
+    diveTicks: 0,
+    downTicks: 0,
     pushDir: DOWN,
     pushCount: 0,
     pushTick: -1,
@@ -581,6 +593,7 @@ export function step(w: World, inputs: ReadonlyArray<PlayerInput | undefined>): 
   ageBurningCrates(w);
 
   const started = hasStarted(w);
+  const divers: Player[] = [];
   for (const p of w.players) {
     p.prevX = p.x;
     p.prevY = p.y;
@@ -596,17 +609,33 @@ export function step(w: World, inputs: ReadonlyArray<PlayerInput | undefined>): 
       w.events.push({ type: 'jinxOver', player: p.id });
     }
     const input = (started && inputs[p.id]) || NO_INPUT;
-    if (p.frozenTicks > 0) {
+    // In a flop - diving, or lying where it ended - nothing the player presses counts.
+    const flopping = isFlopping(p);
+    if (p.diveTicks > 0) {
+      dive(w, p);
+      divers.push(p);
+    } else if (p.downTicks > 0) {
+      p.downTicks--;
+      p.moving = false;
+    } else if (p.frozenTicks > 0) {
       p.frozenTicks--;
       p.moving = false;
     } else {
       movePlayer(w, p, input.dirs);
     }
+    // A jinx that lays bombs by itself goes on doing so, flat on your face or not.
+    const jinxLays = started && (p.jinx === 'dropsy' || p.jinx === 'hasty');
+    if (flopping) {
+      if (jinxLays) placeBomb(w, p);
+      continue;
+    }
     if (input.punch) punch(w, p);
-    if (input.bomb || (started && (p.jinx === 'dropsy' || p.jinx === 'hasty'))) placeBomb(w, p);
+    if (input.bomb || jinxLays) placeBomb(w, p);
     if (input.detonate) detonate(w, p);
-    if (input.stop) stopKicked(w, p);
+    if (input.stop) pressStop(w, p);
   }
+  // Once everybody has moved, so that who sits in which seat makes no difference.
+  for (const p of divers) landDive(w, p);
 
   tickBombs(w);
   tickFlag(w);
@@ -754,6 +783,91 @@ function movePlayer(w: World, p: Player, held: readonly Dir[]): void {
   p.facing = dir;
   p.moving = true;
   p.walkTicks++;
+}
+
+// -------------------------------------------------------------------- flop
+
+/** Is this player in a flop: diving, or lying where the dive ended? */
+export const isFlopping = (p: Player): boolean => p.diveTicks > 0 || p.downTicks > 0;
+
+/**
+ * The fourth button. It stops the bombs this player has kicked, as ever; and pressed a
+ * second time within `flopTapTicks` it is the flop: from the next tick the player dives
+ * the way they face. (Not while a punch holds them still: that press is a first one again.)
+ */
+function pressStop(w: World, p: Player): void {
+  stopKicked(w, p);
+  const second = p.tapTick >= 0 && w.tick - p.tapTick <= TUNING.flopTapTicks;
+  if (!second || p.frozenTicks > 0) {
+    p.tapTick = w.tick;
+    return;
+  }
+  p.tapTick = -1;
+  p.diveTicks = TUNING.flopDiveTicks;
+  p.moving = false;
+  w.events.push({ type: 'dive', player: p.id, x: p.x, y: p.y });
+}
+
+/**
+ * One tick of a dive: on along the lane at `flopSpeed`, by the rules of walking - so a
+ * wall, crate, bomb, the flag or the end of a chain stops it in the middle of the tile
+ * before, and there it ends. No kicking on the way.
+ */
+function dive(w: World, p: Player): void {
+  const move = plan(w, p, p.facing, TUNING.flopSpeed);
+  p.x = move.x;
+  p.y = move.y;
+  p.moving = false;
+  p.diveTicks = move.dist === 0 ? 0 : p.diveTicks - 1;
+}
+
+/**
+ * For the CPUs, which may look ahead but press only buttons: the tile a player's centre
+ * would be in after each tick of walking the way `dir` goes for `walk` ticks and then
+ * diving. The last entry is where the dive ends. Everything else is taken to stay as it is.
+ */
+export function flopCourse(w: World, p: Player, dir: Dir, walk: number): number[] {
+  const ghost: Player = { ...p };
+  const course: number[] = [];
+  for (let n = 0; n < walk + TUNING.flopDiveTicks; n++) {
+    const diving = n >= walk;
+    const move = plan(w, ghost, dir, diving ? TUNING.flopSpeed : speedOf(p));
+    if (move.dist === 0 && diving) break;
+    ghost.x = move.x;
+    ghost.y = move.y;
+    course.push(idx(tileOf(ghost.x), tileOf(ghost.y)));
+  }
+  return course;
+}
+
+/** Flat on the ground, for `flopDownTicks` from the next tick. A dive of their own ends with it. */
+function floor(p: Player): void {
+  p.diveTicks = 0;
+  p.downTicks = TUNING.flopDownTicks;
+  p.moving = false;
+}
+
+/**
+ * After a tick of a dive: anybody within `flopTouch` on both axes and ahead of the diver
+ * is floored, and the dive ends there; so it does when it has run its length or come up
+ * against something. Then the diver lies where they are.
+ */
+function landDive(w: World, p: Player): void {
+  // Floored this very tick by somebody else's dive: that was the landing.
+  if (!p.alive || p.downTicks > 0) return;
+  for (const q of w.players) {
+    if (q === p || !q.alive) continue;
+    const dx = q.x - p.x;
+    const dy = q.y - p.y;
+    if (Math.abs(dx) >= TUNING.flopTouch || Math.abs(dy) >= TUNING.flopTouch) continue;
+    if (dx * DX[p.facing] + dy * DY[p.facing] <= 0) continue;
+    floor(q);
+    p.diveTicks = 0;
+    w.events.push({ type: 'tackle', player: p.id, victim: q.id, x: q.x, y: q.y });
+  }
+  if (p.diveTicks > 0) return;
+  floor(p);
+  w.events.push({ type: 'flop', player: p.id, x: p.x, y: p.y });
 }
 
 // ------------------------------------------------------------------- bombs
@@ -1126,6 +1240,9 @@ function knockOut(w: World, p: Player): void {
   w.events.push({ type: 'death', player: p.id, x: p.x, y: p.y });
 
   p.frozenTicks = 0;
+  p.tapTick = -1;
+  p.diveTicks = 0;
+  p.downTicks = 0;
   // Remote bombs left behind go off by themselves a while later.
   for (const b of w.bombs) {
     if (b.owner === p.id && b.remote) {

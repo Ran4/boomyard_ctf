@@ -91,6 +91,7 @@
   <a href="#bombs">Bombs and blasts</a>
   <a href="#pickups">Pickups</a>
   <a href="#kick">Kick and punch</a>
+  <a href="#flop">The flop</a>
   <a href="#jinx">The jinx</a>
   <a href="#cuffs">The cuffs</a>
   <a href="#ko">Knock-out, clock, score</a>
@@ -241,7 +242,7 @@
     <tr><td>1 Bomb</td><td>Lay a bomb on your tile</td><td><kbd>Z</kbd></td><td><kbd>Q</kbd></td><td>bottom face button</td></tr>
     <tr><td>2 Mitt</td><td>Punch the bomb in front of you (needs the Mitt)</td><td><kbd>X</kbd></td><td><kbd>W</kbd></td><td>left face button</td></tr>
     <tr><td>3 Remote</td><td>Set off your oldest bomb (needs the Remote)</td><td><kbd>C</kbd></td><td><kbd>E</kbd></td><td>top face button</td></tr>
-    <tr><td>4 Stop</td><td>Stop a bomb you kicked</td><td><kbd>V</kbd></td><td><kbd>R</kbd></td><td>right face button</td></tr>
+    <tr><td>4 Stop</td><td>Stop a bomb you kicked. Twice in quick succession: <a href="#flop">the flop</a></td><td><kbd>V</kbd></td><td><kbd>R</kbd></td><td>right face button</td></tr>
   </table></div>
   <p><b>Who holds what.</b> The first human in seat order gets the first keyboard set, the
   second human the second. Connected gamepads go first to humans who have no keys, then to the
@@ -458,6 +459,54 @@
   owner's wish.</p>
 </section>
 
+<section id="flop">
+  <h2>The flop <span class="chip built">built</span></h2>
+  <p>A getaway that everybody has, with no pickup. Throw yourself two tiles forward on your
+  belly: clear of the blast, or flat on your face at its very tip.</p>
+  <div class="figs">
+    <figure><img class="shot" src="img/flop-dive.png" width="256" height="240" alt="The red bear flat out in mid-air, a tile on from the bomb it has just laid, its shadow on the lawn under it.">
+      <figcaption>Off: two tiles in 8 ticks, in a low arc over the lawn.</figcaption></figure>
+    <figure><img class="shot" src="img/flop-down.png" width="256" height="240" alt="The bear face down on the lawn, legs in the air; the bomb's blast burns along the lane and ends a tile short of it.">
+      <figcaption>Down, legs going, for 48 ticks. This bomb's blast was one tile long. The
+      blast a round starts with is two, and would have reached.</figcaption></figure>
+  </div>
+  <ul>
+    <li><b>Button 4, twice,</b> the second press no more than 15 ticks (a quarter of a
+    second) after the first. The first press still does what it always did and stops a bomb
+    you kicked.</li>
+    <li><b>The dive</b> goes the way you face: 8 ticks at 4 px a tick, which is two tiles.
+    It runs along the lane as walking does. So it is drawn on to the lane's centre line; it
+    stops in the middle of the tile before a wall, crate, bomb or the flag, and at the end
+    of a chain; it collects what it crosses, a jinx included; and a blast it crosses gets
+    you. There is no steering, and nothing is kicked.</li>
+    <li><b>Then you lie there</b> for 48 ticks, legs going, wherever it ended - against a
+    pillar on the spot, if that is where you dived. Nothing you press does anything: no
+    walking, no bomb, no punch, no remote. Pressing more does not get you up sooner. A
+    blast that reaches you there knocks you out as it would standing; a shield is used up
+    as ever.</li>
+    <li><b>Into somebody.</b> A dive that comes within 15 px of a player ahead of it ends
+    there and floors them too, for 48 ticks from that moment: friend or rival, standing,
+    diving or already down. Nobody is pushed anywhere. Someone behind you, or on the very
+    spot you leave from, is left alone.</li>
+    <li><b>It is no way to travel:</b> two tiles cost 56 ticks, and walking them takes 32.
+    (Under the Slow jinx it is the quicker way, belly first.)</li>
+    <li>Not while a punch holds you still. Presses made lying down are not counted towards
+    the next flop. A jinx that lays bombs by itself goes on doing so, flat on your face or
+    not.</li>
+    <li><b>CPUs flop too</b>, as a last way out: see <a href="#cpu">CPU players</a>.</li>
+  </ul>
+  <p class="note">Suggestion 23 of the hundred in
+  <code>features/100_suggestions.html</code>, as the owner asked for it: no pickup, the
+  double press, and 48 ticks on the ground that no mashing shortens (the suggestion had 40,
+  down to 24 by mashing). The two tiles in 8 ticks and the 15 px are the suggestion's; the
+  quarter of a second for the double press is mine. <b>Not drawn or recorded yet.</b> The
+  lying-down frames are made by rule from each character's walk cycle: its back, or its side
+  tipped over on to its face, made flatter. The sounds are borrowed: the punch's whoosh for
+  the take-off, the flag's thump for the landing, the wall block's thud for landing on
+  somebody. The machine this was built on has no key for the art or the sound service, and
+  nobody has heard the three in this role.</p>
+</section>
+
 <section id="jinx">
   <h2>The jinx <span class="chip built">built</span></h2>
   <p>The one pickup you do not want. It gives one of six handicaps, picked at random with
@@ -597,7 +646,10 @@
     <li><b>Searches the lanes</b> tile by tile from where it stands, timing each step against
     the map, so that a path never crosses a blast while it burns.</li>
     <li><b>Flees</b> if its own tile is going to burn: to the nearest tile that is not, and
-    it keeps to that choice.</li>
+    it keeps to that choice. If no walk gets there in time, it <b>flops</b> - when a dive
+    does: one that crosses no blast, has nobody ahead to land on, and ends on a tile that
+    will be left alone, since it can do nothing about what comes while it lies there. It
+    presses the fourth button twice, 5 ticks apart, walking on meanwhile.</li>
     <li><b>Farms</b> otherwise: goes for pickups and for spots where a bomb burns crates - a
     strong crate counts for half, since that bomb only knocks its iron off. It lays a bomb
     only if, with that bomb added to the map, there is still a way out with time to
@@ -606,7 +658,7 @@
     nothing left to burn, closes in on the nearest rival. From "HURRY!" on every CPU goes
     looking for a fight, so careful players do not just wait for time up.</li>
   </ol>
-  <p>CPUs do not punch or use the stop button, and never pick up a jinx on purpose. (They
+  <p>CPUs do not punch, press the fourth button only to flop, and never pick up a jinx on purpose. (They
   will burn one that is in the way.) <b>Chained</b>, a CPU searches only the tiles the chain
   lets it step on, reckoned from where its partner stands now; when the partner pulls the
   other way and the next step is no longer allowed, it thinks again at once.</p>
@@ -627,10 +679,12 @@
     <tr><td><b>5</b></td><td colspan="5"><span class="chip planned">planned</span> A stronger player, to be designed as its own step. The join screen stops at 4 until then.</td></tr>
   </table></div>
   <p><b>How they measure up.</b> In 60-round duels, swapping corners, level 4 beats level 1 by
-  51 to 4 and level 2 by 38 to 14; level 2 beats level 1 by 41 to 6. Left alone for 40
-  seconds, level 1 clears 19 crates and level 4 clears 35. Over 5000 battle rounds of four
-  level-4 CPUs, each corner wins 20 or 21 %, a round lasts 93 s on average, and someone is
-  out in the first ten seconds in five rounds.</p>
+  45 to 11 and level 2 by 40 to 14; level 2 beats level 1 by 35 to 11. Left alone for 40
+  seconds, level 1 clears 18 crates and level 4 clears 30. Over 5000 battle rounds of four
+  level-4 CPUs, each corner wins 20 or 21 %, a round lasts 90 s on average, and someone is
+  out in the first ten seconds in 78 rounds. In those 5000 rounds they flopped 2180 times:
+  176 were knocked out before they were up again, and 39 dives landed on somebody who had
+  walked into the way after the dive was decided on.</p>
   <p class="note">Known weak spots. Left to themselves, careful CPUs draw on time a lot:
   about one four-CPU battle round in six at level 4, one in three at level 2. They are slow to hunt before
   "HURRY!". The Hasty and Dropsy jinxes can get one killed by its own chain. And the levels
@@ -700,6 +754,11 @@
     window, with hard pixel edges.</li>
     <li><b>Sprites on whole pixels</b>, animated by frames: a three-pose walk cycle, the bomb's
     pulse, nine stages of blast, a crate crumbling in four. Nothing is rotated, scaled or faded.</li>
+    <li><b>Flat on the belly</b>, for the flop, each character has a sheet of its own: three
+    frames with the head up the screen, three with it to the right (mirrored for the left)
+    and three with it down the screen. The art script makes them from the walk cycle - the
+    back view as it is or upside down, the side view tipped a quarter turn on to its face,
+    each then made flatter. Whole pixels move; the game itself still turns nothing.</li>
     <li><b>The strong crate</b> is the ordinary crate in a darker wood with iron drawn over
     it by rule, like the blast tiles.</li>
     <li><b>One see-through thing:</b> the angel, at a flat 50 % - the half-transparency a
@@ -716,8 +775,8 @@
   <p><b>Where the art comes from.</b> An image model draws "pixel art" as big squares in a
   large picture; <code>tools/process_art.py</code> finds that grid, reads one colour per
   square and reduces each sheet to a small palette, giving real low-resolution sprites. Blast
-  tiles, the angel's wings and halo and the strong crate's iron are drawn by rule in the same
-  script. The duck, the fox and the bear were drawn by the image model from the raccoon's
+  tiles, the angel's wings and halo, the strong crate's iron and each character lying flat
+  (from its own walk cycle) are drawn by rule in the same script. The duck, the fox and the bear were drawn by the image model from the raccoon's
   sheet (its edit call, with that sheet as the picture to work from), so that the layout,
   the poses and the style match. Nothing in <code>src/assets/</code> is edited by hand.</p>
   <p><b>S6, more art.</b> <span class="chip built">built</span> the title logo and the flag
@@ -741,7 +800,9 @@
     bounce, remote, shield, HURRY!, wall block, time up, sudden death, flag jump, flag
     landing, capture, coming back, knock-out, a chain closing (a clink), pulled taut (a clank)
     and coming off (an unlock). Cuff mode clinks as the match opens. A strong crate losing its iron borrows the
-    wall block's thud. The game adds READY and GO!, a jingle for a
+    wall block's thud. The flop has no sounds of its own yet and borrows three: the punch's
+    whoosh, quieter, as it takes off; the flag's thump as it lands; the wall block's thud,
+    quieter, when it lands on somebody. The game adds READY and GO!, a jingle for a
     round won, a draw and a match won, and three small sounds for the join screen.</li>
     <li><b>Music:</b> one tune for the title and join screen (16 bars, 32 s), one for a round
     (32 bars, 51.2 s). Each is cut on a bar line and loops on it: the next lap starts exactly
@@ -750,7 +811,7 @@
     for the result jingle.</li>
     <li><b>Many of one thing at once is one sound:</b> ten blasts in the same instant are
     one bang.</li>
-    <li><b>Size:</b> effects 133 kB, music 422 kB; with them the page is 834 kB. The budget
+    <li><b>Size:</b> effects 133 kB, music 422 kB; with them the page is 857 kB. The budget
     was 200 and 600.</li>
     <li><kbd>M</kbd> mutes, and that is remembered between visits, with the join screen.</li>
   </ul>
@@ -992,13 +1053,13 @@
     jinx and where scattered pickups land. Each CPU has its own generator, seeded from the
     round's. <code>?seed=7</code> in the address replays one arena.</li>
     <li><b>One file.</b> The build inlines the script, the sprite sheets and the sound into
-    <code>out/index.html</code>, 834 kB (about 100 kB of it is everything but the sound). It makes
+    <code>out/index.html</code>, 857 kB (about 130 kB of it is everything but the sound). It makes
     no network request when it runs.</li>
-    <li><b>Checks.</b> <code>make test</code>: 108 tests of the rules, capture the flag, the
+    <li><b>Checks.</b> <code>make test</code>: 127 tests of the rules, the flop, capture the flag, the
     join screen, what is remembered and the CPUs, several hundred CPU rounds among them, in
     about half a minute.
     <code>make soak</code>: 5000 battle rounds. <code>make smoke</code>: plays the built page
-    in a headless browser - title, join screen, a three-round match with every pickup, the
+    in a headless browser - title, join screen, a three-round match with every pickup and a flop, the
     page opened again to find the join screen as it was left, four
     CPUs, the closing arena, time up, then capture the flag with a jump, a knock-out and
     return, sudden death and a capture, then cuff mode and its chain lengths - checks that
@@ -1020,6 +1081,7 @@
     <tr><td>Fuse, press to blast</td><td class="n">120 ticks</td><td><span class="src measured">measured</span></td></tr>
     <tr><td>Blast on screen and deadly</td><td class="n">31 ticks</td><td><span class="src measured">measured</span></td></tr>
     <tr><td>Chain reaction delay</td><td class="n">7 ticks</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td>The flop: the two presses, the dive, on the ground, landing on somebody</td><td class="n">within 15 ticks; 8 ticks at 4 px; 48 ticks; within 15 px</td><td><span class="src owner">owner</span> the double press and the 48 <span class="src mine">mine</span> the 15 ticks; the rest is the suggestion's</td></tr>
     <tr><td>Crate gone after the blast</td><td class="n">44 ticks</td><td><span class="src measured">measured</span></td></tr>
     <tr><td>Kick: pushing needed, slide speed</td><td class="n">4 ticks, 2 px a tick</td><td><span class="src measured">measured</span></td></tr>
     <tr><td>Punch: reach, distance</td><td class="n">13.5 px, 3 tiles</td><td><span class="src measured">measured</span></td></tr>

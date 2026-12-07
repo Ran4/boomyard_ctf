@@ -33,6 +33,11 @@ on the join screen, and start.
 | Two | I J K L | Q | W | E | R |
 | Three, four | gamepad | first button | second | third | fourth |
 
+Press the fourth button twice in quick succession for **the flop**: you throw yourself two
+tiles forward on your belly, then lie there for most of a second with your legs going. It
+gets you clear of a blast, or flat on your face at its very tip. Dive into somebody and you
+both go down.
+
 <kbd>M</kbd> mutes. The join screen comes back as you left it, and so does mute: the
 browser keeps them (in localStorage).
 

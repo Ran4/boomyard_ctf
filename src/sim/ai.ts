@@ -12,6 +12,9 @@
  *     bomb burns crates (farming) or reaches a rival (hunting) - and lays a bomb there if,
  *     with that bomb added to the danger map, there is still somewhere to flee to.
  *
+ * And when no walk gets clear in time, it flops, if a dive does: the fourth button twice,
+ * like anybody.
+ *
  * That is the strongest level. The weaker ones (`CPU_LEVELS` in config.ts) notice other
  * players' bombs late, do not foresee chain reactions, do not look for the trapping bomb,
  * pick fights less often and dawdle between errands.
@@ -38,8 +41,10 @@ import {
   centre,
   chainedBy,
   flagOn,
+  flopCourse,
   hasStarted,
   idx,
+  isFlopping,
   playerInSeat,
   speedOf,
   tileOf,
@@ -61,6 +66,9 @@ export interface Cpu {
   /** Buttons to press on the coming tick. */
   pressBomb: boolean;
   pressDetonate: boolean;
+  /** A flop being carried out: the way it goes (or -1), and how many ticks into the two presses it is. */
+  flop: Dir | -1;
+  flopTick: number;
   /** A tile where laying a bomb turned out to leave no way out, and until which tick to remember that. */
   noBombTile: number;
   noBombUntil: number;
@@ -85,6 +93,8 @@ export function createCpu(seed: number, seat: number, level: number = CPU_LEVEL_
     thinkIn: 1 + seat * 2,
     pressBomb: false,
     pressDetonate: false,
+    flop: -1,
+    flopTick: 0,
     noBombTile: -1,
     noBombUntil: 0,
     idleUntil: 0,
@@ -489,6 +499,8 @@ function think(w: World, cpu: Cpu, me: Player): void {
     const out = flee(cpu, here, refuge);
     margin = CPU.safety;
     if (!out) {
+      // No walk gets clear in time. A dive may: two tiles in the time it takes to walk half of one.
+      if (flopOut(w, cpu, me, here, turn)) return;
       lastResort(w, cpu, me, here, tpt, turn);
       // Shut in with a remote bomb of our own for good: set it off and be done.
       if (w.bombs.some((b) => b.owner === me.id && b.remote && b.state === 'ground' && b.age >= CPU.remoteGiveUpTicks)) cpu.pressDetonate = true;
@@ -632,6 +644,48 @@ function flee(cpu: Cpu, here: number, prefer: number): boolean {
 }
 
 /**
+ * The flop as a way out: is there a direction in which walking on while the fourth button
+ * is pressed twice, and then the dive, crosses no blast, has nobody ahead to land on, and
+ * ends on a tile that will be left alone from then on - the CPU lies there for a while and
+ * can do nothing about what comes? If so, set it going.
+ */
+function flopOut(w: World, cpu: Cpu, me: Player, here: number, turn: number): boolean {
+  // Walking goes on for the tick of each press and the ticks between them.
+  const walk = CPU.flopTapGap + 1;
+  const reach = walk * speedOf(me) + TUNING.flopDiveTicks * TUNING.flopSpeed + TUNING.flopTouch;
+  margin = CPU.flopMargin;
+  let way: Dir | -1 = -1;
+  for (let k = 0; k < 4 && way < 0; k++) {
+    const d = ((k + turn) & 3) as Dir;
+    const course = flopCourse(w, me, d, walk);
+    const land = course.length;
+    // A dive that gets nowhere, or not off this tile, is no way out.
+    if (land <= walk || course[land - 1] === here) continue;
+    const ahead = w.players.some((q) => {
+      if (q === me || !q.alive) return false;
+      const along = (q.x - me.x) * DX[d] + (q.y - me.y) * DY[d];
+      const across = Math.abs((q.x - me.x) * DY[d]) + Math.abs((q.y - me.y) * DX[d]);
+      return along > 0 && along < reach && across < TUNING.flopTouch;
+    });
+    if (ahead) continue;
+    let clear = canRest(course[land - 1]!, land);
+    for (let s = 1; s <= land && clear; s++) {
+      const i = course[s - 1]!;
+      if (wallAt[i]! <= s + CPU.safety) clear = false;
+      else if (s + margin >= me.invulnTicks && burnsBetween(i, s, s + 1)) clear = false;
+    }
+    if (clear) way = d;
+  }
+  margin = CPU.safety;
+  if (way < 0) return false;
+  cpu.flop = way;
+  cpu.flopTick = 0;
+  cpu.path.length = 0;
+  cpu.target = -1;
+  return true;
+}
+
+/**
  * No way out that the timing allows. Run for it all the same: to the nearest tile that no
  * blast is coming to, or failing that the one that stays untouched longest. (When a blast
  * comes is partly a guess - somebody else's remote bomb may never go off at all.)
@@ -665,6 +719,22 @@ export function cpuInput(w: World, cpu: Cpu): PlayerInput {
     cpu.target = -1;
     cpu.thinkIn = 1;
     return NO_INPUT;
+  }
+
+  // Diving, or flat on the ground: nothing to press, and whatever was planned is off.
+  if (isFlopping(me)) {
+    cpu.path.length = 0;
+    cpu.target = -1;
+    cpu.flop = -1;
+    cpu.thinkIn = 1;
+    return NO_INPUT;
+  }
+  // Carrying out a flop: face the way it goes and press the fourth button twice.
+  if (cpu.flop >= 0) {
+    const n = cpu.flopTick++;
+    const dir = cpu.flop as Dir;
+    if (n >= CPU.flopTapGap) cpu.flop = -1;
+    return { dirs: [dir], bomb: false, stop: n === 0 || n === CPU.flopTapGap };
   }
 
   // React to what happened last tick.

@@ -100,6 +100,26 @@ export const TUNING = {
   shieldTicks: 120,
 
   /**
+   * The flop: a getaway that anybody has, with no pickup. Press the fourth button twice,
+   * no more than `flopTapTicks` apart, and you throw yourself forward on your belly the way
+   * you face: `flopDiveTicks` ticks at `flopSpeed` (4 px a tick), which is two tiles. It
+   * goes along the lane as walking does, so it stops short of a wall, crate, bomb or the
+   * flag, and at the end of a chain; it collects what it crosses, and a blast it crosses
+   * gets you. Then you lie where you landed for `flopDownTicks`, legs going, and nothing
+   * you press does anything: pressing more does not get you up sooner. A dive that comes
+   * within `flopTouch` (15 px on both axes) of a player ahead of it ends there, and that
+   * player is floored for as long.
+   * The owner's: no pickup, the double press, the 48 ticks and no mashing. From suggestion
+   * 23 of `features/100_suggestions.html`: two tiles in 8 ticks, and the tackle at 15 px.
+   * Mine: how quick the double press has to be (a quarter of a second).
+   */
+  flopTapTicks: 15,
+  flopDiveTicks: 8,
+  flopSpeed: 64,
+  flopDownTicks: 48,
+  flopTouch: 240,
+
+  /**
    * Jinx, measured: a handicap lasts 1022 ticks; the two walking speeds it can force are
    * 0.375 and 4 px per frame; and it is caught by coming within 15 px of a jinxed player
    * on both axes.
@@ -276,6 +296,13 @@ export const CPU = {
    */
   flagValue: 20,
   captureValue: 400,
+  /**
+   * The flop, as a last way out when no walk gets clear in time: the two presses come this
+   * many ticks apart (a human's double press, not a machine's), and the dive may pass this
+   * close in time to a blast - as close as the tightest walk is cut.
+   */
+  flopTapGap: 5,
+  flopMargin: 2,
   /** What things are worth when choosing where to go; divided by the distance in tiles plus `nearness`. */
   itemValue: 50,
   crateValue: 12,

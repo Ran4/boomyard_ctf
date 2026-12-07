@@ -2,6 +2,10 @@ import angelUrl from '../assets/angel.png';
 import bombUrl from '../assets/bomb.png';
 import flagUrl from '../assets/flag.png';
 import flamesUrl from '../assets/flames.png';
+import flopUrl from '../assets/flop.png';
+import flopBearUrl from '../assets/flop_bear.png';
+import flopDuckUrl from '../assets/flop_duck.png';
+import flopFoxUrl from '../assets/flop_fox.png';
 import heroUrl from '../assets/hero.png';
 import heroBearUrl from '../assets/hero_bear.png';
 import heroDuckUrl from '../assets/hero_duck.png';
@@ -29,6 +33,9 @@ export const TILE_CRATE_STRONG = 11;
 export const BOMB_W = 16;
 export const BOMB_H = 20;
 export const HERO_W = 32;
+/** A cell of a character's lying-down sheet (flop.png and the others): square, the body at the bottom of it. */
+export const FLOP_W = 32;
+export const FLOP_H = 32;
 export const HEAD_W = 16;
 export const HEAD_H = 14;
 /** A cell of angel.png: the hero's cell with `ANGEL_PAD` more on each side and on top. */
@@ -47,6 +54,8 @@ export const FLAG_POLE_X = 4;
  */
 export const CHARACTERS = ['Bear', 'Duck', 'Fox', 'Raccoon'] as const;
 const CHARACTER_URLS = [heroBearUrl, heroDuckUrl, heroFoxUrl, heroUrl];
+/** Each character flat on its belly, for the flop: made from its walk cycle by `tools/process_art.py`. */
+const FLOP_URLS = [flopBearUrl, flopDuckUrl, flopFoxUrl, flopUrl];
 /** The character a seat plays. */
 export const characterOf = (seat: number): number => seat % CHARACTERS.length;
 
@@ -54,6 +63,15 @@ export const characterOf = (seat: number): number => seat % CHARACTERS.length;
 export const HERO_FRONT = 0;
 export const HERO_BACK = 1;
 export const HERO_SIDE = 2;
+
+/**
+ * Rows of a character's lying-down sheet: head up the screen, to the right, down the
+ * screen. Mirror the second for left. The columns are the walk cycle's, so stepping
+ * through them makes the legs go.
+ */
+export const FLOP_UP = 0;
+export const FLOP_RIGHT = 1;
+export const FLOP_DOWN = 2;
 
 export type Drawable = HTMLImageElement | HTMLCanvasElement;
 
@@ -104,6 +122,10 @@ export interface Sprites {
   heroFlash: Drawable[];
   /** And as a purple one, flickered over a jinxed player. */
   heroJinx: Drawable[];
+  /** By character, then look: flat on its belly, 3 rows (head up, right, down) x 3 columns (the legs). */
+  flops: Drawable[][];
+  /** By character: the same as a purple silhouette. */
+  flopJinx: Drawable[];
   /** By character, then look: the knocked-out player as an angel, two frames (wings up, wings down). */
   angels: Drawable[][];
   /** Height of a cell of a character's sheet; the same for all of them. */
@@ -227,13 +249,14 @@ export async function loadSprites(): Promise<Sprites> {
     [tilesUrl, bombUrl, flamesUrl, itemsUrl, angelUrl, flagUrl, logoUrl].map(loadImage),
   );
   const sheets = await Promise.all(CHARACTER_URLS.map(loadImage));
+  const flopSheets = await Promise.all(FLOP_URLS.map(loadImage));
   const heroH = sheets[0]!.height / 3;
   // Every look of every character: a palette swap of its poncho.
-  const heroes = sheets.map((hero) =>
+  const looks = (sheet: Drawable): Drawable[] =>
     PLAYER_COLOURS.flatMap((colour) =>
-      SHADES.map((shade) => dyed(hero, { hue: colour.hue, sat: colour.sat * shade.sat, light: colour.light * shade.light })),
-    ),
-  );
+      SHADES.map((shade) => dyed(sheet, { hue: colour.hue, sat: colour.sat * shade.sat, light: colour.light * shade.light })),
+    );
+  const heroes = sheets.map(looks);
   return {
     tiles: tiles!,
     bomb: bomb!,
@@ -243,6 +266,8 @@ export async function loadSprites(): Promise<Sprites> {
     heroes,
     heroFlash: sheets.map((hero) => silhouette(hero, '#ffffff')),
     heroJinx: sheets.map((hero) => silhouette(hero, '#9048d8')),
+    flops: flopSheets.map(looks),
+    flopJinx: flopSheets.map((flop) => silhouette(flop, '#9048d8')),
     angels: heroes.map((looks) => looks.map((h) => angel(wings!, h, heroH))),
     heroH,
     heads: heroes.map((looks) => looks.map((h) => head(h, heroH))),

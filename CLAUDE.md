@@ -55,7 +55,8 @@ make sound   generate missing sound effects and music
 - **Art goes through the pipeline** (`tools/gen_art.py`, then `tools/process_art.py`), and
   sound through `tools/gen_sound.py`. Do not edit `src/assets/` by hand.
 - **Player one** uses the arrow keys and Z X C V; the second keyboard player I J K L and
-  Q W E R. The four buttons are, in that order: bomb, mitt (a punch), remote, stop a kick.
+  Q W E R. The four buttons are, in that order: bomb, mitt (a punch), remote, stop a kick
+  (twice in quick succession: the flop, which everybody has).
 - **CPU players only press buttons.** They get no access a human does not have, and a change
   to them goes through `make test` (the soak rounds check that no corner is favoured and
   that they do not knock themselves out). Levels 1 to 4 are `CPU_LEVELS` in the config;

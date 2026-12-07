@@ -32,7 +32,7 @@ import {
   teamOfSeat,
 } from '../menu.ts';
 import type { Menu } from '../menu.ts';
-import { CRATE, DOWN, FLOOR, LEFT, UP, WALL, hasStarted, idx, isClosingIn, playerInSeat } from '../sim/world.ts';
+import { CRATE, DOWN, DX, DY, FLOOR, LEFT, UP, WALL, hasStarted, idx, isClosingIn, isFlopping, playerInSeat } from '../sim/world.ts';
 import type { Bomb, Flag, GameEvent, Player, World } from '../sim/world.ts';
 import { drawPlainText, drawText, drawTextCentred, textWidth } from './font.ts';
 import {
@@ -44,6 +44,11 @@ import {
   FLAG_H,
   FLAG_POLE_X,
   FLAG_W,
+  FLOP_DOWN,
+  FLOP_H,
+  FLOP_RIGHT,
+  FLOP_UP,
+  FLOP_W,
   HEAD_H,
   HEAD_W,
   HERO_BACK,
@@ -65,7 +70,7 @@ import {
   colourOfLook,
   lookOf,
 } from './sprites.ts';
-import type { Sprites } from './sprites.ts';
+import type { Drawable, Sprites } from './sprites.ts';
 
 export const SCREEN_W = 256;
 export const SCREEN_H = 240;
@@ -102,6 +107,10 @@ const HUD_SEAT_X = [6, 40, 184, 218];
 /** How high a punched bomb rises, and one that is bouncing on. Measured: about 16 and 8 px. */
 const PUNCH_RISE = 16;
 const BOUNCE_RISE = 8;
+/** How high a flop's dive rises at its middle. */
+const FLOP_RISE = 6;
+/** Flat on the ground, the legs change places every this many ticks. */
+const FLOP_KICK_TICKS = 4;
 /** Pixels a dropping wall block falls each tick. */
 const BLOCK_FALL = 3;
 /** Knocked out: ticks of white flash before the angel rises. */
@@ -318,6 +327,18 @@ export class Renderer {
       case 'bombLanded':
       case 'bounce':
         this.burst(cx, cy + 5, 4, 30, 0.25, ['#d8e0b0', '#90a868'], 1, -30);
+        break;
+      case 'dive':
+        // Dust where the feet left the ground.
+        this.burst(e.x / SUB, e.y / SUB + 5, 4, 30, 0.25, ['#d8e0b0', '#90a868'], 1, -30);
+        break;
+      case 'flop':
+        // And a bigger puff where the belly came down.
+        this.burst(e.x / SUB, e.y / SUB + 3, 9, 50, 0.3, ['#d8e0b0', '#90a868', '#ffffff'], 1, -30);
+        break;
+      case 'tackle':
+        // Stars over whoever was landed on.
+        this.burst(e.x / SUB, e.y / SUB - 4, 8, 60, 0.4, ['#ffffff', '#f8e060'], 2, 40);
         break;
       case 'wallDrop':
         this.burst(cx, cy + 4, 8, 55, 0.35, ['#a0a8b8', '#707888', '#d0d8e0'], 2, 160);
@@ -713,16 +734,23 @@ export class Renderer {
       return;
     }
 
+    // A shield that has just been used up: blink. A jinx: flicker purple - or, for the
+    // "unseen" one, show for two ticks in every sixteen.
+    const hidden = (p.invulnTicks > 0 && (w.tick >> 1) % 2 === 1) || (p.jinx === 'unseen' && (w.tick & 15) >= 2);
+    const purple = p.jinx !== null && (w.tick >> 2) % 2 === 0;
+
+    if (isFlopping(p)) {
+      this.drawFlop(p, x, y, blend, hidden ? null : purple ? this.sprites.flopJinx[who]! : this.sprites.flops[who]![look]!);
+      return;
+    }
+
     // Shadow: a flat dark oval under the feet.
     g.fillStyle = 'rgba(0, 0, 0, 0.3)';
     g.fillRect(x - 5, y + 5, 10, 1);
     g.fillRect(x - 7, y + 6, 14, 2);
     g.fillRect(x - 5, y + 8, 10, 1);
 
-    // A shield that has just been used up: blink. A jinx: flicker purple - or, for the
-    // "unseen" one, show for two ticks in every sixteen.
-    const hidden = (p.invulnTicks > 0 && (w.tick >> 1) % 2 === 1) || (p.jinx === 'unseen' && (w.tick & 15) >= 2);
-    const sheet = p.jinx !== null && (w.tick >> 2) % 2 === 0 ? this.sprites.heroJinx[who]! : heroes[look]!;
+    const sheet = purple ? this.sprites.heroJinx[who]! : heroes[look]!;
     const row = p.facing === UP ? HERO_BACK : p.facing === DOWN ? HERO_FRONT : HERO_SIDE;
     // Step, stand, other step, stand - a new pose every 7 ticks.
     const col = p.moving ? [0, 1, 2, 1][Math.floor(p.walkTicks / 7) & 3]! : 1;
@@ -754,6 +782,50 @@ export class Renderer {
       const alone = w.players.filter((q) => !q.cpu).length === 1;
       this.drawMarker(alone ? 'YOU' : `P${p.id + 1}`, PLAYER_COLOURS[p.team]!.css, x, top, y + T / 2, (w.tick >> 4) % 2);
     }
+  }
+
+  /**
+   * A player in a flop, flat on the belly with the head the way of the dive. In the air: a
+   * low arc over its shadow, legs together. On the ground: the legs go, one and then the
+   * other, and kick up a speck of dust. `sheet` is null for a frame in which the player
+   * is not to be seen.
+   */
+  private drawFlop(p: Player, x: number, y: number, blend: number, sheet: Drawable | null): void {
+    const g = this.g;
+    const diving = p.diveTicks > 0;
+    let rise = 0;
+    if (diving) {
+      const total = TUNING.flopDiveTicks;
+      const at = Math.min(1, Math.max(0, (total - p.diveTicks - 1 + blend) / total));
+      rise = Math.floor(4 * FLOP_RISE * at * (1 - at));
+      g.fillStyle = 'rgba(0, 0, 0, 0.3)';
+      g.fillRect(x - 7, y + 5, 14, 1);
+      g.fillRect(x - 9, y + 6, 18, 2);
+      g.fillRect(x - 7, y + 8, 14, 1);
+    }
+    const kick = Math.floor(p.downTicks / FLOP_KICK_TICKS) % 2;
+    if (sheet) {
+      const row = p.facing === UP ? FLOP_UP : p.facing === DOWN ? FLOP_DOWN : FLOP_RIGHT;
+      const col = diving ? 1 : kick * 2;
+      const top = y + T / 2 - FLOP_H - rise; // the body's lower edge on the bottom edge of the tile
+      if (p.facing === LEFT) {
+        g.save();
+        g.translate(x, 0);
+        g.scale(-1, 1);
+        g.drawImage(sheet, col * FLOP_W, row * FLOP_H, FLOP_W, FLOP_H, -FLOP_W / 2, top, FLOP_W, FLOP_H);
+        g.restore();
+      } else {
+        g.drawImage(sheet, col * FLOP_W, row * FLOP_H, FLOP_W, FLOP_H, x - FLOP_W / 2, top, FLOP_W, FLOP_H);
+      }
+    }
+    if (diving) return;
+    // A speck of dust behind the feet, on the side of the leg that has just kicked,
+    // drifting off until the legs change places again.
+    const d = p.facing;
+    const side = kick === 0 ? -4 : 4;
+    const back = 14 + (FLOP_KICK_TICKS - 1 - (p.downTicks % FLOP_KICK_TICKS));
+    g.fillStyle = '#d8e0b0';
+    g.fillRect(x - DX[d] * back + (DX[d] === 0 ? side : 0), y - 1 - DY[d] * (back - 3) + (DY[d] === 0 ? side : 0), 2, 1);
   }
 
   /** A label and an arrow: above the head, or under the feet when the status bar is in the way. */

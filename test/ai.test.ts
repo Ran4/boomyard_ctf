@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { CHAIN_LENGTH_MAX, CHAIN_LENGTH_MIN, CPU_LEVELS, CPU_LEVEL_DEFAULT, TICK_HZ, TUNING } from '../src/config.ts';
 import { NEVER, cpuInput, createCpu, dangerMap } from '../src/sim/ai.ts';
 import type { Cpu } from '../src/sim/ai.ts';
-import { CRATE, FLOOR, centre, createWorld, flagOn, idx, playerInSeat, step, tileOf } from '../src/sim/world.ts';
+import { CRATE, FLOOR, LEFT, centre, createWorld, flagOn, idx, isFlopping, playerInSeat, step, tileOf } from '../src/sim/world.ts';
 import type { PlayerInput, RoundSetup, SeatKind, World } from '../src/sim/world.ts';
 
 /** How many CPU-against-CPU rounds the soak test plays. `make soak` sets it to thousands. */
@@ -185,6 +185,109 @@ test('flee: a CPU caught in a bomb\'s cross walks out of it before it goes off',
   }
   assert.equal(blasts, 1);
   assert.ok(cpu.alive);
+});
+
+/** A bomb with a one-tile blast under the CPU of seat 1 at (5,5), `fuse` ticks from going off; the human who laid it is sent to a far corner. */
+function bombUnderCpu(w: World, cpus: Cpu[], fuse: number): void {
+  const human = w.players[0]!;
+  human.range = 1;
+  place(w, 1, 5, 5);
+  place(w, 0, 5, 5);
+  tick(w, cpus, BOMB);
+  w.bombs[0]!.fuse = fuse;
+  place(w, 0, 1, 13);
+}
+
+test('flop: with no time left to walk clear of a bomb, a CPU dives clear of it', () => {
+  // A tile and a half to walk is 24 ticks; the bomb goes off in 22. Every level knows this one.
+  for (let level = 1; level <= TOP; level++) {
+    const w = emptyWorld(VERSUS);
+    const cpus = cpusFor(w, 1, level);
+    const cpu = w.players[1]!;
+    // The weaker levels take a moment to notice a bomb that is not theirs: as if it had lain there a while.
+    bombUnderCpu(w, cpus, 22);
+    w.bombs[0]!.age = 100;
+    const seen: string[] = [];
+    let presses = 0;
+    for (let i = 0; i < 22 + TUNING.flameTicks + TUNING.flopDownTicks; i++) {
+      const input = cpuInput(w, cpus[0]!);
+      if (input.stop) presses++;
+      step(w, [undefined, input]);
+      for (const e of w.events) if (e.type === 'dive' || e.type === 'flop' || e.type === 'explosion' || e.type === 'death') seen.push(e.type);
+    }
+    assert.deepEqual(seen, ['dive', 'flop', 'explosion'], `level ${level}`);
+    assert.equal(presses, 2, 'the fourth button twice, like anybody');
+    assert.ok(cpu.alive, `level ${level}: clear of the blast`);
+    assert.ok(Math.abs(tileOf(cpu.x) - 5) + Math.abs(tileOf(cpu.y) - 5) >= 2, 'two tiles from where the bomb was');
+    // On its feet again, and back to work.
+    assert.ok(!isFlopping(cpu));
+    const from = [cpu.x, cpu.y].join();
+    for (let i = 0; i < 300; i++) tick(w, cpus);
+    assert.ok(cpu.alive);
+    assert.notEqual([cpu.x, cpu.y].join(), from, `level ${level}: it carries on`);
+  }
+});
+
+test('flop: a CPU that can walk out walks, and it does not dive with somebody ahead of it', () => {
+  // The same bomb with its whole fuse: plenty of time, no flop.
+  const w = emptyWorld(VERSUS);
+  const cpus = cpusFor(w, 1);
+  bombUnderCpu(w, cpus, TUNING.bombFuseTicks);
+  let dives = 0;
+  for (let i = 0; i < TUNING.bombFuseTicks + TUNING.flameTicks; i++) {
+    tick(w, cpus);
+    if (w.events.some((e) => e.type === 'dive')) dives++;
+  }
+  assert.equal(dives, 0);
+  assert.ok(w.players[1]!.alive);
+
+  // No time, a crate on one side and somebody standing two tiles off on each of the others:
+  // nowhere to dive without landing on them, so it does not.
+  const v = emptyWorld(['human', 'cpu', 'human', 'human']);
+  const crowd = cpusFor(v, 1);
+  bombUnderCpu(v, crowd, 22);
+  v.tiles[idx(5, 4)] = CRATE;
+  place(v, 0, 7, 5);
+  place(v, 2, 3, 5);
+  place(v, 3, 5, 7);
+  const seen: string[] = [];
+  for (let i = 0; i < 22 + TUNING.flameTicks; i++) {
+    tick(v, crowd);
+    for (const e of v.events) if (e.type === 'dive' || e.type === 'tackle') seen.push(e.type);
+  }
+  assert.deepEqual(seen, []);
+  assert.ok([0, 2, 3].every((seat) => !isFlopping(playerInSeat(v, seat)!)));
+});
+
+test('flop: a CPU that has been landed on lies there, and gets up and carries on', () => {
+  const w = emptyWorld(VERSUS);
+  const cpus = cpusFor(w, 1);
+  const human = w.players[0]!;
+  const cpu = w.players[1]!;
+  place(w, 1, 5, 5);
+  place(w, 0, 7, 5);
+  human.facing = LEFT;
+  const stop: PlayerInput = { dirs: [], bomb: false, stop: true };
+  // Keep the CPU where it is until it is landed on (it has nothing to do but come for the human).
+  step(w, [stop]);
+  step(w, [stop]);
+  let landedOn = false;
+  for (let i = 0; i < TUNING.flopDiveTicks && !landedOn; i++) {
+    step(w, []);
+    landedOn = w.events.some((e) => e.type === 'tackle' && e.victim === 1);
+  }
+  assert.ok(landedOn);
+  const at = [cpu.x, cpu.y].join();
+  for (let i = 0; i < TUNING.flopDownTicks; i++) {
+    const input = cpuInput(w, cpus[0]!);
+    assert.deepEqual(input.dirs, [], 'nothing to press lying down');
+    assert.ok(!input.bomb && !input.stop);
+    step(w, [undefined, input]);
+    assert.equal([cpu.x, cpu.y].join(), at);
+  }
+  assert.ok(!isFlopping(cpu));
+  for (let i = 0; i < 200; i++) tick(w, cpus);
+  assert.notEqual([cpu.x, cpu.y].join(), at, 'up and about');
 });
 
 test('a CPU does not lay a bomb it cannot get away from', () => {
@@ -430,13 +533,28 @@ test(`soak: ${SOAK} rounds of four top-level CPUs all end, break no rule, and mo
   let seconds = 0;
   let early = 0;
   let timeUps = 0;
+  let flops = 0;
+  let flopsLost = 0;
+  let flopsInto = 0;
   for (let seed = 1; seed <= SOAK; seed++) {
     let firstOut = -1;
+    // By seat: the tick until which a flop is under way (the dive, and the lying down).
+    const flopUntil = [0, 0, 0, 0];
     const w = play(seed, seats, {
       each: (w) => {
         checkRules(w, seed);
         if (firstOut < 0 && w.events.some((e) => e.type === 'death')) firstOut = w.tick;
         if (w.events.some((e) => e.type === 'timeUp')) timeUps++;
+        for (const e of w.events) {
+          // Nobody was ahead when it made up its mind; somebody may walk into the way after that.
+          if (e.type === 'tackle') flopsInto++;
+          if (e.type === 'dive') {
+            flops++;
+            flopUntil[e.player] = w.tick + TUNING.flopDiveTicks + TUNING.flopDownTicks;
+          } else if (e.type === 'death' && w.tick <= flopUntil[e.player]!) {
+            flopsLost++;
+          }
+        }
       },
     });
     assert.equal(w.phase, 'over', `seed ${seed}: still going at tick ${w.tick}`);
@@ -448,6 +566,8 @@ test(`soak: ${SOAK} rounds of four top-level CPUs all end, break no rule, and mo
   t.diagnostic(
     `wins by seat ${wins.join(' ')}, draws ${draws} (${timeUps} by time up), ${(seconds / SOAK).toFixed(0)} s a round, someone out in the first 10 s in ${early} rounds`,
   );
+  t.diagnostic(`${flops} flops: ${flopsLost} knocked out before getting up again, ${flopsInto} into somebody who walked into the way`);
+  assert.ok(flopsInto <= flops / 10, `${flopsInto} of ${flops} flops landed on somebody`);
   assert.ok(draws < SOAK * 0.4, `${draws} draws`);
   for (const n of wins) assert.ok(n > SOAK * 0.1 && n < SOAK * 0.35, `no corner is favoured: ${wins.join(' ')}`);
   assert.ok(early < SOAK * 0.05, `${early} rounds with a knock-out in the first ten seconds`);

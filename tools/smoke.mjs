@@ -1,6 +1,6 @@
 // Plays the built page in headless Chrome: title, then a two-player match set up on the
 // join screen and played for three rounds with player one's keys (bombs, pickups, remote,
-// kick, mitt); then the page opened again, to see that the join screen and sound off are
+// kick, mitt, the flop); then the page opened again, to see that the join screen and sound off are
 // remembered; then four CPU players, the arena closing in and the clock running out; then
 // capture the flag: a jump, a knock-out and return, sudden death, a capture; then cuff mode
 // as a random event.
@@ -73,6 +73,8 @@ try {
         seats: w.players.map((q) => q.id),
         tx: Math.floor(p.x / 256),
         ty: Math.floor(p.y / 256),
+        x: p.x,
+        down: p.downTicks,
         alive: p.alive,
         maxBombs: p.maxBombs,
         range: p.range,
@@ -279,6 +281,25 @@ try {
   check((await state()).bombs[0].tx === 6, 'punched, the bomb comes down three tiles on');
   await press('KeyC');
   await sleep(700);
+
+  // The flop: the fourth button twice, and player one - facing left still, along the cleared
+  // row - is thrown two tiles on and lies there, whatever is held, for 48 ticks.
+  const upright = await state();
+  await press('KeyV', 'KeyV');
+  await until(() => window.game.world.players[0].downTicks > 0, undefined, 2000);
+  const flat = await state();
+  check(upright.x - flat.x === 2 * 256 && flat.down > 0, `V twice: a flop, two tiles on (${(upright.x - flat.x) / 256}) and flat on the ground`);
+  await page.keyboard.down('ArrowRight');
+  await sleep(200);
+  const lying = await state();
+  check(lying.x === flat.x && lying.down > 0 && lying.down < flat.down, 'lying there, holding a direction does nothing');
+  await shot('flop');
+  await until(() => window.game.world.players[0].downTicks === 0, undefined, 2000);
+  const up = await state();
+  check(Math.abs(up.tick - flat.tick - flat.down) <= 2, `up again ${up.tick - flat.tick} ticks after landing with ${flat.down} to go`);
+  await until((x) => window.game.world.players[0].x > x, flat.x, 2000);
+  await page.keyboard.up('ArrowRight');
+  check((await state()).down === 0, 'and walking');
 
   // Knock out the rival: the round is won, the match is not yet.
   await knockOutRivals();

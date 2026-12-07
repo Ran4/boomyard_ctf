@@ -19,6 +19,9 @@ Sheets written (all lossless PNG, cells left to right):
   flames.png  16x16: rows = blast thickness 0..4, columns = connection mask 0..15
   hero.png    32x28: rows = front, back, side; columns = left foot, standing, right foot.
               The raccoon; hero_duck.png, hero_fox.png and hero_bear.png are the others
+  flop.png    32x32: the same character flat on its belly, made from the sheet above by
+              rule. Rows = head up the screen, to the right, down the screen; columns as
+              above, which makes the legs go. flop_duck.png and so on are the others
   items.png   16x16: the nine pickups, in POWERUPS order
   angel.png   48x36: wings and halo for a knocked-out player, wings up and wings down
   flag.png    24x28: the capture-the-flag flag, four frames of it fluttering
@@ -41,6 +44,11 @@ PREVIEW = ROOT / "art" / "preview"
 TILE = 16
 HERO_CELL_W = 32
 HERO_H = 28
+# A character lying flat: a square cell, for a body along the lane or across it.
+FLOP_CELL = 32
+# Seen from above and a little in front, as the arena is, a body on the ground takes up less
+# of the screen's height than one standing: this much of it.
+FLOP_FLAT = 0.7
 BOMB_CELL = (16, 20)
 # The hero's cell with 8 px more on each side and on top, for wings and a halo.
 ANGEL_CELL = (48, 36)
@@ -430,6 +438,40 @@ def character(name: str) -> None:
         stack = stack[:, solid[0].min() :]  # drop empty rows above the tallest frame
         cells.append([on_canvas(f, HERO_CELL_W, HERO_H, cx) for f in stack])
     save(sheet(cells), name, (HERO_CELL_W, HERO_H))
+    flop(name, views)
+
+
+def together(stack: np.ndarray) -> np.ndarray:
+    """Crop a stack of frames to the box that holds all of them, so that they stay lined up."""
+    solid = stack[..., 3].any(axis=0)
+    ys, xs = np.nonzero(solid)
+    return stack[:, ys.min() : ys.max() + 1, xs.min() : xs.max() + 1]
+
+
+def flop(name: str, views: list[np.ndarray]) -> None:
+    """The character flat on its belly after a dive, by rule from its walk cycle.
+
+    Face down, what shows is the back. Head up the screen: the back view as it is. Head
+    down the screen: the back view turned upside down. Head to the right: the side view
+    tipped over on to its face, a quarter turn (the game mirrors it for the left). A
+    quarter turn and a half turn move whole pixels and blur nothing. Each is then made
+    flatter (`FLOP_FLAT`), the way the walk cycle was made smaller. The three walk frames
+    stay three frames: one foot, both, the other - legs going.
+    """
+
+    def flat(stack: np.ndarray) -> np.ndarray:
+        stack = together(stack)
+        return shrink_stack(stack, stack.shape[2], round(stack.shape[1] * FLOP_FLAT))
+
+    back, side = views[1], views[2]
+    up = flat(back)
+    down = up[:, ::-1, ::-1]
+    right = flat(np.rot90(side, k=-1, axes=(1, 2)))
+    for row in (up, right, down):
+        assert row.shape[1] <= FLOP_CELL and row.shape[2] <= FLOP_CELL, f"{name} lying down does not fit its cell: {row.shape}"
+    print(f"  {name} lying: up and down {up.shape[2]}x{up.shape[1]}, across {right.shape[2]}x{right.shape[1]}")
+    cells = [[on_canvas(f, FLOP_CELL, FLOP_CELL) for f in row] for row in (up, right, down)]
+    save(sheet(cells), name.replace("hero", "flop"), (FLOP_CELL, FLOP_CELL))
 
 
 def items() -> None:

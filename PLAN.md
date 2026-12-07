@@ -9,7 +9,7 @@ in `initial_prompt.md`.
 `docs/gdd.html` is the game design document: the rules as they are, with drawings, and the
 design of what is still to come. This file is the order of work.
 
-## Where it stands (S1 to S7 built, and cuffs)
+## Where it stands (S1 to S7 built, cuffs and the flop)
 
 - It opens on a title screen; any key or button goes on to the join screen (and lets the
   browser play sound).
@@ -25,6 +25,15 @@ design of what is still to come. This file is the order of work.
   alternative. The join screen says what each player holds.
 - The four buttons are the same on every device, in this order: lay a bomb, mitt (punch),
   remote, stop a kick. M turns the sound off and on.
+- **The flop** (7 December, suggestion 23 of `features/100_suggestions.html`, your way: no
+  pickup, everybody can): the fourth button twice within 15 ticks throws you two tiles
+  forward on your belly in 8 ticks, and then you lie there for 48, legs going, whatever you
+  press. It stops short of walls, crates, bombs and the flag; a dive into a player floors
+  you both. CPUs use it when no walk gets clear of a blast in time. Mine: the 15 ticks, and
+  that the tackle stayed in (the suggestion had it; say if it should go). Its lying-down
+  frames are made by rule from the walk cycles and its sounds are borrowed (punch, flag
+  landing, wall block): there is no `.env` with the art and sound keys on this machine, so
+  nothing new was drawn or recorded.
 - **Battle.** A round opens with "READY"; the last one standing wins it. The clock starts
   at 2:00. At 1:00 "HURRY!" goes up and the outer two rings of the arena fill with wall
   blocks; at 0:00 everyone left is knocked out and nobody wins.
@@ -55,7 +64,7 @@ design of what is still to come. This file is the order of work.
 - Sound effects and music (S5 below). Nobody has listened to them yet.
 
 ```
-make build   one self-contained page, out/index.html (834 kB, of which sound 727)
+make build   one self-contained page, out/index.html (857 kB, of which sound 727)
 make run     hot-reloading dev server on port 47816, opens Firefox
 make test    simulation, capture-the-flag, CPU, join-screen and match tests (node, no browser)
 make soak    5000 CPU-against-CPU rounds, about two minutes
@@ -72,7 +81,7 @@ whom, `&cuffs=1` for cuff mode, `&chain=3` for the chain's length, `&event=cuffs
 random event for certain, `&events=0` for none). Such a match takes nothing from the
 remembered join screen.
 
-Not tried, because it needs you: the sound (by ear, the cuffs' clink, clank and unlock too), two people on one keyboard (some
+Not tried, because it needs you: the sound (by ear, the cuffs' clink, clank and unlock too, and the three the flop borrows), how the flop's double press feels in the hand, two people on one keyboard (some
 keyboards drop keys when many are held), and a real gamepad - that code has only been read,
 never run.
 

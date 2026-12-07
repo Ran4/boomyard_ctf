@@ -297,6 +297,18 @@ export function createAudio(muted = false): Audio {
           case 'bounce':
             audio.play('bounce');
             break;
+          // The flop has no sounds of its own yet. Off the ground: the punch's rising
+          // whoosh, quieter. Down on the belly: the flag's soft thump on the grass. Into
+          // somebody: the wall block's thud, quieter.
+          case 'dive':
+            audio.play('punch', 0.5);
+            break;
+          case 'flop':
+            audio.play('flagLand');
+            break;
+          case 'tackle':
+            audio.play('wall', 0.5);
+            break;
           case 'bombLanded':
             audio.play('bounce', 0.6);
             break;

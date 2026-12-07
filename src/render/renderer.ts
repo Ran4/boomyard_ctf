@@ -5,6 +5,7 @@
  */
 
 import { COLS, JINX_LABELS, ROWS, SEATS, TICK_HZ, TILE, TUNING } from '../config.ts';
+import { isCuffMode } from '../match.ts';
 import type { Match } from '../match.ts';
 import {
   MAX_LEVEL,
@@ -13,8 +14,12 @@ import {
   MIN_ROUNDS,
   MODES,
   MODE_LABELS,
+  MUT_BACK,
+  MUT_CUFFS,
+  MUT_EVENTS,
   ROW_LEVEL,
   ROW_MODE,
+  ROW_MUTATORS,
   ROW_ROUNDS,
   ROW_START,
   ROW_TEAMS,
@@ -22,6 +27,7 @@ import {
   SEAT_CHOICE_LABELS,
   TEAM_SETS,
   canStart,
+  mutatorsLabel,
   teamOfSeat,
 } from '../menu.ts';
 import type { Menu } from '../menu.ts';
@@ -209,6 +215,8 @@ export class Renderer {
   private lonelyLine = -1;
   /** Which stretch of `LONELY_EVERY` ticks the line was picked for. */
   private lonelySlot = -1;
+  /** Chains that came off because both players went out together: their angels rise still linked. */
+  private angelLinks: { a: number; b: number }[] = [];
 
   constructor(canvas: HTMLCanvasElement, sprites: Sprites) {
     this.canvas = canvas;
@@ -238,6 +246,7 @@ export class Renderer {
     this.bannerFrames = 0;
     this.resultAt = -1;
     this.aloneSince = -1;
+    this.angelLinks.length = 0;
   }
 
   private tile(g: CanvasRenderingContext2D, cell: number, tx: number, ty: number): void {
@@ -341,6 +350,20 @@ export class Renderer {
       case 'death':
         this.burst(e.x / SUB, e.y / SUB - 6, 14, 75, 0.6, [teamColour(e.player), '#ffffff', '#f8e060'], 2, 120);
         break;
+      case 'cuffed':
+        // Steel sparks at both wrists as the chain closes.
+        for (const seat of [e.a, e.b]) {
+          const p = playerInSeat(w, seat);
+          if (p) this.burst(p.x / SUB, p.y / SUB - 4, 8, 45, 0.35, ['#e0e8f8', '#98a0b8', '#ffffff'], 1, 60);
+        }
+        break;
+      case 'uncuffed': {
+        const a = playerInSeat(w, e.a);
+        const b = playerInSeat(w, e.b);
+        if (a && b && !a.alive && !b.alive) this.angelLinks.push({ a: e.a, b: e.b });
+        else for (const p of [a, b]) if (p?.alive) this.burst(p.x / SUB, p.y / SUB - 4, 5, 35, 0.3, ['#e0e8f8', '#98a0b8'], 1, 80);
+        break;
+      }
       case 'explosion':
       case 'bombPlaced':
       case 'crateBurning':
@@ -348,6 +371,7 @@ export class Renderer {
       case 'detonate':
       case 'jinxOver':
       case 'roundOver':
+      case 'chainTaut':
         break;
       default:
         e satisfies never;
@@ -406,6 +430,7 @@ export class Renderer {
     this.drawGoals(w);
     this.drawTiles(w);
     this.drawFlames(w);
+    this.drawChains(w, blend);
 
     // Bombs, players and the flag, back to front. Whatever is in the air goes over what is under it.
     const things: { y: number; draw: () => void }[] = [];
@@ -437,6 +462,11 @@ export class Renderer {
       // Nobody can move yet.
       const text = w.tick <= TUNING.roundStartTicks - 32 ? 'READY' : 'GO!';
       drawTextCentred(g, text, SCREEN_W / 2, centreY, '#ffffff', 2);
+      // As the match opens: cuff mode, by chance or by choice.
+      if (match.rounds === 0 && isCuffMode(match)) {
+        if (match.event === 'cuffMode') drawTextCentred(g, 'RANDOM EVENT:', SCREEN_W / 2, centreY - 40, PALE);
+        drawTextCentred(g, 'CUFF MODE!', SCREEN_W / 2, centreY - 29, GOLD, 2);
+      }
     }
     if (this.bannerFrames > 0) {
       this.bannerFrames--;
@@ -707,6 +737,17 @@ export class Renderer {
       g.drawImage(sheet, col * HERO_W, row * h, HERO_W, h, x - HERO_W / 2, top, HERO_W, h);
     }
 
+    // Up against the end of a chain: sweat drops either side of the head.
+    if (p.chainHeld !== 0 && !hidden) {
+      const drop = (w.tick >> 2) % 4;
+      g.fillStyle = '#a0d0ff';
+      g.fillRect(x - 10, top + 6 + drop, 1, 2);
+      g.fillRect(x + 9, top + 4 + ((drop + 2) % 4), 1, 2);
+      g.fillStyle = '#ffffff';
+      g.fillRect(x - 10, top + 5 + drop, 1, 1);
+      g.fillRect(x + 9, top + 3 + ((drop + 2) % 4), 1, 1);
+    }
+
     // Point out the humans for the first few seconds of a round.
     if (!p.cpu && w.tick < 240 && (w.tick < 180 || (w.tick >> 3) % 2 === 0)) {
       const alone = w.players.filter((q) => !q.cpu).length === 1;
@@ -729,6 +770,69 @@ export class Renderer {
       }
     }
     drawTextCentred(g, text, x, textY, '#ffffff');
+  }
+
+  /**
+   * The chains, under the players: links of 2 x 2 pixels, the first half in one player's
+   * colour and the rest in the other's, hanging slack between them and pulled straight when
+   * someone is up against the end, then flashing white. A timed chain blinks for its last
+   * two seconds. And the angels of two who went out together, still linked.
+   */
+  private drawChains(w: World, blend: number): void {
+    const hand = (p: Player): [number, number] => [
+      Math.floor((p.prevX + (p.x - p.prevX) * blend) / SUB),
+      Math.floor((p.prevY + (p.y - p.prevY) * blend) / SUB) - 4,
+    ];
+    for (const c of w.cuffs) {
+      const a = playerInSeat(w, c.a);
+      const b = playerInSeat(w, c.b);
+      if (!a || !b) continue;
+      if (a.alive && b.alive) {
+        if (c.ticks >= 0 && c.ticks < 2 * TICK_HZ && (w.tick >> 3) % 2 === 1) continue;
+        this.chain(hand(a), hand(b), PLAYER_COLOURS[a.team]!.css, PLAYER_COLOURS[b.team]!.css, c.taut);
+      } else if (!a.alive && !b.alive && a.deadTicks === b.deadTicks) {
+        this.angelChain(a, b, hand);
+      }
+    }
+    for (const link of this.angelLinks) {
+      const a = playerInSeat(w, link.a);
+      const b = playerInSeat(w, link.b);
+      if (a && b && !a.alive && !b.alive) this.angelChain(a, b, hand);
+    }
+  }
+
+  /** Two knocked-out players' chain, rising with their angels at the angels' 50 %. */
+  private angelChain(a: Player, b: Player, hand: (p: Player) => [number, number]): void {
+    if (a.deadTicks >= TUNING.deathTicks) return;
+    const rise = Math.max(0, Math.floor((a.deadTicks - KNOCK_FLASH) / 2));
+    const [ax, ay] = hand(a);
+    const [bx, by] = hand(b);
+    this.g.globalAlpha = 0.5;
+    this.chain([ax, ay - rise], [bx, by - rise], PLAYER_COLOURS[a.team]!.css, PLAYER_COLOURS[b.team]!.css, false);
+    this.g.globalAlpha = 1;
+  }
+
+  private chain([ax, ay]: [number, number], [bx, by]: [number, number], colourA: string, colourB: string, taut: boolean): void {
+    const g = this.g;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const length = Math.hypot(dx, dy);
+    // Slack hangs: the further from the end of the chain, the deeper the sag.
+    const reach = (TUNING.cuffReach + 1) * T;
+    const sag = taut ? 0 : Math.min(14, Math.max(0, reach - length) / 3);
+    const cx = ax + dx / 2;
+    const cy = ay + dy / 2 + 2 * sag;
+    const links = Math.max(2, Math.ceil(length / 4));
+    const flash = taut && this.frame % 8 < 4;
+    for (let i = 1; i < links; i++) {
+      const t = i / links;
+      const x = Math.floor((1 - t) * (1 - t) * ax + 2 * t * (1 - t) * cx + t * t * bx);
+      const y = Math.floor((1 - t) * (1 - t) * ay + 2 * t * (1 - t) * cy + t * t * by);
+      g.fillStyle = '#101020';
+      g.fillRect(x, y + 2, 2, 1);
+      g.fillStyle = flash ? '#ffffff' : i < links / 2 ? colourA : colourB;
+      g.fillRect(x, y, 2, 2);
+    }
   }
 
   private drawParticles(dt: number): void {
@@ -894,7 +998,6 @@ export class Renderer {
     g.imageSmoothingEnabled = false;
     g.drawImage(this.background, ORIGIN_X, ORIGIN_Y - T);
     this.drawWindow(20, 12, SCREEN_W - 40, 216, PANEL_EDGE);
-    drawTextCentred(g, 'BOOMYARD', SCREEN_W / 2, 19, GOLD);
 
     const blink = this.frame % 40 < 32;
     const cursor = (y: number): void => {
@@ -902,6 +1005,11 @@ export class Renderer {
       g.fillStyle = '#ffffff';
       for (let r = 0; r < 4; r++) g.fillRect(30 + r, y + r, 1, 7 - r * 2);
     };
+    if (menu.page === 'mutators') {
+      this.drawMutators(menu, blink, cursor);
+      return;
+    }
+    drawTextCentred(g, 'BOOMYARD', SCREEN_W / 2, 19, GOLD);
 
     const pitch = 24;
     const top = 33;
@@ -944,16 +1052,58 @@ export class Renderer {
     const modeAt = MODES.indexOf(menu.mode);
     const rowsY = top + SEATS * pitch + 2;
     choice(ROW_MODE, rowsY, 'MODE', MODE_LABELS[menu.mode], 100, modeAt > 0, modeAt < MODES.length - 1);
-    choice(ROW_TEAMS, rowsY + 12, 'TEAMS', TEAM_SETS[menu.teams]!.label, 106, menu.teams > 0, menu.teams < TEAM_SETS.length - 1, flag);
+    choice(ROW_TEAMS, rowsY + 12, 'TEAMS', TEAM_SETS[menu.teams]!.label, 106, menu.teams > 0, menu.teams < TEAM_SETS.length - 1);
     choice(ROW_LEVEL, rowsY + 24, 'CPU LEVEL', String(menu.cpuLevel), 166, menu.cpuLevel > MIN_LEVEL, menu.cpuLevel < MAX_LEVEL);
     choice(ROW_ROUNDS, rowsY + 36, flag ? 'CAPTURES TO WIN' : 'ROUNDS TO WIN', String(menu.roundsToWin), 166, menu.roundsToWin > MIN_ROUNDS, menu.roundsToWin < MAX_ROUNDS);
+    // The mutators row opens a page of its own.
+    const mutY = rowsY + 48;
+    if (menu.cursor === ROW_MUTATORS && blink) cursor(mutY);
+    drawText(g, 'MUTATORS', choiceX[0]!, mutY, menu.cursor === ROW_MUTATORS ? '#ffffff' : PALE);
+    const summary = mutatorsLabel(menu);
+    drawText(g, summary, 128, mutY, menu.mutators.cuffMode ? GOLD : '#ffffff');
+    drawText(g, '>', 132 + textWidth(summary), mutY, PALE);
 
-    const startY = rowsY + 50;
+    const startY = rowsY + 62;
     if (menu.cursor === ROW_START && blink) cursor(startY);
     if (canStart(menu)) drawText(g, 'START', choiceX[0]!, startY, menu.cursor === ROW_START ? GOLD : PALE);
-    else drawText(g, flag ? 'NEEDS TWO TEAMS' : 'NEEDS TWO TO PLAY', choiceX[0]!, startY, RED);
+    else drawText(g, flag || menu.teams > 0 ? 'NEEDS TWO TEAMS' : 'NEEDS TWO TO PLAY', choiceX[0]!, startY, RED);
 
-    drawTextCentred(g, 'FIRST BUTTON OR ENTER STARTS', SCREEN_W / 2, 198, DIM);
-    drawTextCentred(g, 'BUTTONS: BOMB MITT REMOTE STOP', SCREEN_W / 2, 209, DIM);
+    drawTextCentred(g, 'FIRST BUTTON OR ENTER STARTS', SCREEN_W / 2, 207, DIM);
+    drawTextCentred(g, 'BUTTONS: BOMB MITT REMOTE STOP', SCREEN_W / 2, 217, DIM);
+  }
+
+  /** The mutators page of the join screen: each mutator, switched off or on, with a word on what it does. */
+  private drawMutators(menu: Menu, blink: boolean, cursor: (y: number) => void): void {
+    const g = this.g;
+    drawTextCentred(g, 'MUTATORS', SCREEN_W / 2, 19, GOLD);
+    const rows: { row: number; label: string; on: boolean; about: string[] }[] = [
+      {
+        row: MUT_CUFFS,
+        label: 'CUFF MODE',
+        on: menu.mutators.cuffMode,
+        about: ['TEAM-MATES CHAINED TOGETHER,', 'FIVE TILES APART AT MOST, ALL', 'MATCH. FOR CAPTURE THE FLAG', 'AND TEAM BATTLES.'],
+      },
+      {
+        row: MUT_EVENTS,
+        label: 'RANDOM EVENTS',
+        on: menu.mutators.randomEvents,
+        about: ['NOW AND THEN A MATCH BRINGS A', 'SURPRISE. SO FAR THERE IS ONE:', 'CUFF MODE, IN 2 OF 100 CAPTURE', 'THE FLAG MATCHES WITH TEAMS.'],
+      },
+    ];
+    let y = 40;
+    for (const r of rows) {
+      const here = menu.mutCursor === r.row;
+      if (here && blink) cursor(y);
+      drawText(g, r.label, 42, y, here ? '#ffffff' : PALE);
+      drawText(g, '<', 172, y, r.on ? PALE : PANEL_EDGE);
+      drawText(g, r.on ? 'ON' : 'OFF', 182, y, r.on ? GOLD : '#ffffff');
+      drawText(g, '>', r.on ? 198 : 204, y, r.on ? PANEL_EDGE : PALE);
+      r.about.forEach((line, n) => drawText(g, line, 42, y + 13 + n * 10, DIM));
+      y += 64;
+    }
+    if (menu.mutCursor === MUT_BACK && blink) cursor(y);
+    drawText(g, 'BACK', 42, y, menu.mutCursor === MUT_BACK ? GOLD : PALE);
+    drawTextCentred(g, 'LEFT OR RIGHT: OFF OR ON', SCREEN_W / 2, 207, DIM);
+    drawTextCentred(g, 'THE BUTTON ON BACK RETURNS', SCREEN_W / 2, 217, DIM);
   }
 }

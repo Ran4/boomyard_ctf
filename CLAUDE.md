@@ -22,8 +22,8 @@ make sound   generate missing sound effects and music
 
 - `src/sim/world.ts` - the game itself: pure, integer-only, 60 ticks a second, seeded, no DOM.
 - `src/sim/ai.ts` - the CPU players: they read the world and return the same input a human gives.
-- `src/menu.ts`, `src/match.ts`, `src/controls.ts` - join screen, match score, who plays with
-  which keys or gamepad. Pure, tested in node.
+- `src/menu.ts`, `src/match.ts`, `src/controls.ts` - join screen (and its mutators page),
+  match score and random events, who plays with which keys or gamepad. Pure, tested in node.
 - `src/render/` - draws the game, the title and the join screen; `src/input.ts` reads keyboards
   and gamepads; `src/audio.ts` plays the tick's events as sound; `src/main.ts` ties it together.
 - `src/config.ts` - every gameplay number, and the CPU players' knobs.
@@ -61,7 +61,9 @@ make sound   generate missing sound effects and music
   sound means a new event (or a cue in `main.ts`), never a rule in the simulation. Nobody
   can check a generated sound but the owner, by ear: say so when one is added or changed.
 - **Two modes**, battle and capture the flag (`World.mode`). A team is named by its lowest
-  seat, which is also its colour; in a battle every seat is its own team.
+  seat, which is also its colour; a battle is everyone alone unless teams are chosen (a team
+  battle). Mutators (cuff mode) and random events are per match (`src/match.ts`); the
+  simulation only sees `RoundSetup.cuffMode`.
 
 ## Checking work
 
@@ -69,4 +71,5 @@ Run `make test` and `make check`, then `make smoke` and look at the screenshots.
 `make run` to verify: it opens a browser window on the owner's screen. `?seats=hcco` in the
 URL skips the title and the join screen (h human, c CPU, o off), `&rounds=2` sets rounds to
 win, `&level=4` the CPU level, `&mode=ctf&teams=0101` capture the flag and who is with
-whom, and `?seed=7` fixes the arena.
+whom, `&cuffs=1` the cuff mode mutator, `&event=cuffs` the cuff mode random event for
+certain, `&events=0` no random events, and `?seed=7` fixes the arena.

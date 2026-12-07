@@ -2,8 +2,8 @@ import { createAudio } from './audio.ts';
 import { SEATS, TICK_HZ, TUNING } from './config.ts';
 import { assignControls, controlsLabel } from './controls.ts';
 import { createControls } from './input.ts';
-import { createMatch, recordRound } from './match.ts';
-import type { Match } from './match.ts';
+import { DEFAULT_MUTATORS, createMatch, isCuffMode, recordRound } from './match.ts';
+import type { Match, Mutators } from './match.ts';
 import { createMenu, pressMenu, teamGroups } from './menu.ts';
 import { RESULT_KEY_SECONDS, Renderer } from './render/renderer.ts';
 import { loadSprites } from './render/sprites.ts';
@@ -28,7 +28,9 @@ async function boot(): Promise<void> {
   // `?seed=123` replays one particular arena; otherwise every round is different.
   // `?seats=hcco` skips the title and the join screen: one letter a seat, h human, c CPU,
   // o off. With it: `&rounds=2` the rounds to win, `&level=4` the CPU level, `&mode=ctf`
-  // capture the flag, and `&teams=0101` who is with whom (a group number a seat).
+  // capture the flag, `&teams=0101` who is with whom (a group number a seat), `&cuffs=1`
+  // the cuff mode mutator, `&events=0` no random events, and `&event=cuffs` the cuff mode
+  // random event for certain (where it can happen at all).
   const params = new URLSearchParams(location.search);
   const seedParam = params.get('seed');
   const newSeed = (): number => (seedParam !== null ? Number(seedParam) >>> 0 : (Math.random() * 2 ** 32) >>> 0);
@@ -44,7 +46,7 @@ async function boot(): Promise<void> {
 
   const startRound = (): void => {
     const seed = newSeed();
-    world = createWorld(seed, match.seats, { mode: match.mode, teams: match.teams });
+    world = createWorld(seed, match.seats, { mode: match.mode, teams: match.teams, cuffMode: isCuffMode(match) });
     cpus = world.players.filter((p) => p.cpu).map((p) => createCpu(seed, p.id, match.cpuLevel));
     renderer.reset();
     controls.clearPresses();
@@ -58,8 +60,10 @@ async function boot(): Promise<void> {
     cpuLevel: number,
     mode: GameMode = 'battle',
     teams: readonly number[] = [0, 1, 2, 3],
+    mutators: Readonly<Mutators> = DEFAULT_MUTATORS,
+    roll: number = Math.random() * 100,
   ): void => {
-    match = createMatch(seats, roundsToWin, cpuLevel, mode, teams);
+    match = createMatch(seats, roundsToWin, cpuLevel, mode, teams, mutators, roll);
     screen = 'round';
     startRound();
   };
@@ -72,7 +76,9 @@ async function boot(): Promise<void> {
     const teams = Array.from({ length: SEATS }, (_, n) => Number(teamsParam[n] ?? n) || 0);
     if (seats.filter((s) => s !== 'off').length >= 2) {
       const mode: GameMode = params.get('mode') === 'ctf' ? 'ctf' : 'battle';
-      startMatch(seats, Number(params.get('rounds')) || menu.roundsToWin, Number(params.get('level')) || menu.cpuLevel, mode, teams);
+      const mutators: Mutators = { cuffMode: params.get('cuffs') === '1', randomEvents: params.get('events') !== '0' };
+      const roll = params.get('event') === 'cuffs' ? 0 : Math.random() * 100;
+      startMatch(seats, Number(params.get('rounds')) || menu.roundsToWin, Number(params.get('level')) || menu.cpuLevel, mode, teams, mutators, roll);
     }
   }
 
@@ -110,7 +116,7 @@ async function boot(): Promise<void> {
       for (const press of controls.takeMenu()) {
         if (pressMenu(menu, press)) {
           audio.play('menuStart');
-          startMatch(menu.seats, menu.roundsToWin, menu.cpuLevel, menu.mode, teamGroups(menu));
+          startMatch(menu.seats, menu.roundsToWin, menu.cpuLevel, menu.mode, teamGroups(menu), menu.mutators);
           break;
         }
         audio.play(press === 'up' || press === 'down' ? 'menuMove' : 'menuPick');
@@ -132,8 +138,10 @@ async function boot(): Promise<void> {
         step(world, inputs);
         renderer.handleEvents(world);
         audio.playEvents(world.events);
-        // "READY" as the round opens, "GO!" as the word comes up.
+        // "READY" as the round opens, "GO!" as the word comes up. Cuff mode, first shown
+        // over "READY" as the match opens, clinks.
         if (world.tick === 1) audio.play('ready');
+        if (world.tick === 1 && match.rounds === 0 && isCuffMode(match)) audio.play('cuffs');
         if (world.tick === TUNING.roundStartTicks - 31) audio.play('go');
         for (const e of world.events) {
           if (e.type !== 'roundOver') continue;

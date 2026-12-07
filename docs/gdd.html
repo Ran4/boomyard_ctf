@@ -92,6 +92,7 @@
   <a href="#pickups">Pickups</a>
   <a href="#kick">Kick and punch</a>
   <a href="#jinx">The jinx</a>
+  <a href="#cuffs">The cuffs</a>
   <a href="#ko">Knock-out, clock, score</a>
   <a href="#ctf">Capture the flag</a>
   <a href="#cpu">CPU players</a>
@@ -122,9 +123,12 @@
   <p>Boomyard (working title) is a grid-bomber arena game in 16-bit console style: a bear cub,
   a duck, a fox and a raccoon in ponchos lay firework bombs in a walled garden. Two to four players, human or CPU, share one
   screen. You burn crates to find pickups and grow stronger. In a <b>battle</b> you knock the
-  others out, and the last one standing takes the round. In <b>capture the flag</b>, the mode
+  others out, and the last one standing takes the round - or, in a team battle, the last team
+  standing. In <b>capture the flag</b>, the mode
   the whole thing was heading for, teams blast a flag across the arena and out through their
-  own corner. Either way, the first to win enough rounds takes the match.</p>
+  own corner. Either way, the first to win enough rounds takes the match. <b>Mutators</b> on
+  the join screen change the rules for a whole match; so far there is cuff mode, which chains
+  team-mates together.</p>
   <div class="facts">
     <div><b>Players</b>2 to 4 on one machine: two on the keyboard, the rest on gamepads; empty seats can be CPUs.</div>
     <div><b>A round</b>Two minutes on the clock at most. Rounds between CPUs average a minute and a half.</div>
@@ -158,6 +162,9 @@
     <div><b>HURRY!, from 1:00</b><small>The outer two rings fill with wall blocks. CPUs go looking for a fight.</small></div>
     <div><b>Time up, 0:00</b><small>Everyone still standing is knocked out. Nobody wins.</small></div>
   </div>
+  <p><b>A team battle</b> is a battle with teams chosen on the join screen. The teams start
+  together in a corner each, as in capture the flag, the arena closes in as in any battle,
+  and the last team standing takes the round. Your own team's bombs hurt you.</p>
   <p>The round ends 2.2 s after the knock-out that leaves one player (or none): a moment
   after that player's angel has gone. That one player wins it; a knock-out during those
   2.2 s still counts, so the survivor can lose the
@@ -347,7 +354,7 @@
 
 <section id="pickups">
   <h2>Pickups <span class="chip built">built</span></h2>
-  <p>Eight kinds, hidden under crates. You collect one the tick your centre enters its tile,
+  <p>Nine kinds, hidden under crates. You collect one the tick your centre enters its tile,
   with a burst of sparks; no label, since you can see what it was. A pickup left lying can be burned by a blast.</p>
   <div class="scroll"><table>
     <tr><th></th><th>Pickup</th><th>What it does</th><th class="n">Per round</th><th>From</th></tr>
@@ -359,8 +366,9 @@
     <tr><td><span class="icon" style="--i:5"></span></td><td><b>Remote</b></td><td>Your bombs have no fuse (and are red). Button 3 sets off the oldest, at once, one per press. Another blast still sets them off. If you are knocked out, each goes off by itself 148 ticks later.</td><td class="n">1</td><td><span class="src measured">measured</span></td></tr>
     <tr><td><span class="icon" style="--i:6"></span></td><td><b>Shield</b></td><td>The blast that would knock you out uses it up instead, and nothing hurts you for 2 s while you blink. No help against a wall block or time up. Each one collected is one blast survived.</td><td class="n">2</td><td><span class="src mine">mine</span></td></tr>
     <tr><td><span class="icon" style="--i:7"></span></td><td><b>Jinx</b></td><td>A random handicap for 17 s. See below.</td><td class="n">3</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td><span class="icon" style="--i:8"></span></td><td><b>Cuffs</b></td><td>A chain closes between you and the nearest rival for 10 s: neither can get more than 5 tiles from the other. See below.</td><td class="n">2</td><td><span class="src owner">owner</span> 5 tiles <span class="src mine">mine</span> the rest</td></tr>
   </table></div>
-  <p>37 pickups a round, under 113 crates: about one crate in three pays. How many of each
+  <p>39 pickups a round, under 113 crates: about one crate in three pays. How many of each
   there are is this game's own choice and the main balance lever.</p>
   <p class="note">Two pickups were built and then removed at the owner's wish: Ghost (walk
   through crates) and Pierce (a blast that goes through crates). In the one round that was
@@ -476,6 +484,57 @@
   lays bombs. A "reversed directions" handicap of this game's own was built and removed.</p>
 </section>
 
+<section id="cuffs">
+  <h2>The cuffs <span class="chip built">built</span></h2>
+  <p>A pickup that chains you to someone who wants you dead. Walk on to it and a chain clinks
+  shut between you and the nearest rival standing, for 10 seconds.</p>
+  <div class="figs">
+    <figure><img class="shot" src="img/cuffs.png" width="256" height="240" alt="Two chained pairs: the red bear pulls the chain to the pink fox straight, five tiles apart; the blue duck and the raccoon have chain to spare, and it sags.">
+      <figcaption>Top: the bear has walked as far from the fox as the chain allows, and pulls it
+      straight. Below: the duck and the raccoon have chain to spare, and it hangs.</figcaption></figure>
+    <figure><img class="shot" src="img/cuffs-angels.png" width="256" height="240" alt="The duck and the raccoon knocked out in the same blast, their angels rising with the chain still between them.">
+      <figcaption>Knocked out together: the angels rise still linked.</figcaption></figure>
+  </div>
+  <ul>
+    <li><b>The nearest rival:</b> the closest player standing who is not on your team (the
+    lower seat if two are as near). With nobody to chain, nothing happens.</li>
+    <li><b>Five tiles.</b> Neither of you can step on to a tile more than 5 tiles from the
+    other's tile, on either axis. The chain stops you in the middle of your tile, as a crate
+    would, and passes over pillars, crates and bombs. Apart when it closes, you can only come
+    closer.</li>
+    <li><b>Up against the end</b>, the chain is pulled straight, flashes white and clanks,
+    and whoever is straining at it sweats. With chain to spare it sags.</li>
+    <li><b>It comes off</b> after 10 s (it blinks for the last two, and unlocks with a click), or
+    when either of you is knocked out. Out together, your angels rise still linked.</li>
+    <li>Cuffs again on the same rival start the 10 s again. Cuffs on someone else add a
+    second chain. They do not come back into the arena when you are knocked out.</li>
+    <li>Links are 2 x 2 pixels, the first half in your colour and the rest in the other's.</li>
+  </ul>
+  <h3>Cuff mode</h3>
+  <div class="figs">
+    <figure><img class="shot" src="img/cuff-mode.png" width="256" height="240" alt="READY, and above it RANDOM EVENT: CUFF MODE! Each team's two players stand side by side in their corner.">
+      <figcaption>A capture-the-flag match that turned out to be in cuff mode, as it opens.</figcaption></figure>
+    <figure><img class="shot" src="img/mutators.png" width="256" height="240" alt="The mutators page: CUFF MODE off, RANDOM EVENTS on, BACK.">
+      <figcaption>The mutators page of the join screen.</figcaption></figure>
+  </div>
+  <ul>
+    <li><b>Each team's players are chained together for the whole match</b>, by the same
+    5-tile rule: two of them to each other, three of them the first to the second and the
+    second to the third. In capture the flag and in a team battle.</li>
+    <li>The chain stays on. While one of a pair is knocked out it holds nobody; back near
+    the corner (capture the flag), the other can only come closer.</li>
+    <li><b>By choice:</b> the CUFF MODE mutator on the join screen.</li>
+    <li><b>By chance:</b> with RANDOM EVENTS on (as it is to begin with), a capture-the-flag
+    match with at least one team of two is in cuff mode 2 times in 100. "RANDOM EVENT: CUFF
+    MODE!" stands over READY as the match opens. It is the only random event so far.</li>
+  </ul>
+  <p class="note">The cuffs were suggestion 28 of the hundred in
+  <code>features/100_suggestions.html</code>, built with the owner's change of 4 tiles to 5.
+  Cuff mode, its 2 %, the mutators and random events are the owner's; two cuffs a round, 10
+  s, the chain's look and sounds are mine. The three new sounds (a clink, a clank, an unlock)
+  have not been heard by anyone yet.</p>
+</section>
+
 <section id="ko">
   <h2>Knock-out, clock and score <span class="chip built">built</span></h2>
   <h3>Knocked out</h3>
@@ -539,7 +598,9 @@
     looking for a fight, so careful players do not just wait for time up.</li>
   </ol>
   <p>CPUs do not punch or use the stop button, and never pick up a jinx on purpose. (They
-  will burn one that is in the way.)</p>
+  will burn one that is in the way.) <b>Chained</b>, a CPU searches only the tiles the chain
+  lets it step on, reckoned from where its partner stands now; when the partner pulls the
+  other way and the next step is no longer allowed, it thinks again at once.</p>
   <p><b>In capture the flag</b> a bomb is also worth what it does to the flag: a lot for
   sending it out through the team's own goal, something for every tile nearer the team's
   corner, and as much against for every tile further away or for someone else's goal. So
@@ -573,16 +634,21 @@
   <div class="figs">
     <figure><img class="shot" src="img/title.png" width="256" height="240" alt="The title screen: the BOOMYARD logo over the garden, a red bear cub, a blue duck, a yellow fox and a green raccoon with bombs between them, PRESS ANY BUTTON.">
       <figcaption>The title screen. Any key or button goes on - and is what lets the browser play sound.</figcaption></figure>
-    <figure><img class="shot" src="img/join.png" width="256" height="240" alt="The join screen: four seat rows, then MODE: CAPTURE THE FLAG, TEAMS: 1+3 V 2+4, CPU LEVEL, CAPTURES TO WIN, START.">
+    <figure><img class="shot" src="img/join.png" width="256" height="240" alt="The join screen: four seat rows, then MODE: CAPTURE THE FLAG, TEAMS: 1+3 V 2+4, CPU LEVEL, CAPTURES TO WIN, MUTATORS: RANDOM EVENTS, START.">
       <figcaption>The join screen, which is also the menu. Here set to capture the flag.</figcaption></figure>
+    <figure><img class="shot" src="img/mutators.png" width="256" height="240" alt="The mutators page: CUFF MODE off, RANDOM EVENTS on, BACK.">
+      <figcaption>Its mutators page.</figcaption></figure>
   </div>
   <h3>Join screen</h3>
   <ul>
     <li>Four seat rows: OFF, PLAYER or CPU. Under a PLAYER it says what they hold.</li>
-    <li>Then MODE (battle or capture the flag), TEAMS, CPU LEVEL, ROUNDS TO WIN and START.
-    The teams row is there only for capture the flag, where the last row reads CAPTURES TO WIN.</li>
+    <li>Then MODE (battle or capture the flag), TEAMS, CPU LEVEL, ROUNDS TO WIN, MUTATORS and
+    START. In capture the flag the rounds row reads CAPTURES TO WIN.</li>
     <li><b>Teams</b> is one of eight sets: everyone alone, the three ways of two against two,
-    and the four ways of three against one. A seat's plate takes its team's colour.</li>
+    and the four ways of three against one. A seat's plate takes its team's colour. In a
+    battle, anything but everyone alone makes it a team battle.</li>
+    <li><b>Mutators</b> says what is on (CUFF MODE, RANDOM EVENTS or NONE); right or the
+    button opens its page, where left and right switch each one off or on and BACK returns.</li>
     <li><b>One cursor</b>, moved by every keyboard set and gamepad. Up and down go round
     from the last row to the first; left and right change the row and stop at either end.</li>
     <li>The first button, Enter, or Start on a gamepad begins the match from any row.
@@ -597,7 +663,8 @@
     for the last ten seconds and blinks while the arena closes and in sudden death.</li>
     <li><b>"YOU"</b> over a lone human for the first four seconds, or "P1" to "P4" when
     there are several.</li>
-    <li><b>Words on the arena:</b> READY, GO!, HURRY!, TIME UP! and SUDDEN DEATH!; and a
+    <li><b>Words on the arena:</b> READY, GO!, HURRY!, TIME UP! and SUDDEN DEATH!; CUFF MODE!
+    over READY as a match in cuff mode opens (with RANDOM EVENT: over it, if it came by chance); and a
     small label when someone uses a shield or catches a jinx (naming which).</li>
     <li><b>Result window</b> after each round: who won (or "RED SCORES!" after a capture), a
     face and a score for each team, "FIRST TO n". "PRESS ANY KEY" appears after two seconds;
@@ -646,7 +713,7 @@
 
 <section id="sound">
   <h2>Sound <span class="chip built">built</span></h2>
-  <p>27 effects and two tunes, generated with ElevenLabs (its sound-effects and music
+  <p>30 effects and two tunes, generated with ElevenLabs (its sound-effects and music
   endpoints) by <code>tools/gen_sound.py</code>, trimmed, levelled and shrunk to small mono
   MP3s with ffmpeg, and inlined in the page like the art. They are played with WebAudio
   once a key or button has been pressed - a browser allows no sound before that, which is
@@ -655,7 +722,8 @@
     <li><b>Every effect is an event the simulation already announces</b>, so sound added no
     rules: bomb laid, blast, crate gone, pickup, jinx, kick, punch (quieter for a miss),
     bounce, remote, shield, HURRY!, wall block, time up, sudden death, flag jump, flag
-    landing, capture, coming back, knock-out. A strong crate losing its iron borrows the
+    landing, capture, coming back, knock-out, a chain closing (a clink), pulled taut (a clank)
+    and coming off (an unlock). Cuff mode clinks as the match opens. A strong crate losing its iron borrows the
     wall block's thud. The game adds READY and GO!, a jingle for a
     round won, a draw and a match won, and three small sounds for the join screen.</li>
     <li><b>Music:</b> one tune for the title and join screen (16 bars, 32 s), one for a round
@@ -665,7 +733,7 @@
     for the result jingle.</li>
     <li><b>Many of one thing at once is one sound:</b> ten blasts in the same instant are
     one bang.</li>
-    <li><b>Size:</b> effects 127 kB, music 422 kB; with them the page is 818 kB. The budget
+    <li><b>Size:</b> effects 133 kB, music 422 kB; with them the page is 832 kB. The budget
     was 200 and 600.</li>
     <li><kbd>M</kbd> mutes. The setting is not remembered between visits (S8).</li>
   </ul>
@@ -906,7 +974,7 @@
     jinx and where scattered pickups land. Each CPU has its own generator, seeded from the
     round's. <code>?seed=7</code> in the address replays one arena.</li>
     <li><b>One file.</b> The build inlines the script, the sprite sheets and the sound into
-    <code>out/index.html</code>, 818 kB (about 100 kB of it is everything but the sound). It makes
+    <code>out/index.html</code>, 832 kB (about 100 kB of it is everything but the sound). It makes
     no network request when it runs.</li>
     <li><b>Checks.</b> <code>make test</code>: 90 tests of the rules, capture the flag, the
     join screen and the CPUs, several hundred CPU rounds among them, in under half a minute.
@@ -956,7 +1024,9 @@
     <tr><td>Crates at the start</td><td class="n">80 % of free tiles</td><td><span class="src mine">mine</span></td></tr>
     <tr><td>Capture the flag: extra pillars</td><td class="n">0 to 10 a round, 2 rows and columns clear of the wall</td><td><span class="src owner">owner</span></td></tr>
     <tr><td>Capture the flag: strong crates</td><td class="n">0 to 20 a round; 5 rounds in 100, 21 to all; 2 blasts each</td><td><span class="src owner">owner</span></td></tr>
-    <tr><td>Pickups a round</td><td class="n">10 / 10 / 6 / 3 / 2 / 1 / 2 / 3</td><td><span class="src mine">mine</span> in the order of the table above</td></tr>
+    <tr><td>Pickups a round</td><td class="n">10 / 10 / 6 / 3 / 2 / 1 / 2 / 3 / 2</td><td><span class="src mine">mine</span> in the order of the table above</td></tr>
+    <tr><td>Cuffs: how far apart, how long</td><td class="n">5 tiles, 600 ticks</td><td><span class="src owner">owner</span> the 10 s are mine</td></tr>
+    <tr><td>Cuff mode as a random event</td><td class="n">2 matches in 100</td><td><span class="src owner">owner</span> capture the flag with a team of two</td></tr>
     <tr><td>Rounds to win a match</td><td class="n">1 to 9, starts on 3</td><td><span class="src mine">mine</span></td></tr>
     <tr><td>CPU level</td><td class="n">1 to 4, starts on 2</td><td><span class="src owner">owner</span> what each level does is mine</td></tr>
   </table></div>

@@ -30,8 +30,8 @@ const ownWall = (i: number): boolean => {
 };
 
 /** A capture-the-flag world past its start delay, with the crates (strong ones too), the extra pillars and the pickups removed. */
-function ctfWorld(seats: SeatKind[] = DUEL, teams?: number[]): World {
-  const w = createWorld(1, seats, { mode: 'ctf', teams });
+function ctfWorld(seats: SeatKind[] = DUEL, teams?: number[], cuffMode = false): World {
+  const w = createWorld(1, seats, { mode: 'ctf', teams, cuffMode });
   w.tick = TUNING.roundStartTicks;
   for (let i = 0; i < w.tiles.length; i++) {
     if (w.tiles[i] === CRATE || (w.tiles[i] === WALL && !ownWall(i))) w.tiles[i] = FLOOR;
@@ -617,4 +617,21 @@ test('ctf: a blast records which way it is travelling, for a flag that lands in 
   assert.ok(w.flameDirs.every((d) => d === 0));
   assert.equal(S, TUNING.baseSpeed);
   assert.deepEqual(NO_INPUT.dirs, []);
+});
+
+test('ctf: cuff mode - out, a team-mate holds nobody; back near the corner, the chain holds again', () => {
+  const w = ctfWorld(FOUR, [0, 0, 2, 2], true);
+  const [p, q] = w.players as [World['players'][0], World['players'][0]];
+  assert.equal(w.cuffs.length, 2);
+  q.alive = false;
+  q.respawnIn = 300;
+  for (let n = 0; n < 200 && tileOf(p.x) < 10; n++) step(w, [hold(RIGHT)]);
+  assert.equal(tileOf(p.x), 10, 'free to go while the partner is out');
+  for (let n = 0; n < 300 && !q.alive; n++) step(w, []);
+  assert.ok(q.alive, 'back');
+  assert.ok(tileOf(q.x) <= 4, 'near the corner');
+  run(w, 40, hold(RIGHT));
+  assert.equal(p.x, centre(10), 'now the chain holds: no further away');
+  run(w, 20, hold(LEFT));
+  assert.ok(tileOf(p.x) < 10, 'closer is fine');
 });

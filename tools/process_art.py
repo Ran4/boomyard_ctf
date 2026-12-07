@@ -19,7 +19,7 @@ Sheets written (all lossless PNG, cells left to right):
   flames.png  16x16: rows = blast thickness 0..4, columns = connection mask 0..15
   hero.png    32x28: rows = front, back, side; columns = left foot, standing, right foot.
               The raccoon; hero_duck.png, hero_fox.png and hero_bear.png are the others
-  items.png   16x16: the eight pickups, in POWERUPS order
+  items.png   16x16: the nine pickups, in POWERUPS order
   angel.png   48x36: wings and halo for a knocked-out player, wings up and wings down
   flag.png    24x28: the capture-the-flag flag, four frames of it fluttering
   logo.png    the title, as one picture, at twice its drawn size
@@ -49,10 +49,12 @@ FLAG_CELL = (24, 28)
 FLAG_POLE_X = 4
 
 # Order of the icons on the generated sheet (two rows of five) = POWERUPS order in config.ts.
-ITEM_ORDER = ["bomb", "fire", "speed", "kick", "mitt", "remote", "shield", "jinx"]
+ITEM_ORDER = ["bomb", "fire", "speed", "kick", "mitt", "remote", "shield", "jinx", "cuffs"]
 # The icons as drawn on the raw sheet, in reading order. The drill ("pierce") and the ghost
 # are drawn but no longer in the game.
 RAW_ITEMS = ["bomb", "fire", "speed", "kick", "mitt", "remote", "pierce", "shield", "ghost", "jinx"]
+# Pickups added later, each drawn on a raw image of its own (art/raw/<name>.png).
+LONE_ITEMS = ["cuffs"]
 
 
 # --------------------------------------------------------------------------- loading
@@ -437,20 +439,31 @@ def items() -> None:
     cells = []
     boxes = rows[0] + rows[1]
     pitch = shared_pitch([a[y0:y1, x0:x1] for x0, y0, x1, y1 in boxes], 6, 30)
+    found = {}
     for (x0, y0, x1, y1), name in zip(boxes, RAW_ITEMS):
-        if name not in ITEM_ORDER:
-            continue
-        sprite, _ = recover(a[y0:y1, x0:x1], 6, 30, pitch)
-        h, w = sprite.shape[:2]
-        note = ""
-        if w > 14 or h > 14:
-            k = min(14 / w, 14 / h)
-            sprite = shrink(sprite, max(1, round(w * k)), max(1, round(h * k)))
-            note = f" -> {sprite.shape[1]}x{sprite.shape[0]}"
-        print(f"  {name}: pitch {pitch:.2f} px, {w}x{h}{note}")
-        sprite = reduce_palette([sprite], 8)[0]
-        cells.append(item_panel(sprite))
+        if name in ITEM_ORDER:
+            found[name] = icon(a[y0:y1, x0:x1], name, pitch)
+    for name in LONE_ITEMS:
+        lone = load(name)
+        x0, y0, x1, y1 = max(blobs(lone[..., 3] > 0, grow=14), key=lambda b: (b[2] - b[0]) * (b[3] - b[1]))
+        crop = lone[y0:y1, x0:x1]
+        found[name] = icon(crop, name, shared_pitch([crop], 6, 30))
+    for name in ITEM_ORDER:
+        cells.append(item_panel(found[name]))
     save(sheet([cells]), "items", (TILE, TILE))
+
+
+def icon(crop: np.ndarray, name: str, pitch: float) -> np.ndarray:
+    """One pickup's icon at its true size, at most 14 x 14, in a small palette."""
+    sprite, _ = recover(crop, 6, 30, pitch)
+    h, w = sprite.shape[:2]
+    note = ""
+    if w > 14 or h > 14:
+        k = min(14 / w, 14 / h)
+        sprite = shrink(sprite, max(1, round(w * k)), max(1, round(h * k)))
+        note = f" -> {sprite.shape[1]}x{sprite.shape[0]}"
+    print(f"  {name}: pitch {pitch:.2f} px, {w}x{h}{note}")
+    return reduce_palette([sprite], 8)[0]
 
 
 def item_panel(icon: np.ndarray) -> np.ndarray:

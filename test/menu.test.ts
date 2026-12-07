@@ -2,22 +2,27 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { assignControls, controlsLabel } from '../src/controls.ts';
-import { createMatch, recordRound } from '../src/match.ts';
-import { CPU_LEVELS, CPU_LEVEL_DEFAULT } from '../src/config.ts';
+import { createMatch, hasTeamOfTwo, isCuffMode, recordRound, rollEvent } from '../src/match.ts';
+import { CPU_LEVELS, CPU_LEVEL_DEFAULT, CUFF_MODE_PERCENT } from '../src/config.ts';
 import {
   MAX_LEVEL,
   MAX_ROUNDS,
   MENU_ROWS,
   MIN_LEVEL,
   MIN_ROUNDS,
+  MUT_BACK,
+  MUT_CUFFS,
+  MUT_EVENTS,
   ROW_LEVEL,
   ROW_MODE,
+  ROW_MUTATORS,
   ROW_ROUNDS,
   ROW_START,
   ROW_TEAMS,
   TEAM_SETS,
   canStart,
   createMenu,
+  mutatorsLabel,
   pressMenu,
   teamGroups,
   teamOfSeat,
@@ -45,17 +50,18 @@ test('join screen: up and down move the one cursor and wrap round', () => {
   assert.equal(menu.cursor, 0, 'down from the last row is the first');
   press(menu, 'up');
   assert.equal(menu.cursor, ROW_START, 'up from the first row is the last');
-  // All the way round. In a battle there is no teams row to stop on.
+  // All the way round, every row once: teams and mutators too.
   const stops: number[] = [];
-  for (let i = 0; i < MENU_ROWS - 1; i++) {
+  for (let i = 0; i < MENU_ROWS; i++) {
     press(menu, 'down');
     stops.push(menu.cursor);
   }
   assert.equal(menu.cursor, ROW_START);
-  assert.ok(!stops.includes(ROW_TEAMS));
+  assert.deepEqual([...stops].sort((a, b) => a - b), Array.from({ length: MENU_ROWS }, (_, n) => n));
+  assert.ok(stops.includes(ROW_TEAMS) && stops.includes(ROW_MUTATORS));
 });
 
-test('join screen: mode is battle or capture the flag, and the teams row is there only for the flag', () => {
+test('join screen: mode is battle or capture the flag, and the teams row is there for both', () => {
   const menu = createMenu();
   assert.equal(menu.mode, 'battle');
   menu.cursor = ROW_MODE;
@@ -75,7 +81,7 @@ test('join screen: mode is battle or capture the flag, and the teams row is ther
   press(menu, 'up', 'up');
   assert.equal(menu.cursor, ROW_MODE);
   press(menu, 'left', 'down');
-  assert.equal(menu.cursor, ROW_LEVEL, 'back in a battle the teams row is skipped again');
+  assert.equal(menu.cursor, ROW_TEAMS, 'in a battle too: teams make it a team battle');
 });
 
 test('join screen: teams - every way of making two sides out of four seats, named by their lowest seat', () => {
@@ -101,9 +107,11 @@ test('join screen: teams - every way of making two sides out of four seats, name
   // With a seat empty the team is named by the lowest seat that is taken.
   menu.seats[0] = 'off';
   assert.deepEqual(teams(), [-1, 1, 2, 1]);
-  // In a battle teams count for nothing.
+  // In a battle they count the same: a team battle.
   menu.mode = 'battle';
-  assert.deepEqual(teamGroups(menu), [0, 1, 2, 3]);
+  assert.deepEqual(teamGroups(menu), [0, 1, 0, 1]);
+  menu.teams = 0;
+  assert.deepEqual(teamGroups(menu), [0, 1, 2, 3], 'everyone alone is the usual battle');
 });
 
 test('join screen: capture the flag needs two teams with someone in them', () => {
@@ -117,7 +125,9 @@ test('join screen: capture the flag needs two teams with someone in them', () =>
   assert.equal(canStart(menu), true);
   menu.mode = 'battle';
   menu.seats = ['human', 'cpu', 'off', 'off'];
-  assert.equal(canStart(menu), true, 'the same two seats are enough for a battle');
+  assert.equal(canStart(menu), false, 'a team battle needs two teams too');
+  menu.teams = 0;
+  assert.equal(canStart(menu), true, 'the same two seats are enough for a battle of everyone alone');
 
   const match = createMatch(menu.seats, 3, 2, 'ctf', [0, 0, 2, 2]);
   assert.equal(match.mode, 'ctf');
@@ -147,7 +157,7 @@ test('join screen: the CPU level starts on 2 and goes from 1 to the strongest th
   const menu = createMenu();
   assert.equal(menu.cpuLevel, 2);
   assert.equal(menu.cpuLevel, CPU_LEVEL_DEFAULT);
-  press(menu, 'up', 'up');
+  press(menu, 'up', 'up', 'up');
   assert.equal(menu.cursor, ROW_LEVEL);
   for (let i = 0; i < 9; i++) press(menu, 'left');
   assert.equal(menu.cpuLevel, MIN_LEVEL);
@@ -164,15 +174,80 @@ test('join screen: the CPU level starts on 2 and goes from 1 to the strongest th
 
 test('join screen: rounds to win goes from 1 to 9', () => {
   const menu = createMenu();
-  press(menu, 'up');
+  press(menu, 'up', 'up');
   assert.equal(menu.cursor, ROW_ROUNDS);
   for (let i = 0; i < 20; i++) press(menu, 'left');
   assert.equal(menu.roundsToWin, MIN_ROUNDS);
   for (let i = 0; i < 20; i++) press(menu, 'right');
   assert.equal(menu.roundsToWin, MAX_ROUNDS);
   // Left and right on START do nothing.
-  press(menu, 'down', 'left', 'right');
+  press(menu, 'down', 'down', 'left', 'right');
+  assert.equal(menu.cursor, ROW_START);
   assert.equal(menu.roundsToWin, MAX_ROUNDS);
+});
+
+test('join screen: the mutators page - cuff mode off and random events on to begin with', () => {
+  const menu = createMenu();
+  assert.deepEqual(menu.mutators, { cuffMode: false, randomEvents: true });
+  assert.equal(mutatorsLabel(menu), 'RANDOM EVENTS');
+  press(menu, 'up');
+  assert.equal(menu.cursor, ROW_MUTATORS);
+  // The button on the mutators row opens the page; it does not start the match.
+  assert.equal(press(menu, 'confirm'), false);
+  assert.equal(menu.page, 'mutators');
+  assert.equal(menu.mutCursor, MUT_CUFFS);
+  press(menu, 'right');
+  assert.equal(menu.mutators.cuffMode, true);
+  press(menu, 'right');
+  assert.equal(menu.mutators.cuffMode, true, 'right is on, and stays on');
+  press(menu, 'left');
+  assert.equal(menu.mutators.cuffMode, false);
+  press(menu, 'confirm');
+  assert.equal(menu.mutators.cuffMode, true, 'the button switches it');
+  press(menu, 'down');
+  assert.equal(menu.mutCursor, MUT_EVENTS);
+  press(menu, 'left');
+  assert.equal(menu.mutators.randomEvents, false);
+  press(menu, 'down');
+  assert.equal(menu.mutCursor, MUT_BACK);
+  assert.equal(press(menu, 'confirm'), false);
+  assert.equal(menu.page, 'join');
+  assert.equal(menu.cursor, ROW_MUTATORS);
+  assert.equal(mutatorsLabel(menu), 'CUFF MODE');
+  menu.mutators.cuffMode = false;
+  assert.equal(mutatorsLabel(menu), 'NONE');
+  // Right on the row opens the page as well; down wraps round it.
+  press(menu, 'right', 'down', 'down', 'down');
+  assert.equal(menu.page, 'mutators');
+  assert.equal(menu.mutCursor, MUT_CUFFS);
+});
+
+test('match: cuff mode by the mutator, or by chance in 2 of 100 capture-the-flag matches with a team of two', () => {
+  const seats: SeatKind[] = ['human', 'cpu', 'cpu', 'cpu'];
+  const pairs = [0, 0, 2, 2];
+  const alone = [0, 1, 2, 3];
+  const on = { cuffMode: false, randomEvents: true };
+  assert.equal(CUFF_MODE_PERCENT, 2);
+  assert.equal(rollEvent('ctf', seats, pairs, on, 0), 'cuffMode');
+  assert.equal(rollEvent('ctf', seats, pairs, on, 1.99), 'cuffMode');
+  assert.equal(rollEvent('ctf', seats, pairs, on, 2), null);
+  assert.equal(rollEvent('ctf', seats, alone, on, 0), null, 'nobody to chain together');
+  assert.equal(rollEvent('battle', seats, pairs, on, 0), null, 'capture the flag only');
+  assert.equal(rollEvent('ctf', seats, pairs, { cuffMode: false, randomEvents: false }, 0), null, 'random events off');
+  assert.equal(rollEvent('ctf', seats, pairs, { cuffMode: true, randomEvents: true }, 0), null, 'cuff mode is on anyway');
+  // A team of two means two of the seats taken: an empty seat does not count.
+  assert.equal(hasTeamOfTwo(['human', 'off', 'cpu', 'cpu'], [0, 0, 2, 3]), false);
+  assert.equal(hasTeamOfTwo(['human', 'cpu', 'cpu', 'off'], [0, 1, 0, 1]), true);
+
+  const lucky = createMatch(seats, 3, 2, 'ctf', pairs, on, 1);
+  assert.equal(lucky.event, 'cuffMode');
+  assert.ok(isCuffMode(lucky));
+  const plain = createMatch(seats, 3, 2, 'ctf', pairs, on, 50);
+  assert.equal(plain.event, null);
+  assert.ok(!isCuffMode(plain));
+  const chosen = createMatch(seats, 3, 2, 'battle', pairs, { cuffMode: true, randomEvents: false });
+  assert.ok(isCuffMode(chosen), 'the mutator: in a team battle too');
+  assert.equal(chosen.event, null);
 });
 
 test('join screen: a match needs two seats taken', () => {

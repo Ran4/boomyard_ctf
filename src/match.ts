@@ -1,16 +1,32 @@
 /** A match: rounds played with the same seats and teams until one side has won enough of them. */
 
-import { CPU_LEVEL_DEFAULT, SEATS } from './config.ts';
+import { CPU_LEVEL_DEFAULT, CUFF_MODE_PERCENT, SEATS } from './config.ts';
 import type { GameMode, SeatKind } from './sim/world.ts';
+
+/** What can come up by chance as a match starts. Only one so far. */
+export type RandomEvent = 'cuffMode';
+
+/** Rules switched on for a whole match on the join screen. */
+export interface Mutators {
+  /** Each team's players chained together, every round. */
+  cuffMode: boolean;
+  /** Let random events happen. */
+  randomEvents: boolean;
+}
+
+export const DEFAULT_MUTATORS: Readonly<Mutators> = { cuffMode: false, randomEvents: true };
 
 export interface Match {
   seats: SeatKind[];
   mode: GameMode;
-  /** A group number per seat: the teams of capture the flag. In a battle everyone is alone. */
+  /** A group number per seat: who is with whom. Everyone alone is the usual battle. */
   teams: number[];
   roundsToWin: number;
   /** How strong the CPU players are, 1 (easiest) upwards. */
   cpuLevel: number;
+  mutators: Mutators;
+  /** The random event this match turned out to have, if any. */
+  event: RandomEvent | null;
   /** Rounds won, by team. A team is named by its lowest seat; in a battle that is the player's own. */
   wins: number[];
   /** Rounds finished so far, draws included. */
@@ -19,15 +35,54 @@ export interface Match {
   champion: number | null;
 }
 
+/** Is some team made of two or more of the seats taken? */
+export function hasTeamOfTwo(seats: readonly SeatKind[], teams: readonly number[]): boolean {
+  const size = new Map<number, number>();
+  seats.forEach((kind, seat) => {
+    if (kind !== 'off') size.set(teams[seat] ?? seat, (size.get(teams[seat] ?? seat) ?? 0) + 1);
+  });
+  return [...size.values()].some((n) => n >= 2);
+}
+
+/**
+ * The random event a match gets. `roll` is a number from 0 up to (not including) 100.
+ * Cuff mode comes up `CUFF_MODE_PERCENT` times in a hundred, in capture the flag with at
+ * least one team of two - unless random events are off, or cuff mode is on anyway.
+ */
+export function rollEvent(mode: GameMode, seats: readonly SeatKind[], teams: readonly number[], mutators: Mutators, roll: number): RandomEvent | null {
+  if (!mutators.randomEvents || mutators.cuffMode || mode !== 'ctf' || !hasTeamOfTwo(seats, teams)) return null;
+  return roll < CUFF_MODE_PERCENT ? 'cuffMode' : null;
+}
+
+/**
+ * @param roll for the random event: a number from 0 up to 100 (the caller's dice; the
+ *   default never brings one)
+ */
 export function createMatch(
   seats: readonly SeatKind[],
   roundsToWin: number,
   cpuLevel: number = CPU_LEVEL_DEFAULT,
   mode: GameMode = 'battle',
   teams: readonly number[] = [0, 1, 2, 3],
+  mutators: Readonly<Mutators> = DEFAULT_MUTATORS,
+  roll = 100,
 ): Match {
-  return { seats: [...seats], mode, teams: [...teams], roundsToWin, cpuLevel, wins: new Array<number>(SEATS).fill(0), rounds: 0, champion: null };
+  return {
+    seats: [...seats],
+    mode,
+    teams: [...teams],
+    roundsToWin,
+    cpuLevel,
+    mutators: { ...mutators },
+    event: rollEvent(mode, seats, teams, mutators, roll),
+    wins: new Array<number>(SEATS).fill(0),
+    rounds: 0,
+    champion: null,
+  };
 }
+
+/** Are the teams chained together this match, by the mutator or by chance? */
+export const isCuffMode = (match: Match): boolean => match.mutators.cuffMode || match.event === 'cuffMode';
 
 /** Count a finished round. A draw (`winner` null) gives nobody a point. */
 export function recordRound(match: Match, winner: number | null): void {

@@ -110,6 +110,16 @@ export const TUNING = {
   jinxTouch: 240,
 
   /**
+   * Cuffs: walk on to them and a chain closes between you and the nearest rival for
+   * `cuffTicks` (10 s, mine). Neither of you can step on to a tile more than `cuffReach`
+   * tiles from the other's tile on either axis (5, the owner's number), unless it is no
+   * further than the tile you stand on: apart when the chain closes, you can only come
+   * closer. In cuff mode a team's players are chained like this for the whole match.
+   */
+  cuffTicks: 600,
+  cuffReach: 5,
+
+  /**
    * A knocked-out player's pickups are scattered over free tiles of the arena, one for
    * each collected. Measured (there they appear over a few frames; here all at once).
    */
@@ -284,6 +294,7 @@ export const POWERUPS = [
   'remote', // set bombs off by hand
   'shield', // survive one blast
   'jinx', // random handicap
+  'cuffs', // chained to the nearest rival for a while
 ] as const;
 
 export type PowerupKind = (typeof POWERUPS)[number];
@@ -298,7 +309,15 @@ export const POWERUP_COUNTS: Record<PowerupKind, number> = {
   remote: 1,
   shield: 2,
   jinx: 3,
+  cuffs: 2,
 };
+
+/**
+ * Random events: the chance, in percent, that a capture-the-flag match with at least one
+ * team of two or more turns out to be in cuff mode (the owner's number). Rolled once, as
+ * the match starts; switched off with the RANDOM EVENTS mutator on the join screen.
+ */
+export const CUFF_MODE_PERCENT = 2;
 
 /**
  * What a jinx can do to you; one is picked at random, all equally likely. The effects are

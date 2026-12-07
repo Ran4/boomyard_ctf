@@ -3,7 +3,7 @@
 An original grid-bomber arena game in 16-bit console style: a bear cub, a duck, a fox and a
 raccoon in ponchos lay firework bombs in a walled garden. Two to four players share one
 screen, on keyboards and gamepads, and any empty seat can be a CPU player. Two modes:
-**battle**, last one standing, and **capture the flag**, in teams.
+**battle**, last one standing (or last team standing), and **capture the flag**, in teams.
 
 The whole game is one self-contained HTML file of about 0.8 MB: no installing, no network.
 
@@ -38,8 +38,17 @@ on the join screen, and start.
 ### Battle
 
 Burn crates to find pickups - more bombs, a longer blast, speed, kick, the mitt, the remote,
-a shield, and the jinx, which you would rather not have. Knock the others out; the last one
-standing takes the round. With a minute left the arena starts closing in.
+a shield, the jinx, which you would rather not have, and the cuffs, which chain you to the
+nearest rival for ten seconds. Knock the others out; the last one standing takes the round.
+With teams chosen on the join screen it is a team battle. With a minute left the arena starts
+closing in.
+
+### Mutators
+
+The join screen's MUTATORS page switches rules on for a whole match. **Cuff mode** chains
+each team's players together, never more than five tiles apart. **Random events** (on to
+begin with) can surprise you: two capture-the-flag matches in a hundred with a team of two
+turn out to be in cuff mode.
 
 ### Capture the flag
 
@@ -60,6 +69,8 @@ Add these to the page's address to skip the menus:
 | `&rounds=2` | rounds (or captures) to win the match |
 | `&level=4` | CPU level, 1 to 4 |
 | `&mode=ctf&teams=0101` | capture the flag, and who is with whom |
+| `&cuffs=1` | cuff mode |
+| `&event=cuffs` / `&events=0` | the cuff mode random event for certain / no random events |
 | `?seed=7` | a fixed arena |
 
 ## How it is made

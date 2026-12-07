@@ -9,7 +9,7 @@ in `initial_prompt.md`.
 `docs/gdd.html` is the game design document: the rules as they are, with drawings, and the
 design of what is still to come. This file is the order of work.
 
-## Where it stands (S1 to S7 built)
+## Where it stands (S1 to S7 built, and cuffs)
 
 - It opens on a title screen; any key or button goes on to the join screen (and lets the
   browser play sound).
@@ -26,21 +26,30 @@ design of what is still to come. This file is the order of work.
 - **Battle.** A round opens with "READY"; the last one standing wins it. The clock starts
   at 2:00. At 1:00 "HURRY!" goes up and the outer two rings of the arena fill with wall
   blocks; at 0:00 everyone left is knocked out and nobody wins.
+- **Team battle.** A battle with teams chosen on the join screen: teams start together in
+  a corner, and the last team standing takes the round.
 - **Capture the flag.** Teams blast a flag across the arena and out through their own
   corner's goal, or on to its corner tile; a capture takes the round. Knocked-out players
   are back after 10 s, until
   the clock runs out; then it is sudden death (S7 below).
+- **Mutators and random events** (7 December, your rules): the join screen's MUTATORS row
+  opens a page with CUFF MODE (each team chained together all match, in capture the flag
+  and team battles) and RANDOM EVENTS (on to begin with). The one random event so far:
+  cuff mode, in 2 capture-the-flag matches in 100 that have a team of two, announced with
+  "RANDOM EVENT: CUFF MODE!" as the match opens.
 - The result window shows the score; "PRESS ANY KEY" appears after two seconds, and until
   then a press does nothing. The first to the rounds (or captures) needed takes the match,
   and any key goes back to the join screen.
-- Eight pickups, all working (S2 below).
+- Nine pickups, all working (S2 below). The ninth, the **cuffs** (7 December, suggestion
+  28 of `features/100_suggestions.html` with your 5 tiles): a chain to the nearest rival
+  for 10 s; neither can get more than 5 tiles from the other.
 - Seats set to CPU play for themselves, at a level from 1 to 4 (S4 below). The join screen
   starts on 2.
 - A knocked-out player flashes white, then floats up as a half see-through angel.
 - Sound effects and music (S5 below). Nobody has listened to them yet.
 
 ```
-make build   one self-contained page, out/index.html (818 kB, of which sound 720)
+make build   one self-contained page, out/index.html (832 kB, of which sound 727)
 make run     hot-reloading dev server on port 47816, opens Firefox
 make test    simulation, capture-the-flag, CPU, join-screen and match tests (node, no browser)
 make soak    5000 CPU-against-CPU rounds, about two minutes
@@ -53,9 +62,10 @@ make sound   generate missing sound effects and music
 Add `?seed=7` to the URL to replay one arena, and `?seats=hcco` to skip the title and the
 join screen (one letter a seat: h human, c CPU, o off; `&rounds=2` for the rounds to win,
 `&level=4` for the CPU level, `&mode=ctf&teams=0101` for capture the flag and who is with
-whom).
+whom, `&cuffs=1` for cuff mode, `&event=cuffs` for the random event for certain, `&events=0`
+for none).
 
-Not tried, because it needs you: the sound (by ear), two people on one keyboard (some
+Not tried, because it needs you: the sound (by ear, the cuffs' clink, clank and unlock too), two people on one keyboard (some
 keyboards drop keys when many are held), and a real gamepad - that code has only been read,
 never run.
 

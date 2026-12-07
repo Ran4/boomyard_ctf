@@ -1,11 +1,14 @@
 /**
- * The join screen: one row per seat (off, player or CPU), then mode, teams (capture the
- * flag only), CPU level, rounds to win, and start. There is a single cursor that every
- * keyboard set and gamepad moves. Pure data and functions; `render/renderer.ts` draws it
- * and `main.ts` feeds it presses.
+ * The join screen: one row per seat (off, player or CPU), then mode, teams, CPU level,
+ * rounds to win, mutators and start. The mutators row opens a page of its own: cuff mode,
+ * and whether random events can happen. There is a single cursor that every keyboard set
+ * and gamepad moves. Pure data and functions; `render/renderer.ts` draws it and `main.ts`
+ * feeds it presses.
  */
 
 import { CPU_LEVELS, CPU_LEVEL_DEFAULT, SEATS } from './config.ts';
+import { DEFAULT_MUTATORS } from './match.ts';
+import type { Mutators } from './match.ts';
 import { DEFAULT_SEATS } from './sim/world.ts';
 import type { GameMode, SeatKind } from './sim/world.ts';
 
@@ -17,9 +20,10 @@ export const MODES: readonly GameMode[] = ['battle', 'ctf'];
 export const MODE_LABELS: Record<GameMode, string> = { battle: 'BATTLE', ctf: 'CAPTURE THE FLAG' };
 
 /**
- * Who is with whom in capture the flag: a group number per seat, seats with the same
- * number being one team of up to three. Every way of making two teams out of four seats,
- * and everyone alone (which is also how three or four teams are made).
+ * Who is with whom: a group number per seat, seats with the same number being one team of
+ * up to three. Every way of making two teams out of four seats, and everyone alone (which
+ * is also how three or four teams are made). In a battle, anything but everyone alone is
+ * a team battle.
  */
 export const TEAM_SETS: ReadonlyArray<{ label: string; groups: readonly number[] }> = [
   { label: 'EVERYONE ALONE', groups: [0, 1, 2, 3] },
@@ -36,8 +40,15 @@ export const ROW_MODE = SEATS;
 export const ROW_TEAMS = SEATS + 1;
 export const ROW_LEVEL = SEATS + 2;
 export const ROW_ROUNDS = SEATS + 3;
-export const ROW_START = SEATS + 4;
-export const MENU_ROWS = SEATS + 5;
+export const ROW_MUTATORS = SEATS + 4;
+export const ROW_START = SEATS + 5;
+export const MENU_ROWS = SEATS + 6;
+
+/** The rows of the mutators page. */
+export const MUT_CUFFS = 0;
+export const MUT_EVENTS = 1;
+export const MUT_BACK = 2;
+export const MUT_ROWS = 3;
 
 export const MIN_ROUNDS = 1;
 export const MAX_ROUNDS = 9;
@@ -48,24 +59,45 @@ export const MAX_LEVEL = CPU_LEVELS.length;
 export type MenuPress = 'up' | 'down' | 'left' | 'right' | 'confirm';
 
 export interface Menu {
-  /** The row the cursor is on: 0..3 a seat, then mode, teams, CPU level, rounds to win, start. */
+  /** The join screen itself, or its mutators page. */
+  page: 'join' | 'mutators';
+  /** The row the cursor is on: 0..3 a seat, then mode, teams, CPU level, rounds to win, mutators, start. */
   cursor: number;
+  /** The row the cursor is on in the mutators page. */
+  mutCursor: number;
   seats: SeatKind[];
   mode: GameMode;
-  /** Index into `TEAM_SETS`. Only matters in capture the flag. */
+  /** Index into `TEAM_SETS`. */
   teams: number;
   /** How strong the CPU players are, 1 (easiest) upwards. */
   cpuLevel: number;
   /** Rounds to win the match; in capture the flag, captures. */
   roundsToWin: number;
+  mutators: Mutators;
 }
 
 export function createMenu(): Menu {
-  return { cursor: ROW_START, seats: [...DEFAULT_SEATS], mode: 'battle', teams: 0, cpuLevel: CPU_LEVEL_DEFAULT, roundsToWin: 3 };
+  return {
+    page: 'join',
+    cursor: ROW_START,
+    mutCursor: MUT_CUFFS,
+    seats: [...DEFAULT_SEATS],
+    mode: 'battle',
+    teams: 0,
+    cpuLevel: CPU_LEVEL_DEFAULT,
+    roundsToWin: 3,
+    mutators: { ...DEFAULT_MUTATORS },
+  };
 }
 
-/** The group of each seat for the round: the chosen team set in capture the flag, everyone alone in a battle. */
-export const teamGroups = (menu: Menu): readonly number[] => TEAM_SETS[menu.mode === 'ctf' ? menu.teams : 0]!.groups;
+/** The group of each seat for the round: the chosen team set. */
+export const teamGroups = (menu: Menu): readonly number[] => TEAM_SETS[menu.teams]!.groups;
+
+/** What the mutators row says on the join screen. */
+export function mutatorsLabel(menu: Menu): string {
+  if (menu.mutators.cuffMode) return 'CUFF MODE';
+  return menu.mutators.randomEvents ? 'RANDOM EVENTS' : 'NONE';
+}
 
 /** The team a seat is on, named by the lowest taken seat in it (which gives its colour); -1 for an empty seat. */
 export function teamOfSeat(menu: Menu, seat: number): number {
@@ -74,29 +106,35 @@ export function teamOfSeat(menu: Menu, seat: number): number {
   return menu.seats.findIndex((kind, other) => kind !== 'off' && groups[other] === groups[seat]);
 }
 
-/** A match needs two sides: two seats taken, and in capture the flag two teams with someone in them. */
+/** A match needs two sides: two teams with someone in them (everyone alone: two seats taken). */
 export function canStart(menu: Menu): boolean {
   const teams = new Set<number>();
   for (let seat = 0; seat < SEATS; seat++) if (menu.seats[seat] !== 'off') teams.add(teamOfSeat(menu, seat));
   return teams.size >= 2;
 }
 
-/** The teams row is only there in capture the flag. */
-const rowShown = (menu: Menu, row: number): boolean => row !== ROW_TEAMS || menu.mode === 'ctf';
-
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
 /**
  * Apply one press. Up and down move the cursor and wrap round; left and right change the
- * row under it and stop at either end. Returns true when the press asks to start the match.
+ * row under it and stop at either end. On the mutators row, right or the button opens the
+ * mutators page. Returns true when the press asks to start the match.
  */
 export function pressMenu(menu: Menu, press: MenuPress): boolean {
+  if (menu.page === 'mutators') {
+    pressMutators(menu, press);
+    return false;
+  }
+  if (menu.cursor === ROW_MUTATORS && (press === 'right' || press === 'confirm')) {
+    menu.page = 'mutators';
+    menu.mutCursor = MUT_CUFFS;
+    return false;
+  }
   switch (press) {
     case 'up':
     case 'down': {
       const by = press === 'down' ? 1 : MENU_ROWS - 1;
-      do menu.cursor = (menu.cursor + by) % MENU_ROWS;
-      while (!rowShown(menu, menu.cursor));
+      menu.cursor = (menu.cursor + by) % MENU_ROWS;
       return false;
     }
     case 'left':
@@ -119,4 +157,19 @@ export function pressMenu(menu: Menu, press: MenuPress): boolean {
     case 'confirm':
       return canStart(menu);
   }
+}
+
+/** The mutators page: up and down move, left, right and the button switch a mutator on and off; BACK goes back. */
+function pressMutators(menu: Menu, press: MenuPress): void {
+  if (press === 'up' || press === 'down') {
+    menu.mutCursor = (menu.mutCursor + (press === 'down' ? 1 : MUT_ROWS - 1)) % MUT_ROWS;
+    return;
+  }
+  if (menu.mutCursor === MUT_BACK) {
+    if (press === 'confirm' || press === 'left') menu.page = 'join';
+    return;
+  }
+  const on = press === 'confirm' ? undefined : press === 'right';
+  if (menu.mutCursor === MUT_CUFFS) menu.mutators.cuffMode = on ?? !menu.mutators.cuffMode;
+  else menu.mutators.randomEvents = on ?? !menu.mutators.randomEvents;
 }

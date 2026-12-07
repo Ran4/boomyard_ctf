@@ -934,6 +934,176 @@ test('jinx: catching - come within 15 px of a jinxed player and you have it too,
   assert.equal(b.jinx, null);
 });
 
+// ------------------------------------------------------------------- cuffs
+
+const TRIO: SeatKind[] = ['human', 'human', 'human', 'off'];
+
+test('cuffs: walk on to them and a chain closes between you and the nearest rival, for 10 s', () => {
+  const w = emptyWorld(TRIO);
+  place(w, 5, 5);
+  place(w, 9, 5, 1); // four tiles off
+  place(w, 5, 11, 2); // six
+  w.items[idx(5, 5)] = item('cuffs');
+  const events = record(w, 1);
+  assert.equal(TUNING.cuffTicks, 600);
+  assert.equal(TUNING.cuffReach, 5);
+  assert.deepEqual(
+    w.cuffs.map((c) => [c.a, c.b]),
+    [[0, 1]],
+  );
+  assert.ok(events.some((e) => e.type === 'cuffed' && e.a === 0 && e.b === 1));
+  assert.equal(w.items[idx(5, 5)], -1);
+  run(w, TUNING.cuffTicks - 2);
+  assert.equal(w.cuffs.length, 1, 'still on after 599 ticks');
+  const off = record(w, 1);
+  assert.equal(w.cuffs.length, 0, 'and off after 600');
+  assert.ok(off.some((e) => e.type === 'uncuffed' && e.a === 0 && e.b === 1));
+
+  // Cuffs again on the same rival: the time starts again, no second chain.
+  w.items[idx(5, 5)] = item('cuffs');
+  step(w, []);
+  run(w, 100);
+  w.items[idx(5, 5)] = item('cuffs');
+  place(w, 5, 4);
+  step(w, []);
+  place(w, 5, 5);
+  step(w, []);
+  assert.equal(w.cuffs.length, 1);
+  assert.equal(w.cuffs[0]!.ticks, TUNING.cuffTicks - 1, 'the full time again, less the tick just played');
+
+  // With no rival standing, nothing happens.
+  const alone = emptyWorld(DUEL);
+  alone.players[1]!.alive = false;
+  alone.items[idx(1, 1)] = item('cuffs');
+  step(alone, []);
+  assert.equal(alone.items[idx(1, 1)], -1);
+  assert.equal(alone.cuffs.length, 0);
+});
+
+test('cuffs: neither can step more than 5 tiles from the other on either axis; the chain stops you mid-tile', () => {
+  const w = emptyWorld(DUEL);
+  const [p, q] = w.players as [World['players'][0], World['players'][0]];
+  place(w, 3, 5);
+  place(w, 2, 5, 1);
+  w.cuffs.push({ a: 0, b: 1, ticks: -1, taut: false });
+  const events = record(w, 200, hold(RIGHT));
+  assert.equal(p.x, centre(7), 'five tiles on, in the middle of the tile');
+  assert.ok(events.some((e) => e.type === 'chainTaut'), 'the chain clanks taut');
+  assert.equal(events.filter((e) => e.type === 'chainTaut').length, 1, 'once, not every tick');
+  assert.equal(p.chainHeld, 1 << 1, 'and the player straining at it knows who is holding them');
+  // The partner comes along, and there is chain to spare again.
+  for (let n = 0; n < 32; n++) step(w, [hold(RIGHT), hold(RIGHT)]);
+  assert.equal(tileOf(q.x), 4);
+  assert.equal(tileOf(p.x), 9);
+  // Up and down the same: the axis that counts is each one on its own.
+  place(w, 3, 3);
+  place(w, 3, 2, 1);
+  run(w, 200, hold(DOWN));
+  assert.equal(p.y, centre(7));
+  assert.equal(p.x, centre(3));
+  // Over anything in between: pillars, crates and bombs do not shorten it.
+  w.tiles[idx(3, 4)] = CRATE;
+  place(w, 5, 5);
+  place(w, 1, 5, 1);
+  run(w, 200, hold(RIGHT));
+  assert.equal(p.x, centre(6));
+});
+
+test('cuffs: apart when the chain closes, you can only come closer', () => {
+  const w = emptyWorld(DUEL);
+  const [p, q] = w.players as [World['players'][0], World['players'][0]];
+  place(w, 1, 1);
+  place(w, 13, 1, 1);
+  w.cuffs.push({ a: 0, b: 1, ticks: -1, taut: false });
+  for (let n = 0; n < 60; n++) step(w, [undefined, hold(RIGHT)]);
+  assert.equal(q.x, centre(13), 'no further away');
+  for (let n = 0; n < 16; n++) step(w, [undefined, hold(LEFT)]);
+  assert.equal(tileOf(q.x), 12, 'closer is fine');
+  for (let n = 0; n < 60; n++) step(w, [undefined, hold(RIGHT)]);
+  assert.equal(q.x, centre(12), 'and there is no going back');
+  // Along the other axis nothing is pulling.
+  run(w, 40, hold(DOWN));
+  assert.ok(tileOf(p.y) >= 3);
+});
+
+test('cuffs: a knock-out takes a chain off, and cuffs do not come back into the arena', () => {
+  const w = emptyWorld(DUEL);
+  const p = w.players[0]!;
+  place(w, 5, 5);
+  place(w, 7, 5, 1);
+  w.cuffs.push({ a: 0, b: 1, ticks: 300, taut: false });
+  p.pickups.cuffs = 1;
+  p.pickups.kick = 1;
+  ignite(w, 5, 5);
+  const events = record(w, 1);
+  assert.equal(p.alive, false);
+  assert.equal(w.cuffs.length, 0);
+  assert.ok(events.some((e) => e.type === 'uncuffed'));
+  const dropped = events.filter((e) => e.type === 'itemDropped');
+  assert.deepEqual(
+    dropped.map((e) => (e.type === 'itemDropped' ? e.kind : '')),
+    ['kick'],
+  );
+});
+
+test('cuff mode: a team\'s players are chained for good, in seat order; a partner who is out holds nobody', () => {
+  const pairs = createWorld(1, ['human', 'human', 'human', 'human'], { teams: [0, 0, 2, 2], cuffMode: true });
+  assert.deepEqual(
+    pairs.cuffs.map((c) => [c.a, c.b, c.ticks]),
+    [
+      [0, 1, -1],
+      [2, 3, -1],
+    ],
+  );
+  const three = createWorld(1, ['human', 'human', 'human', 'human'], { mode: 'ctf', teams: [0, 0, 0, 3], cuffMode: true });
+  assert.deepEqual(
+    three.cuffs.map((c) => [c.a, c.b]),
+    [
+      [0, 1],
+      [1, 2],
+    ],
+    'three in a row: the first to the second, the second to the third',
+  );
+  assert.equal(createWorld(1, ['human', 'human', 'human', 'human'], { teams: [0, 0, 2, 2] }).cuffs.length, 0, 'only in cuff mode');
+  assert.equal(createWorld(1, TRIO, { cuffMode: true }).cuffs.length, 0, 'everyone alone: nobody to chain');
+
+  const w = emptyWorld();
+  w.cuffs.push({ a: 0, b: 1, ticks: -1, taut: false });
+  const p = w.players[0]!;
+  place(w, 3, 5);
+  place(w, 2, 5, 1);
+  ignite(w, 2, 5);
+  run(w, 200, hold(RIGHT));
+  assert.equal(w.cuffs.length, 1, 'still there');
+  assert.ok(tileOf(p.x) > 7, 'but holding nobody');
+});
+
+test('team battle: teams in a battle start together in a corner, and the last team standing takes the round', () => {
+  const w = createWorld(1, ['human', 'human', 'human', 'human'], { teams: [0, 1, 0, 1] });
+  w.tick = TUNING.roundStartTicks;
+  assert.deepEqual(
+    w.players.map((p) => p.team),
+    [0, 1, 0, 1],
+  );
+  const at = w.players.map((p) => [tileOf(p.x), tileOf(p.y)]);
+  assert.deepEqual(at, [
+    [1, 1],
+    [COLS - 2, ROWS - 2],
+    [2, 1],
+    [COLS - 3, ROWS - 2],
+  ]);
+  // Everyone alone: each in their own corner, as ever.
+  const alone = createWorld(1, ['human', 'human', 'human', 'human']);
+  assert.deepEqual(
+    alone.players.map((p) => [tileOf(p.x), tileOf(p.y)]),
+    SPAWNS.map(([x, y]) => [x, y]),
+  );
+  for (const p of w.players) if (p.team === 1) p.alive = false;
+  run(w, TUNING.roundEndDelayTicks + 2);
+  assert.equal(w.phase, 'over');
+  assert.equal(w.result!.winner, 0);
+});
+
 // --------------------------------------------------------------- knock-out
 
 test('knock-out: what you had collected is scattered over free tiles, jinxes excepted', () => {

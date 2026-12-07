@@ -14,7 +14,9 @@ import blastUrl from './assets/audio/sfx_blast.mp3';
 import bombUrl from './assets/audio/sfx_bomb.mp3';
 import bounceUrl from './assets/audio/sfx_bounce.mp3';
 import captureUrl from './assets/audio/sfx_capture.mp3';
+import clankUrl from './assets/audio/sfx_clank.mp3';
 import crateUrl from './assets/audio/sfx_crate.mp3';
+import cuffsUrl from './assets/audio/sfx_cuffs.mp3';
 import drawUrl from './assets/audio/sfx_draw.mp3';
 import flagJumpUrl from './assets/audio/sfx_flag_jump.mp3';
 import flagLandUrl from './assets/audio/sfx_flag_land.mp3';
@@ -35,6 +37,7 @@ import respawnUrl from './assets/audio/sfx_respawn.mp3';
 import shieldUrl from './assets/audio/sfx_shield.mp3';
 import suddenUrl from './assets/audio/sfx_sudden.mp3';
 import timeupUrl from './assets/audio/sfx_timeup.mp3';
+import unlockUrl from './assets/audio/sfx_unlock.mp3';
 import wallUrl from './assets/audio/sfx_wall.mp3';
 import winUrl from './assets/audio/sfx_win.mp3';
 import type { GameEvent } from './sim/world.ts';
@@ -44,7 +47,9 @@ const SOUNDS = {
   bomb: bombUrl,
   bounce: bounceUrl,
   capture: captureUrl,
+  clank: clankUrl,
   crate: crateUrl,
+  cuffs: cuffsUrl,
   draw: drawUrl,
   flagJump: flagJumpUrl,
   flagLand: flagLandUrl,
@@ -65,6 +70,7 @@ const SOUNDS = {
   shield: shieldUrl,
   sudden: suddenUrl,
   timeup: timeupUrl,
+  unlock: unlockUrl,
   wall: wallUrl,
   win: winUrl,
   musicMenu: musicMenuUrl,
@@ -267,8 +273,17 @@ export function createAudio(): Audio {
             audio.play('crate', 0.7);
             break;
           case 'pickup':
-            // A jinx has its own sound, on 'jinxed'.
-            if (e.kind !== 'jinx') audio.play('pickup');
+            // A jinx has its own sound, on 'jinxed', and cuffs theirs on 'cuffed'.
+            if (e.kind !== 'jinx' && e.kind !== 'cuffs') audio.play('pickup');
+            break;
+          case 'cuffed':
+            audio.play('cuffs');
+            break;
+          case 'chainTaut':
+            audio.play('clank', 0.8);
+            break;
+          case 'uncuffed':
+            audio.play('unlock', 0.7);
             break;
           case 'jinxed':
             audio.play('jinx');

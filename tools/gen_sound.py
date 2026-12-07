@@ -273,6 +273,29 @@ CUES: dict[str, dict] = {
             "chip-synth notes, ending on a high held note."
         ),
     },
+    "sfx_cuffs": {
+        "length": 0.3,
+        "ask": 0.5,
+        "prompt": (
+            "Handcuffs snapping shut: two quick bright metallic clicks and a short rattle of a "
+            "small steel chain."
+        ),
+    },
+    "sfx_clank": {
+        "length": 0.2,
+        "ask": 0.5,
+        "fade": 0.015,
+        "prompt": "A steel chain yanked tight: one short, hard, mid-pitched metallic clank.",
+    },
+    "sfx_unlock": {
+        "length": 0.25,
+        "ask": 0.5,
+        "fade": 0.015,
+        "prompt": (
+            "A small padlock springing open: one light metallic click followed by a tiny "
+            "rising two-note chime."
+        ),
+    },
     "music_menu": {
         "bpm": 120,
         "bars": 16,  # 32.0 s

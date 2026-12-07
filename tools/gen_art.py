@@ -92,6 +92,20 @@ ASSETS: dict[str, dict] = {
             f"(10) a round purple potion bottle with a cork. {PIXEL} {ISOLATED}"
         ),
     },
+    # A pickup added after the sheet above was drawn: one icon on its own, in the same style.
+    "cuffs": {
+        "size": "1024x1024",
+        "transparent": True,
+        "prompt": (
+            "One single pickup icon for a 16-bit game, alone in the middle of the picture. It "
+            "is tiny and very low resolution: the whole icon is exactly 13 pixels wide and 10 "
+            "pixels tall, each pixel a big square about 40 px across, so detail is minimal. A "
+            "pair of handcuffs seen from the front: two thick round rings side by side, each "
+            "5 pixels across with a 1-pixel hole, joined in the middle by one short link. "
+            "Bright steel grey with one white highlight pixel on each ring. One simple bold "
+            f"shape with a one-pixel black outline that reads at a glance. {PIXEL} {ISOLATED}"
+        ),
+    },
     "flag": {
         "size": "1536x1024",
         "transparent": True,

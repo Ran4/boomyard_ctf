@@ -1,7 +1,8 @@
 // Plays the built page in headless Chrome: title, then a two-player match set up on the
 // join screen and played for three rounds with player one's keys (bombs, pickups, remote,
 // kick, mitt); then four CPU players, the arena closing in and the clock running out; then
-// capture the flag: a jump, a knock-out and return, sudden death, a capture.
+// capture the flag: a jump, a knock-out and return, sudden death, a capture; then cuff mode
+// as a random event.
 // Saves screenshots to out/shots/ and exits non-zero if anything is off.
 //
 //   make smoke            (CHROME=/path/to/chrome to pick another browser)
@@ -114,8 +115,8 @@ try {
     () => page.evaluate(() => window.game.sounds),
     () => page.evaluate(() => window.game.sounds),
   );
-  check(sounds[0] === sounds[1] && sounds[1] === 29, `all ${sounds[1]} sounds decoded (${sounds[0]})`);
-  check(first.cursor === 8 && first.seats.join() === 'human,cpu,cpu,cpu', 'cursor on START; one player and three CPUs to begin with');
+  check(sounds[0] === sounds[1] && sounds[1] === 32, `all ${sounds[1]} sounds decoded (${sounds[0]})`);
+  check(first.cursor === 9 && first.seats.join() === 'human,cpu,cpu,cpu', 'cursor on START; one player and three CPUs to begin with');
   check(first.cpuLevel === 2 && first.mode === 'battle', 'CPU level 2 and a battle to begin with');
 
   await press('ArrowDown');
@@ -126,7 +127,7 @@ try {
   check((await menu()).seats[0] === 'cpu', 'right stops at CPU');
   await press('ArrowLeft');
   await press('ArrowUp');
-  check((await menu()).cursor === 8, 'up from the first row wraps to the last');
+  check((await menu()).cursor === 9, 'up from the first row wraps to the last');
   // The second keyboard set moves the same cursor.
   await press('KeyK', 'KeyK', 'KeyJ');
   const second = await menu();
@@ -140,7 +141,9 @@ try {
   await sleep(100);
   await shot('menu-flag');
   await press('ArrowUp', 'ArrowLeft', 'ArrowDown');
-  check((await menu()).cursor === 6, 'a battle has no teams row to stop on');
+  check((await menu()).cursor === 5, 'a battle has the teams row too: a team battle');
+  await press('ArrowLeft', 'ArrowLeft', 'ArrowDown');
+  check((await menu()).teams === 0, 'back to everyone alone');
   await press('ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight');
   check((await menu()).cpuLevel === 4, 'the CPU level goes up to 4 and stops there');
   await press('ArrowLeft', 'ArrowDown', 'ArrowLeft');
@@ -148,7 +151,17 @@ try {
   check(set.seats.join() === 'human,human,off,off' && set.roundsToWin === 2 && set.cpuLevel === 3 && set.mode === 'battle', 'two players, a battle, CPU level 3, two rounds to win');
   await shot('menu-two-players');
 
-  await press('ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowLeft');
+  // The mutators page, and back.
+  await press('ArrowDown', 'Enter');
+  const mutators = await menu();
+  check(mutators.page === 'mutators' && !mutators.mutators.cuffMode && mutators.mutators.randomEvents, 'the mutators page: cuff mode off, random events on');
+  await sleep(100);
+  await shot('menu-mutators');
+  await press('ArrowDown', 'ArrowDown', 'Enter');
+  const backAgain = await menu();
+  check(backAgain.page === 'join' && backAgain.cursor === 8 && backAgain.screen === 'menu', 'BACK goes back to the join screen, without starting');
+
+  await press('ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowLeft');
   await sleep(100);
   await shot('menu-needs-two');
   await press('Enter');
@@ -436,6 +449,28 @@ try {
   await shot('flag-result');
   const flagEnd = await page.evaluate(() => ({ wins: window.game.match.wins, winner: window.game.world.result.winner }));
   check(flagEnd.winner === null || flagEnd.wins[flagEnd.winner] === 1, 'the round goes to the team that scored');
+
+  // ------------------------------------------------------------- cuff mode
+  await page.goto(pageUrl('seed=5&seats=cccc&mode=ctf&teams=0101&level=3&event=cuffs'));
+  await page.waitForFunction(() => 'game' in window, { timeout: 15000 });
+  await sleep(600);
+  await shot('cuff-mode-ready');
+  const cuffed = await page.evaluate(() => ({ event: window.game.match.event, cuffs: window.game.world.cuffs.map((c) => [c.a, c.b, c.ticks].join()) }));
+  check(cuffed.event === 'cuffMode', 'random event: cuff mode');
+  check(cuffed.cuffs.join(' ') === '0,2,-1 1,3,-1', `each team chained together for good (${cuffed.cuffs.join(' ')})`);
+  await until(() => window.game.world.tick > 152 + 6 * 60, undefined, 15000);
+  await shot('cuff-mode');
+  const apart = await page.evaluate(() => {
+    const w = window.game.world;
+    return w.cuffs
+      .filter((c) => c.ticks < 0)
+      .map((c) => {
+        const a = w.players.find((p) => p.id === c.a);
+        const b = w.players.find((p) => p.id === c.b);
+        return a.alive && b.alive ? Math.max(Math.abs(Math.floor(a.x / 256) - Math.floor(b.x / 256)), Math.abs(Math.floor(a.y / 256) - Math.floor(b.y / 256))) : 0;
+      });
+  });
+  check(apart.every((n) => n <= 5), `team-mates no more than 5 tiles apart (${apart.join(', ')})`);
 } finally {
   await browser.close();
 }

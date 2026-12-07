@@ -367,6 +367,38 @@ test('capture the flag: CPU rounds all end, break no rule, and mostly end with a
   }
 });
 
+test('cuff mode: chained CPUs play whole rounds, and team-mates never get more than 5 tiles apart', (t) => {
+  const seats: SeatKind[] = ['cpu', 'cpu', 'cpu', 'cpu'];
+  const rounds = 30;
+  for (const mode of ['battle', 'ctf'] as const) {
+    let decided = 0;
+    for (let seed = 1; seed <= rounds; seed++) {
+      let respawned = false;
+      const w = play(seed, seats, {
+        setup: { mode, teams: [0, 1, 0, 1], cuffMode: true },
+        each: (w) => {
+          checkRules(w, seed);
+          if (w.events.some((e) => e.type === 'respawn')) respawned = true;
+          if (respawned) return; // one back near the corner may start further off, and only come closer
+          // Cuffs from a pickup may close on two far apart: only the team chains count here.
+          for (const c of w.cuffs) {
+            if (c.ticks >= 0) continue;
+            const a = playerInSeat(w, c.a)!;
+            const b = playerInSeat(w, c.b)!;
+            if (!a.alive || !b.alive) continue;
+            const gap = Math.max(Math.abs(tileOf(a.x) - tileOf(b.x)), Math.abs(tileOf(a.y) - tileOf(b.y)));
+            assert.ok(gap <= TUNING.cuffReach, `${mode} seed ${seed} tick ${w.tick}: seats ${c.a} and ${c.b} ${gap} tiles apart`);
+          }
+        },
+      });
+      assert.equal(w.phase, 'over', `${mode} seed ${seed}: still going at tick ${w.tick}`);
+      if (w.result!.winner !== null) decided++;
+    }
+    t.diagnostic(`${mode} in cuff mode: ${decided} of ${rounds} rounds decided`);
+    assert.ok(decided > rounds / 2, `${mode}: only ${decided} rounds decided`);
+  }
+});
+
 test('every level plays whole rounds without breaking a rule', (t) => {
   const seats: SeatKind[] = ['cpu', 'cpu', 'cpu', 'cpu'];
   const rounds = 40;

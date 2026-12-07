@@ -35,10 +35,13 @@ export type GameMode = 'battle' | 'ctf';
 export interface RoundSetup {
   mode?: GameMode;
   /**
-   * Capture the flag only: a group number for each seat; seats with the same number are
-   * one team. Left out, everybody is a team of one. A battle is always everyone for themselves.
+   * A group number for each seat; seats with the same number are one team. Left out,
+   * everybody is a team of one. In a battle that is the usual everyone for themselves;
+   * with teams it is a team battle, the last team standing taking the round.
    */
   teams?: readonly number[];
+  /** Cuff mode: each team's players are chained together for the whole round (see `TUNING.cuffReach`). */
+  cuffMode?: boolean;
 }
 
 export interface PlayerInput {
@@ -98,6 +101,21 @@ export interface Player {
   pushDir: Dir;
   pushCount: number;
   pushTick: number;
+  /** Bits (1 << seat) of the partners whose chain stopped this player's walking this tick. */
+  chainHeld: number;
+}
+
+/**
+ * Two players chained together: neither can step on to a tile more than `cuffReach` tiles
+ * from the other's on either axis. `a` is the lower seat.
+ */
+export interface Cuff {
+  a: number;
+  b: number;
+  /** Ticks left; -1 for good (cuff mode). */
+  ticks: number;
+  /** Someone was pulling against it last tick. */
+  taut: boolean;
 }
 
 export interface Bomb {
@@ -186,6 +204,12 @@ export type GameEvent =
   | { type: 'shieldUsed'; player: number; x: number; y: number }
   | { type: 'jinxed'; player: number; jinx: JinxKind; x: number; y: number }
   | { type: 'jinxOver'; player: number }
+  /** A chain has closed between two players, or one already there has started its time again. */
+  | { type: 'cuffed'; a: number; b: number }
+  /** Someone has come up against the end of a chain. */
+  | { type: 'chainTaut'; a: number; b: number }
+  /** A chain has come off: its time is up, or one of the two is knocked out. */
+  | { type: 'uncuffed'; a: number; b: number }
   | { type: 'hurry' }
   | { type: 'timeUp' }
   | { type: 'suddenDeath' }
@@ -237,6 +261,8 @@ export interface World {
   /** 1 where a bomb sits on the ground, and on the tile a sliding bomb is still leaving. */
   bombGrid: Uint8Array;
   bombs: Bomb[];
+  /** Chains between players. */
+  cuffs: Cuff[];
   /** The players in the round, in seat order. Empty seats are left out. */
   players: Player[];
   /** Ticks left on the round clock. */
@@ -321,21 +347,22 @@ export function createWorld(seed: number, seats: readonly SeatKind[] = DEFAULT_S
     for (const i of rng.shuffle([...crates]).slice(0, strong)) armour[i] = TUNING.strongCrateBlasts - 1;
   }
 
-  // Teams. A team is named by its lowest seat. In a battle every seat is its own team and
-  // starts in its own corner; in capture the flag the teams take the corners in order
-  // (two teams: top-left and bottom-right) and a team's players start on its corner tile
-  // and the two clear tiles next to it.
+  // Teams. A team is named by its lowest seat. In a battle of everyone for themselves every
+  // seat starts in its own corner; otherwise (capture the flag, or a team battle) the teams
+  // take the corners in order (two teams: top-left and bottom-right) and a team's players
+  // start on its corner tile and the two clear tiles next to it.
   const taken: number[] = [];
   for (let id = 0; id < SEATS; id++) if ((seats[id] ?? 'off') !== 'off') taken.push(id);
-  const groupOf = (id: number): number => (mode === 'ctf' ? (setup.teams?.[id] ?? id) : id);
+  const groupOf = (id: number): number => setup.teams?.[id] ?? id;
   const teamOf = (id: number): number => taken.find((other) => groupOf(other) === groupOf(id))!;
   const teams = [...new Set(taken.map(teamOf))];
+  const byTeam = mode === 'ctf' || teams.length < taken.length;
   const homes = new Array<number>(SEATS).fill(-1);
   const goals = new Int8Array(n).fill(-1);
   const players: Player[] = [];
   for (const id of taken) {
     const team = teamOf(id);
-    const [cx, cy] = SPAWNS[mode === 'ctf' ? teams.indexOf(team) : id]!;
+    const [cx, cy] = SPAWNS[byTeam ? teams.indexOf(team) : id]!;
     const member = taken.filter((other) => teamOf(other) === team).indexOf(id);
     const tx = member === 1 ? cx + (cx === 1 ? 1 : -1) : cx;
     const ty = member === 2 ? cy + (cy === 1 ? 1 : -1) : cy;
@@ -372,6 +399,16 @@ export function createWorld(seed: number, seats: readonly SeatKind[] = DEFAULT_S
         }
       : null;
 
+  // Cuff mode: each team's players in a chain, seat order: two of them chained together,
+  // three of them the first to the second and the second to the third.
+  const cuffs: Cuff[] = [];
+  if (setup.cuffMode) {
+    for (const team of teams) {
+      const mates = players.filter((p) => p.team === team);
+      for (let m = 1; m < mates.length; m++) cuffs.push({ a: mates[m - 1]!.id, b: mates[m]!.id, ticks: -1, taut: false });
+    }
+  }
+
   return {
     seed,
     mode,
@@ -391,6 +428,7 @@ export function createWorld(seed: number, seats: readonly SeatKind[] = DEFAULT_S
     burn: new Uint8Array(n),
     bombGrid: new Uint8Array(n),
     bombs: [],
+    cuffs,
     players,
     clock: (mode === 'ctf' ? TUNING.ctfSeconds : TUNING.roundSeconds) * TICK_HZ,
     overtime: 0,
@@ -499,6 +537,7 @@ function createPlayer(id: number, team: number, cpu: boolean, tx: number, ty: nu
     pushDir: DOWN,
     pushCount: 0,
     pushTick: -1,
+    chainHeld: 0,
   };
 }
 
@@ -540,6 +579,7 @@ export function step(w: World, inputs: ReadonlyArray<PlayerInput | undefined>): 
   for (const p of w.players) {
     p.prevX = p.x;
     p.prevY = p.y;
+    p.chainHeld = 0;
     if (!p.alive) {
       p.deadTicks++;
       if (p.respawnIn > 0 && --p.respawnIn === 0) respawn(w, p);
@@ -569,15 +609,35 @@ export function step(w: World, inputs: ReadonlyArray<PlayerInput | undefined>): 
   collectItems(w);
   spreadJinx(w);
   tickClock(w);
+  tickCuffs(w);
   tickRound(w);
 }
 
 // ---------------------------------------------------------------- movement
 
-/** Can a player walk into this tile? */
-function isOpen(w: World, tx: number, ty: number): boolean {
+/** Can a player walk into this tile? With the player given, their chains count as well. */
+function isOpen(w: World, tx: number, ty: number, p?: Player): boolean {
   const i = idx(tx, ty);
-  return w.tiles[i] === FLOOR && w.bombGrid[i] === 0 && !flagOn(w, tx, ty);
+  return w.tiles[i] === FLOOR && w.bombGrid[i] === 0 && !flagOn(w, tx, ty) && (p === undefined || chainedBy(w, p, idx(tileOf(p.x), tileOf(p.y)), i) < 0);
+}
+
+/**
+ * Which chain keeps player `p` from stepping from tile `from` on to tile `to`: the seat of
+ * the partner at its other end, or -1 if none does. A partner who is knocked out holds
+ * nobody. The step is kept from going further than `cuffReach` tiles from the partner's
+ * tile on either axis, but never from going no further than `from` already is.
+ */
+export function chainedBy(w: World, p: Player, from: number, to: number): number {
+  for (const c of w.cuffs) {
+    if (c.a !== p.id && c.b !== p.id) continue;
+    const q = playerInSeat(w, c.a === p.id ? c.b : c.a);
+    if (!q || !q.alive) continue;
+    const qx = tileOf(q.x);
+    const qy = tileOf(q.y);
+    const far = (a: number, b: number, at: number): boolean => Math.abs(b - at) > TUNING.cuffReach && Math.abs(b - at) > Math.abs(a - at);
+    if (far(from % COLS, to % COLS, qx) || far(Math.floor(from / COLS), Math.floor(to / COLS), qy)) return q.id;
+  }
+  return -1;
 }
 
 /** Is the flag standing on this tile? */
@@ -591,7 +651,7 @@ const isPerpendicular = (a: Dir, b: Dir): boolean => (a + b) % 2 === 1;
 
 /** Is the lane in `dir` open from the tile the player's centre is in? */
 function laneOpen(w: World, p: Player, dir: Dir): boolean {
-  return isOpen(w, tileOf(p.x) + DX[dir], tileOf(p.y) + DY[dir]);
+  return isOpen(w, tileOf(p.x) + DX[dir], tileOf(p.y) + DY[dir], p);
 }
 
 interface Move {
@@ -612,16 +672,20 @@ function plan(w: World, p: Player, dir: Dir, speed: number): Move {
   const across = horizontal ? p.y : p.x;
   const aheadX = tileOf(p.x) + DX[dir];
   const aheadY = tileOf(p.y) + DY[dir];
+  // A chain stops you as a crate would: in the middle of your tile.
   const open = isOpen(w, aheadX, aheadY);
+  const holder = open ? chainedBy(w, p, idx(tileOf(p.x), tileOf(p.y)), idx(aheadX, aheadY)) : -1;
+  if (holder >= 0) p.chainHeld |= 1 << holder;
+  const free = open && holder < 0;
 
   // Along: free if the tile ahead is open, otherwise only up to T's centre.
-  const room = open ? speed : Math.max(0, -sign * (along - centre(tileOf(along))));
+  const room = free ? speed : Math.max(0, -sign * (along - centre(tileOf(along))));
   const stepAlong = Math.min(speed, room);
   // Across: drawn towards T's centre line in the same tick, if the way ahead is open or a
   // pillar. The outer wall, a crate or a bomb ahead pulls nowhere.
   const off = across - centre(tileOf(across));
   const pillar = w.tiles[idx(aheadX, aheadY)] === WALL && !isBorder(aheadX, aheadY);
-  const drift = open || pillar ? Math.min(speed, Math.abs(off)) : 0;
+  const drift = free || pillar ? Math.min(speed, Math.abs(off)) : 0;
 
   const newAlong = along + sign * stepAlong;
   const newAcross = across - Math.sign(off) * drift;
@@ -1221,7 +1285,7 @@ function tickFlag(w: World): void {
   flyFlag(w, f, dx, dy, 1, TUNING.flagBounceTicks);
 }
 
-/** What the player had collected goes back on to free tiles, at random. Jinxes do not come back. */
+/** What the player had collected goes back on to free tiles, at random. Jinxes and cuffs do not come back. */
 function scatterPickups(w: World, p: Player): void {
   const free: number[] = [];
   for (let i = 0; i < w.tiles.length; i++) {
@@ -1230,7 +1294,7 @@ function scatterPickups(w: World, p: Player): void {
     free.push(i);
   }
   POWERUPS.forEach((kind, k) => {
-    const count = kind === 'jinx' ? 0 : p.pickups[kind];
+    const count = kind === 'jinx' || kind === 'cuffs' ? 0 : p.pickups[kind];
     p.pickups[kind] = 0;
     for (let c = 0; c < count && free.length > 0; c++) {
       const pick = rand(w, free.length);
@@ -1260,6 +1324,58 @@ function collectItems(w: World): void {
     else if (kind === 'fire') p.range = Math.min(TUNING.maxRange, p.range + 1);
     w.events.push({ type: 'pickup', tx, ty, kind, player: p.id });
     if (kind === 'jinx') giveJinx(w, p, JINXES[rand(w, JINXES.length)]!, TUNING.jinxTicks);
+    if (kind === 'cuffs') cuffNearest(w, p);
+  }
+}
+
+/**
+ * Cuffs: a chain closes between `p` and the nearest rival standing (the lower seat if two
+ * are as near), for `cuffTicks`. If the two are chained already, its time starts again.
+ * With no rival standing, nothing happens.
+ */
+function cuffNearest(w: World, p: Player): void {
+  let near: Player | null = null;
+  let best = 0;
+  for (const q of w.players) {
+    if (q === p || !q.alive || q.team === p.team) continue;
+    const dx = q.x - p.x;
+    const dy = q.y - p.y;
+    const d = dx * dx + dy * dy;
+    if (near === null || d < best) {
+      near = q;
+      best = d;
+    }
+  }
+  if (near === null) return;
+  const a = Math.min(p.id, near.id);
+  const b = Math.max(p.id, near.id);
+  const had = w.cuffs.find((c) => c.a === a && c.b === b);
+  if (had) {
+    if (had.ticks >= 0) had.ticks = TUNING.cuffTicks;
+  } else {
+    w.cuffs.push({ a, b, ticks: TUNING.cuffTicks, taut: false });
+  }
+  w.events.push({ type: 'cuffed', a, b });
+}
+
+/**
+ * Chains: a timed one comes off when its time is up or either player is knocked out; one
+ * of cuff mode stays, and holds nobody while either is out. And a chain that someone has
+ * just come up against goes taut.
+ */
+function tickCuffs(w: World): void {
+  for (let k = w.cuffs.length - 1; k >= 0; k--) {
+    const c = w.cuffs[k]!;
+    const a = playerInSeat(w, c.a)!;
+    const b = playerInSeat(w, c.b)!;
+    if (c.ticks >= 0 && (!a.alive || !b.alive || --c.ticks <= 0)) {
+      w.cuffs.splice(k, 1);
+      w.events.push({ type: 'uncuffed', a: c.a, b: c.b });
+      continue;
+    }
+    const taut = (a.chainHeld & (1 << c.b)) !== 0 || (b.chainHeld & (1 << c.a)) !== 0;
+    if (taut && !c.taut) w.events.push({ type: 'chainTaut', a: c.a, b: c.b });
+    c.taut = taut;
   }
 }
 

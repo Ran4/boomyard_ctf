@@ -36,6 +36,7 @@ import {
   UP,
   WALL,
   centre,
+  chainedBy,
   flagOn,
   hasStarted,
   idx,
@@ -342,6 +343,8 @@ function search(w: World, me: Player, start: number, tpt: number, shunJinx: bool
       const tile = w.tiles[j];
       if (tile !== FLOOR) continue;
       if (w.bombGrid[j] !== 0 || j === pretendBomb || j === flagTile) continue;
+      // A chain reaches only so far; where the partner is now is all there is to go on.
+      if (w.cuffs.length > 0 && chainedBy(w, me, i, j) >= 0) continue;
       if (shunJinx && w.items[j] === JINX) continue;
       if (wallAt[j]! <= leave + CPU.safety) continue;
       // A shield just used up makes the walker blast-proof for a while.
@@ -710,8 +713,8 @@ export function cpuInput(w: World, cpu: Cpu): PlayerInput {
   } else if (cpu.path.length > 0) {
     const next = cpu.path[0]!;
     const dir = DIRS.find((d) => here + STEP[d] === next);
-    if (dir === undefined || w.bombGrid[next] !== 0 || w.tiles[next] === WALL) {
-      // The path no longer fits the arena.
+    if (dir === undefined || w.bombGrid[next] !== 0 || w.tiles[next] === WALL || (w.cuffs.length > 0 && chainedBy(w, me, here, next) >= 0)) {
+      // The path no longer fits the arena, or the chain has been pulled the other way.
       cpu.path.length = 0;
       cpu.thinkIn = 0;
     } else if (w.flameTtl[next]! > 1 && me.invulnTicks < 20) {

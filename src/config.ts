@@ -85,9 +85,10 @@ export const TUNING = {
    * way you face, over whatever is in between, and holds you still for `punchLockTicks`
    * ticks, hit or miss. The flight takes `punchTicks` ticks (by direction: up, right,
    * down, left); the fuse stands still in the air and the bomb cannot be set off.
-   * Coming down on a wall, crate, bomb or lying pickup it bounces one tile further, as
-   * often as it takes, `bounceTicks` a bounce. Coming down on a player it just lands
-   * (measured in two runs only). Through the outer wall it comes in on the opposite side.
+   * Coming down on a wall, crate, bomb, lying pickup or player it bounces one tile
+   * further, as often as it takes, `bounceTicks` a bounce. (On the cartridge it lands at a
+   * player's feet, seen in two runs; bouncing on is the owner's choice.) Through the outer
+   * wall it comes in on the opposite side.
    */
   punchReach: 216,
   punchTiles: 3,

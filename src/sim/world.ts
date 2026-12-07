@@ -699,15 +699,14 @@ function playerOnTile(w: World, tx: number, ty: number): boolean {
   return w.players.some((p) => p.alive && tileOf(p.x) === tx && tileOf(p.y) === ty);
 }
 
-/** Can a punched bomb come down on this tile? Players do not count: it lands at their feet. */
+/**
+ * Can a bomb or the flag come to rest on this tile: a punched bomb or the flag come down
+ * there, a kicked bomb slide on to it? A wall, crate, bomb, lying pickup, the flag or a
+ * player in the way stops a kicked bomb, and sends anything in the air bouncing on.
+ */
 function landFits(w: World, tx: number, ty: number): boolean {
   const i = idx(tx, ty);
-  return w.tiles[i] === FLOOR && w.bombGrid[i] === 0 && w.items[i]! < 0 && !flagOn(w, tx, ty);
-}
-
-/** Can a kicked bomb slide on to this tile? */
-function slideFits(w: World, tx: number, ty: number): boolean {
-  return landFits(w, tx, ty) && !playerOnTile(w, tx, ty);
+  return w.tiles[i] === FLOOR && w.bombGrid[i] === 0 && w.items[i]! < 0 && !flagOn(w, tx, ty) && !playerOnTile(w, tx, ty);
 }
 
 function placeBomb(w: World, p: Player): Bomb | null {
@@ -778,7 +777,7 @@ function kick(w: World, p: Player, dir: Dir): void {
   p.pushCount = p.pushDir === dir && p.pushTick === w.tick - 1 ? p.pushCount + 1 : 1;
   p.pushDir = dir;
   p.pushTick = w.tick;
-  if (p.pushCount < TUNING.kickPushTicks || !slideFits(w, tx + DX[dir], ty + DY[dir])) return;
+  if (p.pushCount < TUNING.kickPushTicks || !landFits(w, tx + DX[dir], ty + DY[dir])) return;
   dropTail(w, bomb);
   bomb.x = centre(tx);
   bomb.y = centre(ty);
@@ -887,7 +886,7 @@ function slide(w: World, b: Bomb): void {
     // On a tile centre: take the next tile as well, or stop here.
     const nx = b.tx + DX[d];
     const ny = b.ty + DY[d];
-    if (!slideFits(w, nx, ny)) {
+    if (!landFits(w, nx, ny)) {
       b.slide = -1;
       return;
     }
@@ -1111,11 +1110,6 @@ function respawn(w: World, p: Player): void {
 
 // -------------------------------------------------------------------- flag
 
-/** Can the flag come down on this tile? */
-function flagFits(w: World, tx: number, ty: number): boolean {
-  return landFits(w, tx, ty) && !playerOnTile(w, tx, ty);
-}
-
 /**
  * Send the flag through the air: `tiles` tiles, one (dx, dy) step at a time, in `ticks`
  * ticks. If the way leads out through a team's goal, that is as far as it goes.
@@ -1193,7 +1187,7 @@ function tickFlag(w: World): void {
     capture(w, f, goal);
     return;
   }
-  if (flagFits(w, f.tx, f.ty)) {
+  if (landFits(w, f.tx, f.ty)) {
     f.state = 'ground';
     w.events.push({ type: 'flagLand', tx: f.tx, ty: f.ty });
     // Down on a team's corner tile - the outermost tile of the lawn in that corner - is a

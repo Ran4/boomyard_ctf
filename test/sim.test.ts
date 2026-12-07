@@ -692,7 +692,7 @@ test('mitt: the bomb has to be on the tile 13.5 px ahead - not under you, not be
   assert.equal(edge.bombs[0]!.state, 'air');
 });
 
-test('mitt: coming down on a crate, a bomb or a pickup the bomb bounces on a tile at a time; on a player it just lands', () => {
+test('mitt: coming down on a crate, a pickup, a bomb or a player the bomb bounces on a tile at a time', () => {
   const w = emptyWorld(DUEL);
   const p = w.players[0]!;
   p.pickups.mitt = 1;
@@ -701,20 +701,17 @@ test('mitt: coming down on a crate, a bomb or a pickup the bomb bounces on a til
   w.items[idx(7, 3)] = item('speed');
   place(w, 8, 3);
   step(w, [BOMB]);
-  place(w, 9, 3, 1); // player two stands on the first tile that is not taken by a thing
+  place(w, 9, 3, 1); // player two stands on the tile after the crate, the pickup and the other bomb
   bombToPunch(w);
   step(w, [PUNCH]);
-  const events = record(w, TUNING.punchTicks[RIGHT]! + 3 * TUNING.bounceTicks);
+  const events = record(w, TUNING.punchTicks[RIGHT]! + 4 * TUNING.bounceTicks);
   const bomb = w.bombs[1]!;
   assert.equal(bomb.state, 'ground');
-  assert.equal(bomb.tx, 9, 'over the crate, the pickup and the other bomb, down at the player\'s feet');
-  assert.equal(events.filter((e) => e.type === 'bounce').length, 3);
+  assert.equal(bomb.tx, 10, 'over the crate, the pickup, the other bomb and the player');
+  assert.equal(events.filter((e) => e.type === 'bounce').length, 4);
   assert.equal(TUNING.bounceTicks, 12);
   assert.equal(w.items[idx(7, 3)], item('speed'), 'the pickup is unharmed');
-  assert.ok(w.players[1]!.alive);
-  // The player it landed on can walk off it, as off a bomb of their own.
-  step(w, [undefined, hold(RIGHT)]);
-  assert.ok(w.players[1]!.moving);
+  assert.ok(w.players[1]!.alive, 'and so is the player');
 });
 
 test('mitt: punched through the outer wall, a bomb comes in again on the opposite side; up takes longer than down', () => {

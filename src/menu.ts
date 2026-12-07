@@ -1,12 +1,12 @@
 /**
  * The join screen: one row per seat (off, player or CPU), then mode, teams, CPU level,
  * rounds to win, mutators and start. The mutators row opens a page of its own: cuff mode,
- * and whether random events can happen. There is a single cursor that every keyboard set
- * and gamepad moves. Pure data and functions; `render/renderer.ts` draws it and `main.ts`
- * feeds it presses.
+ * how long a chain is, and whether random events can happen. There is a single cursor
+ * that every keyboard set and gamepad moves. Pure data and functions; `render/renderer.ts`
+ * draws it and `main.ts` feeds it presses.
  */
 
-import { CPU_LEVELS, CPU_LEVEL_DEFAULT, SEATS } from './config.ts';
+import { CHAIN_LENGTH_MAX, CHAIN_LENGTH_MIN, CPU_LEVELS, CPU_LEVEL_DEFAULT, SEATS } from './config.ts';
 import { DEFAULT_MUTATORS } from './match.ts';
 import type { Mutators } from './match.ts';
 import { DEFAULT_SEATS } from './sim/world.ts';
@@ -46,9 +46,10 @@ export const MENU_ROWS = SEATS + 6;
 
 /** The rows of the mutators page. */
 export const MUT_CUFFS = 0;
-export const MUT_EVENTS = 1;
-export const MUT_BACK = 2;
-export const MUT_ROWS = 3;
+export const MUT_CHAIN = 1;
+export const MUT_EVENTS = 2;
+export const MUT_BACK = 3;
+export const MUT_ROWS = 4;
 
 export const MIN_ROUNDS = 1;
 export const MAX_ROUNDS = 9;
@@ -159,7 +160,11 @@ export function pressMenu(menu: Menu, press: MenuPress): boolean {
   }
 }
 
-/** The mutators page: up and down move, left, right and the button switch a mutator on and off; BACK goes back. */
+/**
+ * The mutators page: up and down move; left, right and the button switch a mutator on and
+ * off; BACK goes back. The chain's length is a number like the join screen's: left and
+ * right change it and stop at either end, and the button leaves it alone.
+ */
 function pressMutators(menu: Menu, press: MenuPress): void {
   if (press === 'up' || press === 'down') {
     menu.mutCursor = (menu.mutCursor + (press === 'down' ? 1 : MUT_ROWS - 1)) % MUT_ROWS;
@@ -167,6 +172,10 @@ function pressMutators(menu: Menu, press: MenuPress): void {
   }
   if (menu.mutCursor === MUT_BACK) {
     if (press === 'confirm' || press === 'left') menu.page = 'join';
+    return;
+  }
+  if (menu.mutCursor === MUT_CHAIN) {
+    if (press !== 'confirm') menu.mutators.chainLength = clamp(menu.mutators.chainLength + (press === 'right' ? 1 : -1), CHAIN_LENGTH_MIN, CHAIN_LENGTH_MAX);
     return;
   }
   const on = press === 'confirm' ? undefined : press === 'right';

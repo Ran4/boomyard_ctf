@@ -1,6 +1,6 @@
 /** A match: rounds played with the same seats and teams until one side has won enough of them. */
 
-import { CPU_LEVEL_DEFAULT, CUFF_MODE_PERCENT, SEATS } from './config.ts';
+import { CPU_LEVEL_DEFAULT, CUFF_MODE_PERCENT, SEATS, TUNING } from './config.ts';
 import type { GameMode, SeatKind } from './sim/world.ts';
 
 /** What can come up by chance as a match starts. Only one so far. */
@@ -10,11 +10,17 @@ export type RandomEvent = 'cuffMode';
 export interface Mutators {
   /** Each team's players chained together, every round. */
   cuffMode: boolean;
+  /**
+   * How many tiles apart a chain lets two players get, `CHAIN_LENGTH_MIN` to
+   * `CHAIN_LENGTH_MAX`: cuff mode's chains, and the one the cuffs pickup closes. The round
+   * gets it as `RoundSetup.cuffReach`.
+   */
+  chainLength: number;
   /** Let random events happen. */
   randomEvents: boolean;
 }
 
-export const DEFAULT_MUTATORS: Readonly<Mutators> = { cuffMode: false, randomEvents: true };
+export const DEFAULT_MUTATORS: Readonly<Mutators> = { cuffMode: false, chainLength: TUNING.cuffReach, randomEvents: true };
 
 export interface Match {
   seats: SeatKind[];

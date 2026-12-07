@@ -1,5 +1,5 @@
 import { createAudio } from './audio.ts';
-import { SEATS, TICK_HZ, TUNING } from './config.ts';
+import { CHAIN_LENGTH_MAX, CHAIN_LENGTH_MIN, SEATS, TICK_HZ, TUNING } from './config.ts';
 import { assignControls, controlsLabel } from './controls.ts';
 import { createControls } from './input.ts';
 import { DEFAULT_MUTATORS, createMatch, isCuffMode, recordRound } from './match.ts';
@@ -7,6 +7,7 @@ import type { Match, Mutators } from './match.ts';
 import { createMenu, pressMenu, teamGroups } from './menu.ts';
 import { RESULT_KEY_SECONDS, Renderer } from './render/renderer.ts';
 import { loadSprites } from './render/sprites.ts';
+import { SETTINGS_KEY, restoreSettings, settingsText } from './settings.ts';
 import { cpuInput, createCpu } from './sim/ai.ts';
 import type { Cpu } from './sim/ai.ts';
 import { createWorld, step } from './sim/world.ts';
@@ -18,26 +19,54 @@ async function boot(): Promise<void> {
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const renderer = new Renderer(canvas, await loadSprites());
   const controls = createControls(window);
-  const audio = createAudio();
+
+  // The join screen comes back as it was left on this machine, and so does sound off or on:
+  // both are written to localStorage whenever they change. A browser may refuse to store
+  // anything (a private window, storage switched off); then every visit starts afresh.
+  const defaults = createMenu();
+  const menu = createMenu();
+  let stored: string | null = null;
+  try {
+    stored = localStorage.getItem(SETTINGS_KEY);
+  } catch {
+    // Nothing remembered.
+  }
+  let muted = restoreSettings(menu, stored);
+  let saved = settingsText(menu, muted);
+  const saveSettings = (): void => {
+    const text = settingsText(menu, muted);
+    if (text === saved) return;
+    saved = text;
+    try {
+      localStorage.setItem(SETTINGS_KEY, text);
+    } catch {
+      // Nothing to remember it in.
+    }
+  };
+
+  const audio = createAudio(muted);
   window.addEventListener('resize', () => renderer.resize());
   // M: sound off and on.
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) audio.toggleMute();
+    if (e.code !== 'KeyM' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    muted = audio.toggleMute();
+    saveSettings();
   });
 
   // `?seed=123` replays one particular arena; otherwise every round is different.
   // `?seats=hcco` skips the title and the join screen: one letter a seat, h human, c CPU,
   // o off. With it: `&rounds=2` the rounds to win, `&level=4` the CPU level, `&mode=ctf`
   // capture the flag, `&teams=0101` who is with whom (a group number a seat), `&cuffs=1`
-  // the cuff mode mutator, `&events=0` no random events, and `&event=cuffs` the cuff mode
-  // random event for certain (where it can happen at all).
+  // the cuff mode mutator, `&chain=3` how many tiles long a chain is, `&events=0` no random
+  // events, and `&event=cuffs` the cuff mode random event for certain (where it can happen
+  // at all). What the address leaves out is the game's own choice, not the remembered one:
+  // an address plays the same for everyone.
   const params = new URLSearchParams(location.search);
   const seedParam = params.get('seed');
   const newSeed = (): number => (seedParam !== null ? Number(seedParam) >>> 0 : (Math.random() * 2 ** 32) >>> 0);
 
-  const menu = createMenu();
   let screen: 'title' | 'menu' | 'round' = 'title';
-  let match: Match = createMatch(menu.seats, menu.roundsToWin, menu.cpuLevel);
+  let match: Match = createMatch(defaults.seats, defaults.roundsToWin, defaults.cpuLevel);
   let world: World = createWorld(0, match.seats);
   let cpus: Cpu[] = [];
   let overSince = 0;
@@ -46,7 +75,7 @@ async function boot(): Promise<void> {
 
   const startRound = (): void => {
     const seed = newSeed();
-    world = createWorld(seed, match.seats, { mode: match.mode, teams: match.teams, cuffMode: isCuffMode(match) });
+    world = createWorld(seed, match.seats, { mode: match.mode, teams: match.teams, cuffMode: isCuffMode(match), cuffReach: match.mutators.chainLength });
     cpus = world.players.filter((p) => p.cpu).map((p) => createCpu(seed, p.id, match.cpuLevel));
     renderer.reset();
     controls.clearPresses();
@@ -76,9 +105,14 @@ async function boot(): Promise<void> {
     const teams = Array.from({ length: SEATS }, (_, n) => Number(teamsParam[n] ?? n) || 0);
     if (seats.filter((s) => s !== 'off').length >= 2) {
       const mode: GameMode = params.get('mode') === 'ctf' ? 'ctf' : 'battle';
-      const mutators: Mutators = { cuffMode: params.get('cuffs') === '1', randomEvents: params.get('events') !== '0' };
+      const chain = Number(params.get('chain'));
+      const mutators: Mutators = {
+        cuffMode: params.get('cuffs') === '1',
+        chainLength: Number.isInteger(chain) && chain >= CHAIN_LENGTH_MIN && chain <= CHAIN_LENGTH_MAX ? chain : DEFAULT_MUTATORS.chainLength,
+        randomEvents: params.get('events') !== '0',
+      };
       const roll = params.get('event') === 'cuffs' ? 0 : Math.random() * 100;
-      startMatch(seats, Number(params.get('rounds')) || menu.roundsToWin, Number(params.get('level')) || menu.cpuLevel, mode, teams, mutators, roll);
+      startMatch(seats, Number(params.get('rounds')) || defaults.roundsToWin, Number(params.get('level')) || defaults.cpuLevel, mode, teams, mutators, roll);
     }
   }
 
@@ -114,7 +148,9 @@ async function boot(): Promise<void> {
     if (screen === 'menu') {
       owed = 0;
       for (const press of controls.takeMenu()) {
-        if (pressMenu(menu, press)) {
+        const start = pressMenu(menu, press);
+        saveSettings();
+        if (start) {
           audio.play('menuStart');
           startMatch(menu.seats, menu.roundsToWin, menu.cpuLevel, menu.mode, teamGroups(menu), menu.mutators);
           break;
@@ -177,6 +213,9 @@ async function boot(): Promise<void> {
       /** [decoded, in all]. */
       get sounds(): [number, number] {
         return audio.loaded();
+      },
+      get muted(): boolean {
+        return muted;
       },
       startMatch,
     },

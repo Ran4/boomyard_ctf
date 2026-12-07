@@ -40,8 +40,10 @@ export interface RoundSetup {
    * with teams it is a team battle, the last team standing taking the round.
    */
   teams?: readonly number[];
-  /** Cuff mode: each team's players are chained together for the whole round (see `TUNING.cuffReach`). */
+  /** Cuff mode: each team's players are chained together for the whole round. */
   cuffMode?: boolean;
+  /** How many tiles apart a chain lets two players get. Left out, `TUNING.cuffReach`. */
+  cuffReach?: number;
 }
 
 export interface PlayerInput {
@@ -263,6 +265,8 @@ export interface World {
   bombs: Bomb[];
   /** Chains between players. */
   cuffs: Cuff[];
+  /** How many tiles apart a chain lets two players get, this round. */
+  cuffReach: number;
   /** The players in the round, in seat order. Empty seats are left out. */
   players: Player[];
   /** Ticks left on the round clock. */
@@ -429,6 +433,7 @@ export function createWorld(seed: number, seats: readonly SeatKind[] = DEFAULT_S
     bombGrid: new Uint8Array(n),
     bombs: [],
     cuffs,
+    cuffReach: setup.cuffReach ?? TUNING.cuffReach,
     players,
     clock: (mode === 'ctf' ? TUNING.ctfSeconds : TUNING.roundSeconds) * TICK_HZ,
     overtime: 0,
@@ -634,7 +639,7 @@ export function chainedBy(w: World, p: Player, from: number, to: number): number
     if (!q || !q.alive) continue;
     const qx = tileOf(q.x);
     const qy = tileOf(q.y);
-    const far = (a: number, b: number, at: number): boolean => Math.abs(b - at) > TUNING.cuffReach && Math.abs(b - at) > Math.abs(a - at);
+    const far = (a: number, b: number, at: number): boolean => Math.abs(b - at) > w.cuffReach && Math.abs(b - at) > Math.abs(a - at);
     if (far(from % COLS, to % COLS, qx) || far(Math.floor(from / COLS), Math.floor(to / COLS), qy)) return q.id;
   }
   return -1;

@@ -33,7 +33,8 @@ on the join screen, and start.
 | Two | I J K L | Q | W | E | R |
 | Three, four | gamepad | first button | second | third | fourth |
 
-<kbd>M</kbd> mutes.
+<kbd>M</kbd> mutes. The join screen comes back as you left it, and so does mute: the
+browser keeps them (in localStorage).
 
 ### Battle
 
@@ -46,7 +47,8 @@ closing in.
 ### Mutators
 
 The join screen's MUTATORS page switches rules on for a whole match. **Cuff mode** chains
-each team's players together, never more than five tiles apart. **Random events** (on to
+each team's players together. **Chain length** says how many tiles apart a chain allows,
+from 1 to 8 (4 to begin with), in cuff mode and for the cuffs pickup. **Random events** (on to
 begin with) can surprise you: two capture-the-flag matches in a hundred with a team of two
 turn out to be in cuff mode.
 

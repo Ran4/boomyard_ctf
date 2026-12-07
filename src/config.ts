@@ -112,12 +112,13 @@ export const TUNING = {
   /**
    * Cuffs: walk on to them and a chain closes between you and the nearest rival for
    * `cuffTicks` (10 s, mine). Neither of you can step on to a tile more than `cuffReach`
-   * tiles from the other's tile on either axis (5, the owner's number), unless it is no
-   * further than the tile you stand on: apart when the chain closes, you can only come
-   * closer. In cuff mode a team's players are chained like this for the whole match.
+   * tiles from the other's tile on either axis, unless it is no further than the tile you
+   * stand on: apart when the chain closes, you can only come closer. In cuff mode a team's
+   * players are chained like this for the whole match. `cuffReach` is the length a chain
+   * has unless the mutators page says otherwise (4, the owner's number; it was 5 at first).
    */
   cuffTicks: 600,
-  cuffReach: 5,
+  cuffReach: 4,
 
   /**
    * A knocked-out player's pickups are scattered over free tiles of the arena, one for
@@ -318,6 +319,13 @@ export const POWERUP_COUNTS: Record<PowerupKind, number> = {
  * the match starts; switched off with the RANDOM EVENTS mutator on the join screen.
  */
 export const CUFF_MODE_PERCENT = 2;
+
+/**
+ * The chain's length, in tiles, can be set for a match on the mutators page: from this to
+ * this (the owner's numbers). It starts on `TUNING.cuffReach`.
+ */
+export const CHAIN_LENGTH_MIN = 1;
+export const CHAIN_LENGTH_MAX = 8;
 
 /**
  * What a jinx can do to you; one is picked at random, all equally likely. The effects are

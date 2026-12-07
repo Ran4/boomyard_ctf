@@ -4,7 +4,7 @@
  * the finished picture enlarged by a whole factor with hard pixel edges.
  */
 
-import { COLS, JINX_LABELS, ROWS, SEATS, TICK_HZ, TILE, TUNING } from '../config.ts';
+import { CHAIN_LENGTH_MAX, CHAIN_LENGTH_MIN, COLS, JINX_LABELS, ROWS, SEATS, TICK_HZ, TILE, TUNING } from '../config.ts';
 import { isCuffMode } from '../match.ts';
 import type { Match } from '../match.ts';
 import {
@@ -15,6 +15,7 @@ import {
   MODES,
   MODE_LABELS,
   MUT_BACK,
+  MUT_CHAIN,
   MUT_CUFFS,
   MUT_EVENTS,
   ROW_LEVEL,
@@ -789,36 +790,37 @@ export class Renderer {
       if (!a || !b) continue;
       if (a.alive && b.alive) {
         if (c.ticks >= 0 && c.ticks < 2 * TICK_HZ && (w.tick >> 3) % 2 === 1) continue;
-        this.chain(hand(a), hand(b), PLAYER_COLOURS[a.team]!.css, PLAYER_COLOURS[b.team]!.css, c.taut);
+        this.chain(hand(a), hand(b), PLAYER_COLOURS[a.team]!.css, PLAYER_COLOURS[b.team]!.css, c.taut, w.cuffReach);
       } else if (!a.alive && !b.alive && a.deadTicks === b.deadTicks) {
-        this.angelChain(a, b, hand);
+        this.angelChain(a, b, hand, w.cuffReach);
       }
     }
     for (const link of this.angelLinks) {
       const a = playerInSeat(w, link.a);
       const b = playerInSeat(w, link.b);
-      if (a && b && !a.alive && !b.alive) this.angelChain(a, b, hand);
+      if (a && b && !a.alive && !b.alive) this.angelChain(a, b, hand, w.cuffReach);
     }
   }
 
   /** Two knocked-out players' chain, rising with their angels at the angels' 50 %. */
-  private angelChain(a: Player, b: Player, hand: (p: Player) => [number, number]): void {
+  private angelChain(a: Player, b: Player, hand: (p: Player) => [number, number], tiles: number): void {
     if (a.deadTicks >= TUNING.deathTicks) return;
     const rise = Math.max(0, Math.floor((a.deadTicks - KNOCK_FLASH) / 2));
     const [ax, ay] = hand(a);
     const [bx, by] = hand(b);
     this.g.globalAlpha = 0.5;
-    this.chain([ax, ay - rise], [bx, by - rise], PLAYER_COLOURS[a.team]!.css, PLAYER_COLOURS[b.team]!.css, false);
+    this.chain([ax, ay - rise], [bx, by - rise], PLAYER_COLOURS[a.team]!.css, PLAYER_COLOURS[b.team]!.css, false, tiles);
     this.g.globalAlpha = 1;
   }
 
-  private chain([ax, ay]: [number, number], [bx, by]: [number, number], colourA: string, colourB: string, taut: boolean): void {
+  /** @param tiles how many tiles long the chain is: what is not pulled out of it hangs. */
+  private chain([ax, ay]: [number, number], [bx, by]: [number, number], colourA: string, colourB: string, taut: boolean, tiles: number): void {
     const g = this.g;
     const dx = bx - ax;
     const dy = by - ay;
     const length = Math.hypot(dx, dy);
     // Slack hangs: the further from the end of the chain, the deeper the sag.
-    const reach = (TUNING.cuffReach + 1) * T;
+    const reach = (tiles + 1) * T;
     const sag = taut ? 0 : Math.min(14, Math.max(0, reach - length) / 3);
     const cx = ax + dx / 2;
     const cy = ay + dy / 2 + 2 * sag;
@@ -1072,38 +1074,52 @@ export class Renderer {
     drawTextCentred(g, 'BUTTONS: BOMB MITT REMOTE STOP', SCREEN_W / 2, 217, DIM);
   }
 
-  /** The mutators page of the join screen: each mutator, switched off or on, with a word on what it does. */
+  /**
+   * The mutators page of the join screen: each mutator, switched off or on (the chain's
+   * length a number to step through), with a word on what it does.
+   */
   private drawMutators(menu: Menu, blink: boolean, cursor: (y: number) => void): void {
     const g = this.g;
     drawTextCentred(g, 'MUTATORS', SCREEN_W / 2, 19, GOLD);
-    const rows: { row: number; label: string; on: boolean; about: string[] }[] = [
+    const { cuffMode, chainLength, randomEvents } = menu.mutators;
+    const onOff = (on: boolean): { value: string; gold: boolean; less: boolean; more: boolean } => ({ value: on ? 'ON' : 'OFF', gold: on, less: on, more: !on });
+    const rows: { row: number; label: string; value: string; gold: boolean; less: boolean; more: boolean; about: string[] }[] = [
       {
         row: MUT_CUFFS,
         label: 'CUFF MODE',
-        on: menu.mutators.cuffMode,
-        about: ['TEAM-MATES CHAINED TOGETHER,', 'FIVE TILES APART AT MOST, ALL', 'MATCH. FOR CAPTURE THE FLAG', 'AND TEAM BATTLES.'],
+        ...onOff(cuffMode),
+        about: ['TEAM-MATES CHAINED TOGETHER,', 'ALL MATCH. FOR CAPTURE THE', 'FLAG AND TEAM BATTLES.'],
+      },
+      {
+        row: MUT_CHAIN,
+        label: 'CHAIN LENGTH',
+        value: String(chainLength),
+        gold: false,
+        less: chainLength > CHAIN_LENGTH_MIN,
+        more: chainLength < CHAIN_LENGTH_MAX,
+        about: ['TILES APART A CHAIN ALLOWS,', 'IN CUFF MODE AND FROM CUFFS.'],
       },
       {
         row: MUT_EVENTS,
         label: 'RANDOM EVENTS',
-        on: menu.mutators.randomEvents,
+        ...onOff(randomEvents),
         about: ['NOW AND THEN A MATCH BRINGS A', 'SURPRISE. SO FAR THERE IS ONE:', 'CUFF MODE, IN 2 OF 100 CAPTURE', 'THE FLAG MATCHES WITH TEAMS.'],
       },
     ];
-    let y = 40;
+    let y = 36;
     for (const r of rows) {
       const here = menu.mutCursor === r.row;
       if (here && blink) cursor(y);
       drawText(g, r.label, 42, y, here ? '#ffffff' : PALE);
-      drawText(g, '<', 172, y, r.on ? PALE : PANEL_EDGE);
-      drawText(g, r.on ? 'ON' : 'OFF', 182, y, r.on ? GOLD : '#ffffff');
-      drawText(g, '>', r.on ? 198 : 204, y, r.on ? PANEL_EDGE : PALE);
+      drawText(g, '<', 172, y, r.less ? PALE : PANEL_EDGE);
+      drawText(g, r.value, 182, y, r.gold ? GOLD : '#ffffff');
+      drawText(g, '>', 186 + textWidth(r.value), y, r.more ? PALE : PANEL_EDGE);
       r.about.forEach((line, n) => drawText(g, line, 42, y + 13 + n * 10, DIM));
-      y += 64;
+      y += 20 + r.about.length * 10;
     }
     if (menu.mutCursor === MUT_BACK && blink) cursor(y);
     drawText(g, 'BACK', 42, y, menu.mutCursor === MUT_BACK ? GOLD : PALE);
-    drawTextCentred(g, 'LEFT OR RIGHT: OFF OR ON', SCREEN_W / 2, 207, DIM);
+    drawTextCentred(g, 'LEFT OR RIGHT CHANGES A ROW', SCREEN_W / 2, 207, DIM);
     drawTextCentred(g, 'THE BUTTON ON BACK RETURNS', SCREEN_W / 2, 217, DIM);
   }
 }

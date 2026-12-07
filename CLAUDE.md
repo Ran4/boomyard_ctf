@@ -24,6 +24,9 @@ make sound   generate missing sound effects and music
 - `src/sim/ai.ts` - the CPU players: they read the world and return the same input a human gives.
 - `src/menu.ts`, `src/match.ts`, `src/controls.ts` - join screen (and its mutators page),
   match score and random events, who plays with which keys or gamepad. Pure, tested in node.
+- `src/settings.ts` - what is remembered between visits (the join screen, its mutators page
+  and mute) as text, checked piece by piece on the way back in. Pure; `src/main.ts` keeps
+  the text in localStorage (`boomyard.settings`) and writes it whenever one of them changes.
 - `src/render/` - draws the game, the title and the join screen; `src/input.ts` reads keyboards
   and gamepads; `src/audio.ts` plays the tick's events as sound; `src/main.ts` ties it together.
 - `src/config.ts` - every gameplay number, and the CPU players' knobs.
@@ -62,8 +65,8 @@ make sound   generate missing sound effects and music
   can check a generated sound but the owner, by ear: say so when one is added or changed.
 - **Two modes**, battle and capture the flag (`World.mode`). A team is named by its lowest
   seat, which is also its colour; a battle is everyone alone unless teams are chosen (a team
-  battle). Mutators (cuff mode) and random events are per match (`src/match.ts`); the
-  simulation only sees `RoundSetup.cuffMode`.
+  battle). Mutators (cuff mode, the chain's length) and random events are per match
+  (`src/match.ts`); the simulation only sees `RoundSetup.cuffMode` and `RoundSetup.cuffReach`.
 
 ## Checking work
 
@@ -71,5 +74,7 @@ Run `make test` and `make check`, then `make smoke` and look at the screenshots.
 `make run` to verify: it opens a browser window on the owner's screen. `?seats=hcco` in the
 URL skips the title and the join screen (h human, c CPU, o off), `&rounds=2` sets rounds to
 win, `&level=4` the CPU level, `&mode=ctf&teams=0101` capture the flag and who is with
-whom, `&cuffs=1` the cuff mode mutator, `&event=cuffs` the cuff mode random event for
-certain, `&events=0` no random events, and `?seed=7` fixes the arena.
+whom, `&cuffs=1` the cuff mode mutator, `&chain=3` the chain's length, `&event=cuffs` the
+cuff mode random event for certain, `&events=0` no random events, and `?seed=7` fixes the
+arena. A match from the address takes nothing from the remembered settings; `make smoke`
+starts with an empty browser each time.

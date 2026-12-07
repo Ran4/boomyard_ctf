@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { assignControls, controlsLabel } from '../src/controls.ts';
-import { createMatch, hasTeamOfTwo, isCuffMode, recordRound, rollEvent } from '../src/match.ts';
-import { CPU_LEVELS, CPU_LEVEL_DEFAULT, CUFF_MODE_PERCENT } from '../src/config.ts';
+import { DEFAULT_MUTATORS, createMatch, hasTeamOfTwo, isCuffMode, recordRound, rollEvent } from '../src/match.ts';
+import type { Mutators } from '../src/match.ts';
+import { CHAIN_LENGTH_MAX, CHAIN_LENGTH_MIN, CPU_LEVELS, CPU_LEVEL_DEFAULT, CUFF_MODE_PERCENT, TUNING } from '../src/config.ts';
 import {
   MAX_LEVEL,
   MAX_ROUNDS,
@@ -11,6 +12,7 @@ import {
   MIN_LEVEL,
   MIN_ROUNDS,
   MUT_BACK,
+  MUT_CHAIN,
   MUT_CUFFS,
   MUT_EVENTS,
   ROW_LEVEL,
@@ -186,9 +188,9 @@ test('join screen: rounds to win goes from 1 to 9', () => {
   assert.equal(menu.roundsToWin, MAX_ROUNDS);
 });
 
-test('join screen: the mutators page - cuff mode off and random events on to begin with', () => {
+test('join screen: the mutators page - cuff mode off, a chain of 4 and random events on to begin with', () => {
   const menu = createMenu();
-  assert.deepEqual(menu.mutators, { cuffMode: false, randomEvents: true });
+  assert.deepEqual(menu.mutators, { cuffMode: false, chainLength: 4, randomEvents: true });
   assert.equal(mutatorsLabel(menu), 'RANDOM EVENTS');
   press(menu, 'up');
   assert.equal(menu.cursor, ROW_MUTATORS);
@@ -205,6 +207,8 @@ test('join screen: the mutators page - cuff mode off and random events on to beg
   press(menu, 'confirm');
   assert.equal(menu.mutators.cuffMode, true, 'the button switches it');
   press(menu, 'down');
+  assert.equal(menu.mutCursor, MUT_CHAIN);
+  press(menu, 'down');
   assert.equal(menu.mutCursor, MUT_EVENTS);
   press(menu, 'left');
   assert.equal(menu.mutators.randomEvents, false);
@@ -217,24 +221,50 @@ test('join screen: the mutators page - cuff mode off and random events on to beg
   menu.mutators.cuffMode = false;
   assert.equal(mutatorsLabel(menu), 'NONE');
   // Right on the row opens the page as well; down wraps round it.
-  press(menu, 'right', 'down', 'down', 'down');
+  press(menu, 'right', 'down', 'down', 'down', 'down');
   assert.equal(menu.page, 'mutators');
   assert.equal(menu.mutCursor, MUT_CUFFS);
+});
+
+test('join screen: the mutators page - a chain is 1 to 8 tiles long, 4 to begin with', () => {
+  const menu = createMenu();
+  assert.equal(TUNING.cuffReach, 4);
+  assert.equal(menu.mutators.chainLength, TUNING.cuffReach);
+  assert.deepEqual([CHAIN_LENGTH_MIN, CHAIN_LENGTH_MAX], [1, 8]);
+  menu.cursor = ROW_MUTATORS;
+  press(menu, 'confirm', 'down');
+  assert.equal(menu.mutCursor, MUT_CHAIN);
+  press(menu, 'right');
+  assert.equal(menu.mutators.chainLength, 5);
+  for (let i = 0; i < 20; i++) press(menu, 'right');
+  assert.equal(menu.mutators.chainLength, 8, 'right stops at 8');
+  for (let i = 0; i < 20; i++) press(menu, 'left');
+  assert.equal(menu.mutators.chainLength, 1, 'left stops at 1');
+  press(menu, 'right', 'right', 'confirm');
+  assert.equal(menu.mutators.chainLength, 3, 'the button leaves it alone');
+  assert.equal(menu.page, 'mutators', 'and left on this row does not leave the page');
+  assert.deepEqual([menu.mutators.cuffMode, menu.mutators.randomEvents], [false, true], 'the other rows are untouched');
+  // The match takes it along, whatever the mode: the cuffs pickup's chain is as long.
+  press(menu, 'down', 'down', 'confirm');
+  assert.equal(menu.page, 'join');
+  const match = createMatch(menu.seats, menu.roundsToWin, menu.cpuLevel, menu.mode, teamGroups(menu), menu.mutators);
+  assert.equal(match.mutators.chainLength, 3);
+  assert.equal(createMatch(menu.seats, 3).mutators.chainLength, 4, 'left to itself a match has the usual chain');
 });
 
 test('match: cuff mode by the mutator, or by chance in 2 of 100 capture-the-flag matches with a team of two', () => {
   const seats: SeatKind[] = ['human', 'cpu', 'cpu', 'cpu'];
   const pairs = [0, 0, 2, 2];
   const alone = [0, 1, 2, 3];
-  const on = { cuffMode: false, randomEvents: true };
+  const on: Mutators = { ...DEFAULT_MUTATORS };
   assert.equal(CUFF_MODE_PERCENT, 2);
   assert.equal(rollEvent('ctf', seats, pairs, on, 0), 'cuffMode');
   assert.equal(rollEvent('ctf', seats, pairs, on, 1.99), 'cuffMode');
   assert.equal(rollEvent('ctf', seats, pairs, on, 2), null);
   assert.equal(rollEvent('ctf', seats, alone, on, 0), null, 'nobody to chain together');
   assert.equal(rollEvent('battle', seats, pairs, on, 0), null, 'capture the flag only');
-  assert.equal(rollEvent('ctf', seats, pairs, { cuffMode: false, randomEvents: false }, 0), null, 'random events off');
-  assert.equal(rollEvent('ctf', seats, pairs, { cuffMode: true, randomEvents: true }, 0), null, 'cuff mode is on anyway');
+  assert.equal(rollEvent('ctf', seats, pairs, { ...on, randomEvents: false }, 0), null, 'random events off');
+  assert.equal(rollEvent('ctf', seats, pairs, { ...on, cuffMode: true }, 0), null, 'cuff mode is on anyway');
   // A team of two means two of the seats taken: an empty seat does not count.
   assert.equal(hasTeamOfTwo(['human', 'off', 'cpu', 'cpu'], [0, 0, 2, 3]), false);
   assert.equal(hasTeamOfTwo(['human', 'cpu', 'cpu', 'off'], [0, 1, 0, 1]), true);
@@ -245,7 +275,7 @@ test('match: cuff mode by the mutator, or by chance in 2 of 100 capture-the-flag
   const plain = createMatch(seats, 3, 2, 'ctf', pairs, on, 50);
   assert.equal(plain.event, null);
   assert.ok(!isCuffMode(plain));
-  const chosen = createMatch(seats, 3, 2, 'battle', pairs, { cuffMode: true, randomEvents: false });
+  const chosen = createMatch(seats, 3, 2, 'battle', pairs, { ...on, cuffMode: true, randomEvents: false });
   assert.ok(isCuffMode(chosen), 'the mutator: in a team battle too');
   assert.equal(chosen.event, null);
 });

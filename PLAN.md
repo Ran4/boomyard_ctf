@@ -17,6 +17,8 @@ design of what is still to come. This file is the order of work.
   teams (capture the flag only); CPU level; rounds to win (1 to 9); START. There is one
   cursor and every keyboard set and gamepad moves it: up and down go round, left and right
   stop at either end. The first button or Enter starts the match, which needs two sides.
+  It comes back as it was left (7 December): every change goes to the browser's
+  localStorage, and so does sound off or on.
 - Two to four players on one machine. The first human plays with the arrow keys and
   Z X C V, the second with I J K L and Q W E R. Gamepads (d-pad or left stick, and the four
   face buttons) go first to humans who have no keys, then to the first two as an
@@ -34,22 +36,26 @@ design of what is still to come. This file is the order of work.
   the clock runs out; then it is sudden death (S7 below).
 - **Mutators and random events** (7 December, your rules): the join screen's MUTATORS row
   opens a page with CUFF MODE (each team chained together all match, in capture the flag
-  and team battles) and RANDOM EVENTS (on to begin with). The one random event so far:
+  and team battles), CHAIN LENGTH (1 to 8 tiles, starting on 4: your numbers; it is the
+  cuffs pickup's chain too) and RANDOM EVENTS (on to begin with). CPU team-mates cope with
+  a chain of 2 or more; on a 1-tile chain they barely leave their corner, since neither
+  follows the other - a change to the CPUs if you want it. The one random event so far:
   cuff mode, in 2 capture-the-flag matches in 100 that have a team of two, announced with
   "RANDOM EVENT: CUFF MODE!" as the match opens.
 - The result window shows the score; "PRESS ANY KEY" appears after two seconds, and until
   then a press does nothing. The first to the rounds (or captures) needed takes the match,
   and any key goes back to the join screen.
 - Nine pickups, all working (S2 below). The ninth, the **cuffs** (7 December, suggestion
-  28 of `features/100_suggestions.html` with your 5 tiles): a chain to the nearest rival
-  for 10 s; neither can get more than 5 tiles from the other.
+  28 of `features/100_suggestions.html`): a chain to the nearest rival for 10 s; neither
+  can get more than 4 tiles from the other (5 at first; now CHAIN LENGTH on the mutators
+  page, which starts on 4).
 - Seats set to CPU play for themselves, at a level from 1 to 4 (S4 below). The join screen
   starts on 2.
 - A knocked-out player flashes white, then floats up as a half see-through angel.
 - Sound effects and music (S5 below). Nobody has listened to them yet.
 
 ```
-make build   one self-contained page, out/index.html (832 kB, of which sound 727)
+make build   one self-contained page, out/index.html (834 kB, of which sound 727)
 make run     hot-reloading dev server on port 47816, opens Firefox
 make test    simulation, capture-the-flag, CPU, join-screen and match tests (node, no browser)
 make soak    5000 CPU-against-CPU rounds, about two minutes
@@ -62,8 +68,9 @@ make sound   generate missing sound effects and music
 Add `?seed=7` to the URL to replay one arena, and `?seats=hcco` to skip the title and the
 join screen (one letter a seat: h human, c CPU, o off; `&rounds=2` for the rounds to win,
 `&level=4` for the CPU level, `&mode=ctf&teams=0101` for capture the flag and who is with
-whom, `&cuffs=1` for cuff mode, `&event=cuffs` for the random event for certain, `&events=0`
-for none).
+whom, `&cuffs=1` for cuff mode, `&chain=3` for the chain's length, `&event=cuffs` for the
+random event for certain, `&events=0` for none). Such a match takes nothing from the
+remembered join screen.
 
 Not tried, because it needs you: the sound (by ear, the cuffs' clink, clank and unlock too), two people on one keyboard (some
 keyboards drop keys when many are held), and a real gamepad - that code has only been read,
@@ -104,6 +111,8 @@ raw pickup sheet still has a drill and a ghost on it; they are not sliced any mo
 DOM - so it can be tested headlessly and later driven by a network. `src/sim/ai.ts` is the
 CPU players; they return the same input a human gives. `src/menu.ts`, `src/match.ts` and
 `src/controls.ts` are the join screen, the score and who-holds-what, also pure.
+`src/settings.ts` turns the join screen and mute into text and back, checking each piece;
+`src/main.ts` keeps that text in localStorage.
 `src/render/` draws, `src/input.ts` reads keyboards and gamepads, `src/audio.ts` plays
 what a tick's events call for, `src/config.ts` holds every tuning number.
 
@@ -267,7 +276,7 @@ lists, so sound added no rules. The title and join screen have one tune (16 bars
 another (32 bars); each is cut on a bar line and loops on it, the old lap's tail dying
 away under the new one, and from "HURRY!" (and in sudden death) the round's tune plays
 12 % faster. A browser allows no sound before a key press, which
-the title screen takes care of. M mutes; that is not remembered between visits.
+the title screen takes care of. M mutes, and that is remembered between visits.
 
 The style asked for was early-1990s 16-bit console sound, to go with the picture. Every
 file was measured (length, level, not silent) and the smoke test checks that all 29 decode
@@ -365,7 +374,8 @@ offer.
 
 ### S8. Polish
 
-Pause, key rebinding, fullscreen, settings that persist.
+Pause, key rebinding, fullscreen. Settings that persist are built (7 December): the join
+screen, its mutators page and mute, in the browser's localStorage.
 
 ### S9. Online play (later)
 

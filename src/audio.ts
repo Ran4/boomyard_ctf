@@ -127,7 +127,8 @@ function bytesOf(dataUrl: string): ArrayBuffer {
   return bytes.buffer;
 }
 
-export function createAudio(): Audio {
+/** @param muted start with everything off (M, as it was left last visit) */
+export function createAudio(muted = false): Audio {
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;
   let musicGain: GainNode | null = null;
@@ -135,7 +136,6 @@ export function createAudio(): Audio {
   /** Seconds of silence at the front of each decoded file. None, if the decoder trims what the MP3 encoder padded; some, if it does not. */
   const leads = new Map<SoundName, number>();
   const lastPlayed = new Map<SoundName, number>();
-  let muted = false;
 
   /** The track that should be playing, what is playing, and the timer that queues its next lap. */
   let wanted: MusicName | null = null;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { CPU_LEVELS, CPU_LEVEL_DEFAULT, TICK_HZ, TUNING } from '../src/config.ts';
+import { CHAIN_LENGTH_MAX, CHAIN_LENGTH_MIN, CPU_LEVELS, CPU_LEVEL_DEFAULT, TICK_HZ, TUNING } from '../src/config.ts';
 import { NEVER, cpuInput, createCpu, dangerMap } from '../src/sim/ai.ts';
 import type { Cpu } from '../src/sim/ai.ts';
 import { CRATE, FLOOR, centre, createWorld, flagOn, idx, playerInSeat, step, tileOf } from '../src/sim/world.ts';
@@ -361,41 +361,51 @@ test('capture the flag: CPU rounds all end, break no rule, and mostly end with a
       if (winner !== null) wins.set(winner, (wins.get(winner) ?? 0) + 1);
     }
     t.diagnostic(`${what}: ${captures} captures, ${lastStanding} by last team standing, ${draws} drawn; by team ${JSON.stringify([...wins])}`);
-    assert.ok(captures > rounds * 0.6, `${what}: only ${captures} captures`);
+    // Mostly: more than half. About two rounds in three of two against two end in a capture
+    // (measured over 480: 66 % with a chain of 5, 67.5 % with one of 4), but 60 rounds at a
+    // time gave anything from 35 to 47, so a bar at 36 fell to whichever seeds came first.
+    assert.ok(captures > rounds * 0.5, `${what}: only ${captures} captures`);
     assert.ok(draws < rounds * 0.1, `${what}: ${draws} draws`);
     for (const n of wins.values()) assert.ok(n < rounds * 0.75, `${what}: one team takes nearly everything`);
   }
 });
 
-test('cuff mode: chained CPUs play whole rounds, and team-mates never get more than 5 tiles apart', (t) => {
+test('cuff mode: chained CPUs play whole rounds, and team-mates never get further apart than the chain is long', (t) => {
   const seats: SeatKind[] = ['cpu', 'cpu', 'cpu', 'cpu'];
-  const rounds = 30;
-  for (const mode of ['battle', 'ctf'] as const) {
-    let decided = 0;
-    for (let seed = 1; seed <= rounds; seed++) {
-      let respawned = false;
-      const w = play(seed, seats, {
-        setup: { mode, teams: [0, 1, 0, 1], cuffMode: true },
-        each: (w) => {
-          checkRules(w, seed);
-          if (w.events.some((e) => e.type === 'respawn')) respawned = true;
-          if (respawned) return; // one back near the corner may start further off, and only come closer
-          // Cuffs from a pickup may close on two far apart: only the team chains count here.
-          for (const c of w.cuffs) {
-            if (c.ticks >= 0) continue;
-            const a = playerInSeat(w, c.a)!;
-            const b = playerInSeat(w, c.b)!;
-            if (!a.alive || !b.alive) continue;
-            const gap = Math.max(Math.abs(tileOf(a.x) - tileOf(b.x)), Math.abs(tileOf(a.y) - tileOf(b.y)));
-            assert.ok(gap <= TUNING.cuffReach, `${mode} seed ${seed} tick ${w.tick}: seats ${c.a} and ${c.b} ${gap} tiles apart`);
-          }
-        },
-      });
-      assert.equal(w.phase, 'over', `${mode} seed ${seed}: still going at tick ${w.tick}`);
-      if (w.result!.winner !== null) decided++;
+  // The usual chain, then the shortest and the longest the mutators page offers. On a
+  // 1-tile chain the CPUs get nowhere together - each takes the chain for a wall and
+  // neither follows the other - so there the rounds only have to end and keep the rules:
+  // in capture the flag every one of them is drawn. From 2 tiles up they play as usual.
+  for (const [cuffReach, rounds] of [[TUNING.cuffReach, 30], [CHAIN_LENGTH_MIN, 10], [CHAIN_LENGTH_MAX, 10]] as const) {
+    for (const mode of ['battle', 'ctf'] as const) {
+      const what = `${mode} in cuff mode, a chain of ${cuffReach}`;
+      let decided = 0;
+      for (let seed = 1; seed <= rounds; seed++) {
+        let respawned = false;
+        const w = play(seed, seats, {
+          setup: { mode, teams: [0, 1, 0, 1], cuffMode: true, cuffReach },
+          each: (w) => {
+            checkRules(w, seed);
+            if (w.events.some((e) => e.type === 'respawn')) respawned = true;
+            if (respawned) return; // one back near the corner may start further off, and only come closer
+            // Cuffs from a pickup may close on two far apart: only the team chains count here.
+            for (const c of w.cuffs) {
+              if (c.ticks >= 0) continue;
+              const a = playerInSeat(w, c.a)!;
+              const b = playerInSeat(w, c.b)!;
+              if (!a.alive || !b.alive) continue;
+              const gap = Math.max(Math.abs(tileOf(a.x) - tileOf(b.x)), Math.abs(tileOf(a.y) - tileOf(b.y)));
+              assert.ok(gap <= cuffReach, `${what}, seed ${seed} tick ${w.tick}: seats ${c.a} and ${c.b} ${gap} tiles apart`);
+            }
+          },
+        });
+        assert.equal(w.cuffReach, cuffReach);
+        assert.equal(w.phase, 'over', `${what}, seed ${seed}: still going at tick ${w.tick}`);
+        if (w.result!.winner !== null) decided++;
+      }
+      t.diagnostic(`${what}: ${decided} of ${rounds} rounds decided`);
+      if (cuffReach > CHAIN_LENGTH_MIN) assert.ok(decided > rounds / 2, `${what}: only ${decided} rounds decided`);
     }
-    t.diagnostic(`${mode} in cuff mode: ${decided} of ${rounds} rounds decided`);
-    assert.ok(decided > rounds / 2, `${mode}: only ${decided} rounds decided`);
   }
 });
 

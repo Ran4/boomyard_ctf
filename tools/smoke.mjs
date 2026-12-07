@@ -1,6 +1,7 @@
 // Plays the built page in headless Chrome: title, then a two-player match set up on the
 // join screen and played for three rounds with player one's keys (bombs, pickups, remote,
-// kick, mitt); then four CPU players, the arena closing in and the clock running out; then
+// kick, mitt); then the page opened again, to see that the join screen and sound off are
+// remembered; then four CPU players, the arena closing in and the clock running out; then
 // capture the flag: a jump, a knock-out and return, sudden death, a capture; then cuff mode
 // as a random event.
 // Saves screenshots to out/shots/ and exits non-zero if anything is off.
@@ -40,8 +41,13 @@ try {
     if (msg.type() === 'error') problems.push(`console error: ${msg.text()}`);
   });
 
-  await page.goto(pageUrl('seed=7'));
-  await page.waitForFunction(() => 'game' in window, { timeout: 15000 });
+  // The canvas is called "game" as well, and a page answers to an element's name: wait
+  // for the game's own object, which is there once everything has loaded.
+  const open = async (query) => {
+    await page.goto(pageUrl(query));
+    await page.waitForFunction(() => typeof window.game?.screen === 'string', { timeout: 15000 });
+  };
+  await open('seed=7');
 
   let shotNo = 0;
   const shot = (name) => page.screenshot({ path: path.join(shots, `${String(++shotNo).padStart(2, '0')}-${name}.png`) });
@@ -154,12 +160,22 @@ try {
   // The mutators page, and back.
   await press('ArrowDown', 'Enter');
   const mutators = await menu();
-  check(mutators.page === 'mutators' && !mutators.mutators.cuffMode && mutators.mutators.randomEvents, 'the mutators page: cuff mode off, random events on');
+  check(
+    mutators.page === 'mutators' && !mutators.mutators.cuffMode && mutators.mutators.chainLength === 4 && mutators.mutators.randomEvents,
+    'the mutators page: cuff mode off, a chain of 4, random events on',
+  );
   await sleep(100);
   await shot('menu-mutators');
+  // The chain's length: 1 to 8, and the button leaves it alone.
+  await press('ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'Enter');
+  check((await menu()).mutators.chainLength === 8, 'the chain can be up to 8 tiles long');
+  await press('ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft');
+  check((await menu()).mutators.chainLength === 1, 'and as short as 1');
+  await press('ArrowRight', 'ArrowRight', 'ArrowRight');
   await press('ArrowDown', 'ArrowDown', 'Enter');
   const backAgain = await menu();
   check(backAgain.page === 'join' && backAgain.cursor === 8 && backAgain.screen === 'menu', 'BACK goes back to the join screen, without starting');
+  check(backAgain.mutators.chainLength === 4 && backAgain.mutators.randomEvents, 'with the chain back on 4');
 
   await press('ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowLeft');
   await sleep(100);
@@ -310,9 +326,59 @@ try {
   await sleep(200);
   check((await menu()).screen === 'menu', 'and any key goes back to the join screen');
 
+  // ------------------------------------------------- settings are remembered
+  // Every change on the join screen is in localStorage as it is made (a fresh browser
+  // each run, so nothing was there before).
+  const settings = () => page.evaluate(() => JSON.parse(localStorage.getItem('boomyard.settings') ?? 'null'));
+  const kept = await settings();
+  check(kept !== null && kept.seats.join() === 'human,human,off,off' && kept.roundsToWin === 2 && kept.cpuLevel === 3, 'the join screen was stored as it was changed');
+  // Capture the flag, 1+3 against 2+4, cuff mode, a chain of 3, and sound off with M.
+  await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowDown', 'ArrowRight', 'ArrowRight');
+  await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter', 'Enter', 'ArrowDown', 'ArrowLeft');
+  await sleep(100);
+  await shot('menu-mutators-set');
+  await press('ArrowDown', 'ArrowDown', 'Enter', 'KeyM');
+  const asLeft = await menu();
+  const leftStored = await settings();
+  check(
+    asLeft.mode === 'ctf' && asLeft.teams === 2 && asLeft.mutators.cuffMode && asLeft.mutators.chainLength === 3 && asLeft.page === 'join',
+    'set to capture the flag, 1+3 v 2+4, cuff mode, a chain of 3',
+  );
+  check(
+    leftStored.mode === 'ctf' && leftStored.teams.join('') === '0101' && leftStored.mutators.cuffMode && leftStored.mutators.chainLength === 3 && leftStored.muted === true,
+    'and that is stored, with sound off',
+  );
+
+  await open('seed=7');
+  check((await menu()).screen === 'title', 'opened again: the title screen first, as ever');
+  await press('KeyZ');
+  await sleep(300);
+  await shot('menu-remembered');
+  const reopened = await menu();
+  check(
+    reopened.seats.join() === 'human,human,off,off' &&
+      reopened.mode === 'ctf' &&
+      reopened.teams === 2 &&
+      reopened.cpuLevel === 3 &&
+      reopened.roundsToWin === 2 &&
+      reopened.mutators.cuffMode &&
+      reopened.mutators.chainLength === 3 &&
+      reopened.mutators.randomEvents,
+    'the join screen is as it was left',
+  );
+  check(reopened.cursor === 9 && reopened.page === 'join', 'with the cursor on START');
+  check(await page.evaluate(() => window.game.muted), 'and the sound still off');
+  await press('KeyM');
+  check((await settings()).muted === false, 'M again: sound on, and stored');
+
+  // A match from the join screen plays with the chain chosen there.
+  await press('Enter');
+  await sleep(300);
+  const chained = await page.evaluate(() => ({ screen: window.game.screen, reach: window.game.world.cuffReach, cuffs: window.game.world.cuffs.length }));
+  check(chained.screen === 'round' && chained.reach === 3 && chained.cuffs === 0, 'a match started there has the 3-tile chain (two players, a team each: nobody chained)');
+
   // ------------------------------------------------------------ CPU players
-  await page.goto(pageUrl('seed=11&seats=cccc&rounds=1&level=4'));
-  await page.waitForFunction(() => 'game' in window, { timeout: 15000 });
+  await open('seed=11&seats=cccc&rounds=1&level=4');
   const cpuStart = await state();
   check(cpuStart.screen === 'round' && cpuStart.seats.join() === '0,1,2,3', '?seats=cccc goes straight to a round of four CPUs');
   check((await page.evaluate(() => window.game.match.cpuLevel)) === 4, '&level=4 sets the CPU level');
@@ -353,8 +419,7 @@ try {
   check(cpuEnd.phase === 'over', 'the CPU round ends');
 
   // ------------------------------------------------------- capture the flag
-  await page.goto(pageUrl('seed=5&seats=cccc&mode=ctf&teams=0101&rounds=2&level=3'));
-  await page.waitForFunction(() => 'game' in window, { timeout: 15000 });
+  await open('seed=5&seats=cccc&mode=ctf&teams=0101&rounds=2&level=3');
   const flagStart = await page.evaluate(() => {
     const w = window.game.world;
     return {
@@ -451,12 +516,16 @@ try {
   check(flagEnd.winner === null || flagEnd.wins[flagEnd.winner] === 1, 'the round goes to the team that scored');
 
   // ------------------------------------------------------------- cuff mode
-  await page.goto(pageUrl('seed=5&seats=cccc&mode=ctf&teams=0101&level=3&event=cuffs'));
-  await page.waitForFunction(() => 'game' in window, { timeout: 15000 });
+  await open('seed=5&seats=cccc&mode=ctf&teams=0101&level=3&event=cuffs');
   await sleep(600);
   await shot('cuff-mode-ready');
   const cuffed = await page.evaluate(() => ({ event: window.game.match.event, cuffs: window.game.world.cuffs.map((c) => [c.a, c.b, c.ticks].join()) }));
   check(cuffed.event === 'cuffMode', 'random event: cuff mode');
+  // Two rounds to win and a chain of 3 are remembered from the join screen; the address says nothing about either.
+  check(
+    await page.evaluate(() => window.game.match.roundsToWin === 3 && window.game.world.cuffReach === 4),
+    'what an address leaves out is the usual choice, not the remembered one: three rounds, a chain of 4',
+  );
   check(cuffed.cuffs.join(' ') === '0,2,-1 1,3,-1', `each team chained together for good (${cuffed.cuffs.join(' ')})`);
   await until(() => window.game.world.tick > 152 + 6 * 60, undefined, 15000);
   await shot('cuff-mode');
@@ -470,7 +539,17 @@ try {
         return a.alive && b.alive ? Math.max(Math.abs(Math.floor(a.x / 256) - Math.floor(b.x / 256)), Math.abs(Math.floor(a.y / 256) - Math.floor(b.y / 256))) : 0;
       });
   });
-  check(apart.every((n) => n <= 5), `team-mates no more than 5 tiles apart (${apart.join(', ')})`);
+  check(apart.every((n) => n <= 4), `team-mates no more than 4 tiles apart (${apart.join(', ')})`);
+
+  // A longer and a shorter chain from the address.
+  await open('seed=5&seats=cccc&mode=ctf&teams=0101&level=3&cuffs=1&chain=1');
+  check(await page.evaluate(() => window.game.world.cuffReach === 1 && window.game.match.mutators.chainLength === 1), '&chain=1: a one-tile chain');
+  await until(() => window.game.world.tick > 152 + 6 * 60, undefined, 15000);
+  await shot('cuff-mode-chain-1');
+  await open('seed=5&seats=cccc&mode=ctf&teams=0101&level=3&cuffs=1&chain=8');
+  check(await page.evaluate(() => window.game.world.cuffReach === 8), '&chain=8: an eight-tile chain');
+  await open('seed=5&seats=cccc&mode=ctf&teams=0101&level=3&cuffs=1&chain=9');
+  check(await page.evaluate(() => window.game.world.cuffReach === 4), '&chain=9 is not a length: the usual 4');
 } finally {
   await browser.close();
 }

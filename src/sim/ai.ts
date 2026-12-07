@@ -131,6 +131,8 @@ const goneAt = new Int32Array(N);
 const armourLeft = new Uint8Array(N);
 /** Living rivals standing on the tile. */
 const rivals = new Uint8Array(N);
+/** Jinx football: tiles a jinx in the air is coming down on, or may bounce on to. */
+const jinxLand = new Uint8Array(N);
 
 // --- bombs waiting to go off, for working out chain reactions.
 const MAX_PENDING = 64;
@@ -324,7 +326,7 @@ function burnsBetween(i: number, from: number, to: number): boolean {
 
 /** Could the CPU stop on tile `i`, getting there at tick `at`, and be left alone? */
 function canRest(i: number, at: number): boolean {
-  if (wallAt[i]! < at + restNeed) return false;
+  if (wallAt[i]! < at + restNeed || jinxLand[i] !== 0) return false;
   if (blast1From[i] === NEVER) return true;
   const last = blast2From[i] === NEVER ? blast1To[i]! : blast2To[i]!;
   return last + margin < at;
@@ -361,7 +363,7 @@ function search(w: World, me: Player, start: number, tpt: number, shunJinx: bool
       if (w.bombGrid[j] !== 0 || j === pretendBomb || j === flagTile) continue;
       // A chain reaches only so far; where the partner is now is all there is to go on.
       if (w.cuffs.length > 0 && chainedBy(w, me, i, j) >= 0) continue;
-      if (shunJinx && w.items[j] === JINX) continue;
+      if (shunJinx && (w.items[j] === JINX || jinxLand[j] !== 0)) continue;
       if (wallAt[j]! <= leave + CPU.safety) continue;
       // A shield just used up makes the walker blast-proof for a while.
       if (leave + margin >= me.invulnTicks && burnsBetween(j, enter, leave)) continue;
@@ -426,14 +428,30 @@ function bombWorth(w: World, me: Player, from: number, countRivals: boolean): nu
       if (w.bombGrid[i] !== 0) break;
       if (countRivals && rivals[i] !== 0) worth += CPU.rivalValue;
       if (w.items[i]! >= 0) {
-        // Burning a pickup is a waste - unless it is a jinx, which is worth getting rid of:
-        // CPUs will not walk over one, and two of them can shut a corner off.
-        worth += w.items[i] === JINX ? CPU.crateValue / 2 : -CPU.crateValue;
+        // Burning a pickup is a waste. A jinx does not burn: it flies on (jinx football).
+        worth += w.items[i] === JINX ? jinxShot(w, me, i, d, countRivals) : -CPU.crateValue;
         break;
       }
     }
   }
   return worth;
+}
+
+/**
+ * Jinx football: what it is worth to send the jinx lying on tile `i` flying the way `d`
+ * goes. Out of the way is worth something - CPUs will not walk over one, and two can shut
+ * a corner off; on to a rival standing where it comes down a good deal more; on to this
+ * CPU or a team-mate, as much against. Over the outer wall, where it comes in is not
+ * worked out.
+ */
+function jinxShot(w: World, me: Player, i: number, d: Dir, countRivals: boolean): number {
+  const tx = (i % COLS) + DX[d] * TUNING.jinxJumpTiles;
+  const ty = Math.floor(i / COLS) + DY[d] * TUNING.jinxJumpTiles;
+  const away = CPU.crateValue / 2;
+  if (tx <= 0 || ty <= 0 || tx >= COLS - 1 || ty >= ROWS - 1) return away;
+  const land = idx(tx, ty);
+  if (w.players.some((p) => p.alive && p.team === me.team && idx(tileOf(p.x), tileOf(p.y)) === land)) return -CPU.jinxShotValue;
+  return countRivals && rivals[land] !== 0 ? CPU.jinxShotValue : away;
 }
 
 /**
@@ -469,6 +487,13 @@ function think(w: World, cpu: Cpu, me: Player): void {
 
   const flag = w.flag;
   flagTile = flag && flag.state === 'ground' && flagOn(w, flag.tx, flag.ty) ? idx(flag.tx, flag.ty) : -1;
+  // Jinx football: where each jinx in the air comes down, and the tile after, should it bounce.
+  jinxLand.fill(0);
+  for (const j of w.jinxes) {
+    jinxLand[idx(j.tx, j.ty)] = 1;
+    const next = idx((j.tx + j.dx + COLS) % COLS, (j.ty + j.dy + ROWS) % ROWS);
+    jinxLand[next] = 1;
+  }
   rivals.fill(0);
   let nearestRival = -1;
   let nearestGap = NEVER;
@@ -796,6 +821,7 @@ export function cpuInput(w: World, cpu: Cpu): PlayerInput {
       e.type === 'bombLanded' ||
       e.type === 'wallDrop' ||
       e.type === 'flagLand' ||
+      e.type === 'jinxJump' ||
       e.type === 'hurry'
     ) {
       if (cpu.thinkIn > CPU.reaction) cpu.thinkIn = CPU.reaction;

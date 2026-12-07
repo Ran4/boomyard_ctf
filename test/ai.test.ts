@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { CHAIN_LENGTH_MAX, CHAIN_LENGTH_MIN, CPU, CPU_LEVELS, CPU_LEVEL_DEFAULT, TICK_HZ, TUNING } from '../src/config.ts';
 import { NEVER, cpuInput, createCpu, dangerMap } from '../src/sim/ai.ts';
 import type { Cpu } from '../src/sim/ai.ts';
-import { CRATE, FLOOR, LEFT, RIGHT, UP, centre, createWorld, flagOn, idx, isFlopping, playerInSeat, step, tileOf } from '../src/sim/world.ts';
+import { CRATE, FLOOR, JINX, LEFT, RIGHT, UP, centre, createWorld, flagOn, idx, isFlopping, playerInSeat, step, tileOf } from '../src/sim/world.ts';
 import type { Dir, PlayerInput, RoundSetup, SeatKind, World } from '../src/sim/world.ts';
 
 /** How many CPU-against-CPU rounds the soak test plays. `make soak` sets it to thousands. */
@@ -358,6 +358,53 @@ test('the Mitt: a weaker CPU does not punch players; nor does any, with no blast
   assert.deepEqual(punchPlay(team.w, team.cpus, 30), []);
 });
 
+test('jinx football: a CPU gets off the tile a jinx in the air is coming down on', () => {
+  for (let level = 1; level <= TOP; level++) {
+    const w = emptyWorld(VERSUS);
+    const cpus = cpusFor(w, 1, level);
+    w.items[idx(5, 5)] = JINX;
+    // The human's bomb sends the jinx two tiles on, to where the CPU stands.
+    place(w, 0, 3, 5);
+    w.players[0]!.range = 4;
+    tick(w, cpus, BOMB);
+    w.bombs[0]!.fuse = 2;
+    w.bombs[0]!.age = 100;
+    place(w, 0, 1, 13);
+    place(w, 1, 7, 5);
+    const cpu = w.players[1]!;
+    // With nothing else to do it would stand where it is.
+    cpus[0]!.idleUntil = 10_000;
+    let flew = false;
+    for (let i = 0; i < 2 + TUNING.jinxJumpTicks + 2 * TUNING.jinxBounceTicks; i++) {
+      tick(w, cpus);
+      flew ||= w.events.some((e) => e.type === 'jinxJump');
+    }
+    assert.ok(flew, `level ${level}: the jinx flew`);
+    assert.equal(cpu.jinx, null, `level ${level}: not caught`);
+    assert.ok(cpu.alive);
+  }
+});
+
+test('jinx football: a strong CPU blasts a jinx in line with a rival on to them', () => {
+  let jinxed = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const w = createWorld(seed, VERSUS);
+    w.tick = START;
+    for (let i = 0; i < w.tiles.length; i++) {
+      if (w.tiles[i] === CRATE) w.tiles[i] = FLOOR;
+      w.hidden[i] = -1;
+    }
+    const cpus = cpusFor(w, seed);
+    // The human stands still at (9,5); a jinx lies two tiles short of them, the CPU two short of that.
+    place(w, 0, 9, 5);
+    w.items[idx(7, 5)] = JINX;
+    place(w, 1, 5, 5);
+    for (let i = 0; i < 300 && w.players[0]!.jinx === null && w.players[0]!.alive; i++) tick(w, cpus);
+    if (w.players[0]!.jinx !== null) jinxed++;
+  }
+  assert.ok(jinxed >= 8, `the human jinxed in ${jinxed} rounds of 10`);
+});
+
 test('a CPU does not lay a bomb it cannot get away from', () => {
   const w = emptyWorld(VERSUS);
   const cpus = cpusFor(w, 1);
@@ -606,12 +653,16 @@ test(`soak: ${SOAK} rounds of four top-level CPUs all end, break no rule, and mo
   let flopsInto = 0;
   let punches = 0;
   let punchesHome = 0;
+  let jinxJumps = 0;
+  let jinxCatches = 0;
   for (let seed = 1; seed <= SOAK; seed++) {
     let firstOut = -1;
     // By seat: the tick until which a flop is under way (the dive, and the lying down).
     const flopUntil = [0, 0, 0, 0];
     // By seat: until when a knock-out counts as the work of a punch (the knock, the stars, a moment more).
     const punchedUntil = [0, 0, 0, 0];
+    // The tiles jinxes in the air come down on in the coming tick.
+    let landing: number[] = [];
     const w = play(seed, seats, {
       each: (w) => {
         checkRules(w, seed);
@@ -625,6 +676,9 @@ test(`soak: ${SOAK} rounds of four top-level CPUs all end, break no rule, and mo
             punchedUntil[e.victim] = w.tick + CPU.punchWithin;
           }
           if (e.type === 'death' && w.tick <= punchedUntil[e.player]!) punchesHome++;
+          if (e.type === 'jinxJump') jinxJumps++;
+          // Caught from the air: collected where a jinx was coming down this tick.
+          if (e.type === 'pickup' && e.kind === 'jinx' && landing.includes(idx(e.tx, e.ty))) jinxCatches++;
           if (e.type === 'dive') {
             flops++;
             flopUntil[e.player] = w.tick + TUNING.flopDiveTicks + TUNING.flopDownTicks;
@@ -632,6 +686,7 @@ test(`soak: ${SOAK} rounds of four top-level CPUs all end, break no rule, and mo
             flopsLost++;
           }
         }
+        landing = w.jinxes.filter((j) => j.airTicks + 1 >= j.airTotal).map((j) => idx(j.tx, j.ty));
       },
     });
     assert.equal(w.phase, 'over', `seed ${seed}: still going at tick ${w.tick}`);
@@ -645,6 +700,7 @@ test(`soak: ${SOAK} rounds of four top-level CPUs all end, break no rule, and mo
   );
   t.diagnostic(`${flops} flops: ${flopsLost} knocked out before getting up again, ${flopsInto} into somebody who walked into the way`);
   t.diagnostic(`${punches} players punched, ${punchesHome} of them knocked out before they were up and away`);
+  t.diagnostic(`${jinxJumps} jinxes sent flying by a blast, ${jinxCatches} caught by somebody as they came down`);
   assert.ok(flopsInto <= flops / 10, `${flopsInto} of ${flops} flops landed on somebody`);
   assert.ok(draws < SOAK * 0.4, `${draws} draws`);
   for (const n of wins) assert.ok(n > SOAK * 0.1 && n < SOAK * 0.35, `no corner is favoured: ${wins.join(' ')}`);

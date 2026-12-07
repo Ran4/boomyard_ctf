@@ -341,7 +341,9 @@
     </figure>
     <ol style="flex:1 1 300px">
       <li><b>A wall or pillar</b> stops it dead.</li>
-      <li><b>A pickup</b> lying in the way burns, and the blast goes no further.</li>
+      <li><b>A pickup</b> lying in the way burns, and the blast goes no further. A jinx
+      stops it too, but does not burn: it is sent flying (<a href="#jinx-football">jinx
+      football</a>).</li>
       <li><b>A crate</b> stops it and burns. The blast does not enter the crate's tile. The
       crate stays solid while it burns and is gone 44 ticks after the blast - 13 ticks after
       the blast itself is over - leaving its pickup, if it hid one. A strong crate (capture
@@ -356,7 +358,7 @@
 <section id="pickups">
   <h2>Pickups <span class="chip built">built</span></h2>
   <p>Nine kinds, hidden under crates. You collect one the tick your centre enters its tile,
-  with a burst of sparks; no label, since you can see what it was. A pickup left lying can be burned by a blast.</p>
+  with a burst of sparks; no label, since you can see what it was. A pickup left lying can be burned by a blast - all but the jinx, which a blast sends flying.</p>
   <div class="scroll"><table>
     <tr><th></th><th>Pickup</th><th>What it does</th><th class="n">Per round</th><th>From</th></tr>
     <tr><td><span class="icon" style="--i:0"></span></td><td><b>+1&nbsp;Bomb</b></td><td>One more bomb out at a time, up to 10.</td><td class="n">10</td><td><span class="src measured">measured</span></td></tr>
@@ -570,6 +572,36 @@
   <p class="note">The effects and numbers are measured, with one change at the owner's wish:
   on the cartridge "too fast" comes both with and without the bomb-laying; here Hasty always
   lays bombs. A "reversed directions" handicap of this game's own was built and removed.</p>
+
+  <h3 id="jinx-football">Jinx football</h3>
+  <p>A blast no longer burns a lying jinx: it sends it two tiles on, and whoever it comes
+  down on has caught it. Every other pickup still burns.</p>
+  <div class="figs">
+    <figure><img class="shot" src="img/jinx-football.png" width="256" height="240" alt="A blast along a lane ends a tile short of the purple jinx, which is in the air over its shadow, two tiles on from where it lay; the red bear stands below the lane.">
+      <figcaption>The blast stopped where the jinx lay; the jinx is on its way two tiles on.</figcaption></figure>
+    <ul style="flex:1 1 300px">
+      <li><b>The blast still stops at it</b>, and it goes up from its tile the way the blast
+      was going, two tiles, 24 ticks in the air over its shadow (the flag takes 40), with
+      the flag's jump sound.</li>
+      <li><b>On the flag's path:</b> two blasts at right angles send it diagonally, two from
+      opposite sides cancel, over the outer wall it comes in on the far side, and coming
+      down in a blast still burning it is off again the way that blast goes. In the air
+      nothing touches it.</li>
+      <li><b>Coming down within 15 px of a player</b>, on both axes, it is theirs: the
+      purple flicker, the jinx sound and the label naming the handicap, as if they had
+      walked on to it. Of two as near, the nearer; of two as near as that, the lower seat.</li>
+      <li><b>Coming down on a wall, pillar, crate, bomb, pickup or the flag</b>, it bounces
+      on a tile at a time, 12 ticks a bounce. One that finds nowhere to come down in a whole
+      lap of the arena is lost.</li>
+      <li><b>Otherwise it lies where it comes down</b>, a jinx like any other.</li>
+      <li><b>With the Mitt</b>, button 2 punches a lying jinx three tiles, by the punch's
+      rules (a bomb on the tile is punched first; a player there would have picked it up).</li>
+    </ul>
+  </div>
+  <p class="note">Suggestion 25 of the hundred in <code>features/100_suggestions.html</code>,
+  with its numbers. The flag and the flying jinx share one flight in the code: the
+  jinx only has no goals to go through. The sounds are the flag's: its jump, and its thump,
+  quieter, when the jinx comes down to lie.</p>
 </section>
 
 <section id="cuffs">
@@ -702,8 +734,11 @@
   knocked along or seeing stars. Facing another way, the CPU turns as it punches. It thinks
   of this only standing on a tile no blast is coming to, so its own 11 ticks of standing
   still cost it nothing; and it never punches a team-mate. CPUs punch no bombs, press the
-  fourth button only to flop, and never pick up a jinx on purpose. (They
-  will burn one that is in the way.) <b>Chained</b>, a CPU searches only the tiles the chain
+  fourth button only to flop, and never pick up a jinx on purpose. <b>Jinx
+  football:</b> they keep off the tile a jinx in the air is coming down on, and the one
+  after it, in case it bounces; a bomb that sends a lying jinx out of the way is worth
+  half a crate to them, one that sends it on to a rival in reach worth more, and one that
+  sends it on to themselves or a team-mate worth as much less. <b>Chained</b>, a CPU searches only the tiles the chain
   lets it step on, reckoned from where its partner stands now; when the partner pulls the
   other way and the next step is no longer allowed, it thinks again at once.</p>
   <p><b>In capture the flag</b> a bomb is also worth what it does to the flag: a lot for
@@ -725,15 +760,18 @@
   <p><b>How they measure up.</b> In 60-round duels, swapping corners, level 4 beats level 1 by
   45 to 11 and level 2 by 40 to 14; level 2 beats level 1 by 35 to 11. Left alone for 40
   seconds, level 1 clears 18 crates and level 4 clears 30. Over 5000 battle rounds of four
-  level-4 CPUs, each corner wins between 20 and 24 % (the top-left most, the bottom-left
-  least), 10 % are drawn, a round lasts 84 s on average, and someone is out in the first
-  ten seconds in 78 rounds. In those 5000 rounds they flopped 1758 times: 143 were knocked
-  out before they were up again, and 24 dives landed on somebody who had walked into the
-  way after the dive was decided on. They punched 5591 players, and 2713 of those were
-  knocked out before they were up and away. (Before punching players, a corner won 20 or
-  21 %, a round lasted 90 s and about one in six was drawn.)</p>
+  level-4 CPUs, each corner wins between 20 and 23 % (the top-left most, the bottom-left
+  least), 14 % are drawn (half of them on time, half by the last players going out
+  together), a round lasts 81 s on average, and someone is out in the first ten seconds
+  in 78 rounds. In those 5000 rounds they flopped 1738 times: 169 were knocked out before
+  they were up again, and 45 dives landed on somebody who had walked into the way after
+  the dive was decided on. They punched 5133 players, and 2507 of those were knocked out
+  before they were up and away. Blasts sent jinxes flying 46390 times - nine a round: a
+  jinx no longer burns, so it is blasted about until somebody catches it - and 397 came
+  down on somebody. (Before punching players, a corner won 20 or 21 %, a round lasted 90 s
+  and about one in six was drawn; with punching and before jinx football, one in ten.)</p>
   <p class="note">Known weak spots. Left to themselves, careful CPUs draw on time a lot:
-  about one four-CPU battle round in ten at level 4, one in three at level 2. They are slow to hunt before
+  about one four-CPU battle round in seven at level 4, one in three at level 2. They are slow to hunt before
   "HURRY!". The Hasty and Dropsy jinxes can get one killed by its own chain. And the levels
   are a first guess: whether 2 is the right place to start is for the owner to say after
   playing them.</p>
@@ -850,7 +888,8 @@
     wall block's thud. The flop has no sounds of its own yet and borrows three: the punch's
     whoosh, quieter, as it takes off; the flag's thump as it lands; the wall block's thud,
     quieter, when it lands on somebody. A punch that finds a player borrows the wall
-    block's thud too, over its own whoosh. The game adds READY and GO!, a jingle for a
+    block's thud too, over its own whoosh. A jinx sent flying borrows the flag's jump, and
+    its thump, quieter, when it comes down to lie. The game adds READY and GO!, a jingle for a
     round won, a draw and a match won, and three small sounds for the join screen.</li>
     <li><b>Music:</b> one tune for the title and join screen (16 bars, 32 s), one for a round
     (32 bars, 51.2 s). Each is cut on a bar line and loops on it: the next lap starts exactly
@@ -1141,6 +1180,7 @@
     <tr><td>Jinx: how long</td><td class="n">1022 ticks</td><td><span class="src measured">measured</span></td></tr>
     <tr><td>Jinx: slow and fast walking</td><td class="n">0.375 and 4 px a tick</td><td><span class="src measured">measured</span></td></tr>
     <tr><td>Jinx: catching distance</td><td class="n">15 px</td><td><span class="src measured">measured</span></td></tr>
+    <tr><td>Jinx football: how far, a jump, a bounce</td><td class="n">2 tiles, 24 ticks, 12 ticks</td><td><span class="src mine">mine</span> suggestion 25's numbers</td></tr>
     <tr><td>"READY" before anyone can move</td><td class="n">152 ticks</td><td><span class="src measured">measured</span></td></tr>
     <tr><td>Knocked-out animation</td><td class="n">118 ticks</td><td><span class="src measured">measured</span> the angel is the owner's</td></tr>
     <tr><td>Round ends after the deciding knock-out</td><td class="n">130 ticks</td><td><span class="src owner">owner</span> measured: 256</td></tr>

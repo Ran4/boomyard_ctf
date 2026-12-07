@@ -176,21 +176,19 @@ export interface Bomb {
   bounces: number;
 }
 
-/** The flag of capture the flag. */
-export interface Flag {
+/**
+ * Something that a blast sends flying: the flag, or a jinx. It flies a tile or more at a
+ * time, straight or diagonally, over whatever is in between and over the outer wall.
+ */
+export interface Flight {
   /** On the ground: the tile it stands on. In the air: where it is coming down. */
   tx: number;
   ty: number;
-  /** 'gone' once it has left through a goal. */
-  state: 'ground' | 'air' | 'gone';
   /** Centre in sub-units, and a tick ago. In the air this is not wrapped. */
   x: number;
   y: number;
   prevX: number;
   prevY: number;
-  /** Directions (as `maskBit`) of the blasts that reached it this tick; `struck` says that any did. */
-  hit: number;
-  struck: boolean;
   /** The flight under way: one tile's step on each axis (-1, 0 or 1), from, to, and time. */
   dx: number;
   dy: number;
@@ -200,9 +198,24 @@ export interface Flag {
   airToY: number;
   airTicks: number;
   airTotal: number;
-  /** Bounces since a blast last sent it off. */
+  /** Bounces since a blast (or a punch) last sent it off. */
   bounces: number;
 }
+
+/** The flag of capture the flag. */
+export interface Flag extends Flight {
+  /** 'gone' once it has left through a goal. */
+  state: 'ground' | 'air' | 'gone';
+  /** Directions (as `maskBit`) of the blasts that reached it this tick; `struck` says that any did. */
+  hit: number;
+  struck: boolean;
+}
+
+/**
+ * Jinx football: a jinx in the air, sent off by a blast or a punch. A lying jinx is a
+ * pickup in `World.items`, like any other.
+ */
+export type FlyingJinx = Flight;
 
 export type GameEvent =
   | { type: 'bombPlaced'; tx: number; ty: number; player: number }
@@ -239,6 +252,9 @@ export type GameEvent =
   | { type: 'timeUp' }
   | { type: 'suddenDeath' }
   | { type: 'flagJump'; tx: number; ty: number }
+  /** Jinx football: a blast has sent the jinx lying on this tile flying; it has come down here and lies there. */
+  | { type: 'jinxJump'; tx: number; ty: number }
+  | { type: 'jinxLand'; tx: number; ty: number }
   | { type: 'flagLand'; tx: number; ty: number }
   | { type: 'capture'; team: number; tx: number; ty: number }
   | { type: 'respawn'; player: number; x: number; y: number }
@@ -276,6 +292,12 @@ export interface World {
   armour: Uint8Array;
   /** Pickup lying on the floor: index into POWERUPS, or -1. */
   items: Int8Array;
+  /**
+   * Jinx football: the jinxes in the air, and, on the tile of a lying jinx that blasts
+   * reached this tick, `JINX_STRUCK` and the directions they were going (as `maskBit`).
+   */
+  jinxes: FlyingJinx[];
+  jinxHit: Uint8Array;
   /** Ticks a blast stays on this tile; 0 = no blast. */
   flameTtl: Uint8Array;
   flameMask: Uint8Array;
@@ -308,6 +330,11 @@ export interface World {
 }
 
 export const idx = (tx: number, ty: number): number => ty * COLS + tx;
+
+/** The jinx, as an index into POWERUPS: what `World.items` holds where one lies. */
+export const JINX = POWERUPS.indexOf('jinx');
+/** In `World.jinxHit`: a blast has reached the jinx on this tile, from whichever way (none: a bomb went off on it). */
+const JINX_STRUCK = 1 << 4;
 export const tileOf = (v: number): number => Math.floor(v / TILE);
 export const centre = (t: number): number => t * TILE + HALF;
 
@@ -449,6 +476,8 @@ export function createWorld(seed: number, seats: readonly SeatKind[] = DEFAULT_S
     hidden,
     armour,
     items: new Int8Array(n).fill(-1),
+    jinxes: [],
+    jinxHit: new Uint8Array(n),
     flameTtl: new Uint8Array(n),
     flameMask: new Uint8Array(n),
     flameDirs: new Uint8Array(n),
@@ -668,6 +697,7 @@ export function step(w: World, inputs: ReadonlyArray<PlayerInput | undefined>): 
 
   tickBombs(w);
   tickFlag(w);
+  tickJinxes(w);
   scorch(w);
   collectItems(w);
   spreadJinx(w);
@@ -1027,8 +1057,9 @@ export function punchTile(p: Player): number {
 
 /**
  * The second button, with the Mitt: the bomb on the tile just ahead flies off the way the
- * player faces. Hit or miss, the player stands still for a moment. With no bomb there,
- * true: whether there is a player to hit instead is settled once everybody has moved.
+ * player faces - or, with no bomb there, a jinx lying there. Hit or miss, the player stands
+ * still for a moment. With neither there, true: whether there is a player to hit instead
+ * is settled once everybody has moved.
  */
 function punch(w: World, p: Player): boolean {
   if (p.pickups.mitt === 0 || p.frozenTicks > 0) return false;
@@ -1036,6 +1067,16 @@ function punch(w: World, p: Player): boolean {
   const d = p.facing;
   const at = punchTile(p);
   const bomb = bombAt(w, at % COLS, Math.floor(at / COLS));
+  if (!bomb && w.items[at] === JINX) {
+    // Jinx football: a lying jinx flies off as a bomb would, by the punch's rules.
+    w.items[at] = -1;
+    const j = grounded(at % COLS, Math.floor(at / COLS));
+    launchFlight(w, j, DX[d], DY[d], TUNING.punchTiles, TUNING.punchTicks[d]!, false);
+    j.airTicks = -1; // jinxes move later this same tick; the flight is counted from the next
+    w.jinxes.push(j);
+    w.events.push({ type: 'punch', player: p.id, hit: true });
+    return false;
+  }
   if (!bomb) return true;
   w.events.push({ type: 'punch', player: p.id, hit: true });
   unground(w, bomb);
@@ -1211,6 +1252,15 @@ function chain(b: Bomb): void {
   b.remote = false;
 }
 
+/**
+ * A blast going the ways in `dirs` (as `maskBit`; none, where the bomb went off) reaches a
+ * pickup on tile `i`. It burns - but a jinx is sent flying, as the flag is.
+ */
+function blastItem(w: World, i: number, dirs: number): void {
+  if (w.items[i] === JINX) w.jinxHit[i] |= JINX_STRUCK | dirs;
+  else burnItem(w, i);
+}
+
 function burnItem(w: World, i: number): void {
   if (w.items[i]! < 0) return;
   w.events.push({ type: 'itemBurned', tx: i % COLS, ty: Math.floor(i / COLS), kind: POWERUPS[w.items[i]!]! });
@@ -1225,7 +1275,7 @@ function explode(w: World, bomb: Bomb): void {
   const owner = playerInSeat(w, bomb.owner);
   if (owner) owner.activeBombs--;
   w.events.push({ type: 'explosion', tx, ty });
-  burnItem(w, c);
+  blastItem(w, c, 0);
 
   let centreMask = 0;
   for (const d of DIRS) {
@@ -1263,7 +1313,8 @@ function explode(w: World, bomb: Bomb): void {
       }
       if (w.items[i]! >= 0) {
         // A pickup soaks up the blast: it burns, and the blast goes no further. Measured.
-        burnItem(w, i);
+        // (A jinx is sent flying instead: jinx football.)
+        blastItem(w, i, maskBit(d));
         break;
       }
     }
@@ -1389,18 +1440,17 @@ function respawn(w: World, p: Player): void {
 // -------------------------------------------------------------------- flag
 
 /**
- * Send the flag through the air: `tiles` tiles, one (dx, dy) step at a time, in `ticks`
- * ticks. If the way leads out through a team's goal, that is as far as it goes.
+ * Send the flag or a jinx through the air: `tiles` tiles, one (dx, dy) step at a time, in
+ * `ticks` ticks. With `goals`, a way that leads out through a team's goal goes no further.
  */
-function flyFlag(w: World, f: Flag, dx: number, dy: number, tiles: number, ticks: number): void {
+function launchFlight(w: World, f: Flight, dx: number, dy: number, tiles: number, ticks: number, goals: boolean): void {
   let far = tiles;
-  for (let k = 1; k <= tiles; k++) {
+  for (let k = 1; k <= tiles && goals; k++) {
     if (w.goals[idx(wrap(f.tx + dx * k, COLS), wrap(f.ty + dy * k, ROWS))]! >= 0) {
       far = k;
       break;
     }
   }
-  f.state = 'air';
   f.dx = dx;
   f.dy = dy;
   f.x = f.prevX = f.airFromX = centre(f.tx);
@@ -1414,14 +1464,51 @@ function flyFlag(w: World, f: Flag, dx: number, dy: number, tiles: number, ticks
   f.ty = wrap(f.ty + dy * far, ROWS);
 }
 
-/** A blast (or several at once) has reached the flag: off it goes. Blasts from opposite sides cancel. */
-function strikeFlag(w: World, f: Flag, hit: number): void {
+/**
+ * Blasts going the ways in `hit` (as `maskBit`) have reached it: off it goes, `tiles` tiles.
+ * Blasts from opposite sides cancel; two at right angles send it diagonally; with nothing
+ * left over it hops straight up and down.
+ */
+function strike(w: World, f: Flight, hit: number, tiles: number, ticks: number, goals: boolean): void {
   const dx = ((hit >> RIGHT) & 1) - ((hit >> LEFT) & 1);
   const dy = ((hit >> DOWN) & 1) - ((hit >> UP) & 1);
-  w.events.push({ type: 'flagJump', tx: f.tx, ty: f.ty });
   f.bounces = 0;
-  // Two blasts at right angles: diagonally. Nothing left over: a hop straight up and down.
-  flyFlag(w, f, dx, dy, dx === 0 && dy === 0 ? 0 : TUNING.flagJumpTiles, TUNING.flagJumpTicks);
+  launchFlight(w, f, dx, dy, dx === 0 && dy === 0 ? 0 : tiles, ticks, goals);
+}
+
+/** A blast (or several at once) has reached the flag: off it goes. */
+function strikeFlag(w: World, f: Flag, hit: number): void {
+  w.events.push({ type: 'flagJump', tx: f.tx, ty: f.ty });
+  f.state = 'air';
+  strike(w, f, hit, TUNING.flagJumpTiles, TUNING.flagJumpTicks, true);
+}
+
+/**
+ * One tick of a flight. True while it is still in the air; on the tick it comes down,
+ * false, with its centre on the tile.
+ */
+function soar(f: Flight): boolean {
+  f.airTicks++;
+  if (f.airTicks < f.airTotal) {
+    f.x = f.airFromX + Math.trunc(((f.airToX - f.airFromX) * f.airTicks) / f.airTotal);
+    f.y = f.airFromY + Math.trunc(((f.airToY - f.airFromY) * f.airTicks) / f.airTotal);
+    return true;
+  }
+  f.x = f.prevX = centre(f.tx);
+  f.y = f.prevY = centre(f.ty);
+  return false;
+}
+
+/** Come down on a taken tile: on a tile further the way it was going - after a hop on the spot, any way. */
+function bounceOn(w: World, f: Flight, ticks: number, goals: boolean): void {
+  let { dx, dy } = f;
+  if (dx === 0 && dy === 0) {
+    const d = rand(w, 4) as Dir;
+    dx = DX[d];
+    dy = DY[d];
+  }
+  w.events.push({ type: 'bounce', tx: f.tx, ty: f.ty });
+  launchFlight(w, f, dx, dy, 1, ticks, goals);
 }
 
 /**
@@ -1449,14 +1536,7 @@ function tickFlag(w: World): void {
   // In the air nothing touches it.
   f.hit = 0;
   f.struck = false;
-  f.airTicks++;
-  if (f.airTicks < f.airTotal) {
-    f.x = f.airFromX + Math.trunc(((f.airToX - f.airFromX) * f.airTicks) / f.airTotal);
-    f.y = f.airFromY + Math.trunc(((f.airToY - f.airFromY) * f.airTicks) / f.airTotal);
-    return;
-  }
-  f.x = f.prevX = centre(f.tx);
-  f.y = f.prevY = centre(f.ty);
+  if (soar(f)) return;
   const i = idx(f.tx, f.ty);
   const goal = w.goals[i]!;
   if (goal >= 0 && w.phase === 'playing') {
@@ -1479,13 +1559,7 @@ function tickFlag(w: World): void {
     if (w.flameTtl[i]! > 0) strikeFlag(w, f, w.flameDirs[i]!);
     return;
   }
-  // Taken: bounce on a tile. After a hop on the spot there is no way it was going: any way will do.
-  let { dx, dy } = f;
-  if (dx === 0 && dy === 0) {
-    const d = rand(w, 4) as Dir;
-    dx = DX[d];
-    dy = DY[d];
-  }
+  // Taken: bounce on a tile.
   if (++f.bounces > 4 * (COLS + ROWS)) {
     // Nowhere to come down, anywhere: back to the middle.
     f.tx = (COLS - 1) / 2;
@@ -1495,8 +1569,84 @@ function tickFlag(w: World): void {
     f.state = 'ground';
     return;
   }
-  w.events.push({ type: 'bounce', tx: f.tx, ty: f.ty });
-  flyFlag(w, f, dx, dy, 1, TUNING.flagBounceTicks);
+  bounceOn(w, f, TUNING.flagBounceTicks, true);
+}
+
+// ------------------------------------------------------------ jinx football
+
+/** A flight standing on a tile, ready to be sent off. */
+function grounded(tx: number, ty: number): Flight {
+  const x = centre(tx);
+  const y = centre(ty);
+  return { tx, ty, x, y, prevX: x, prevY: y, dx: 0, dy: 0, airFromX: x, airFromY: y, airToX: x, airToY: y, airTicks: 0, airTotal: 0, bounces: 0 };
+}
+
+/** A blast has reached a jinx (lying, or just come down in it): off it goes, the flag's way but quicker. */
+function strikeJinx(w: World, j: FlyingJinx, hit: number): void {
+  w.events.push({ type: 'jinxJump', tx: j.tx, ty: j.ty });
+  strike(w, j, hit, TUNING.jinxJumpTiles, TUNING.jinxJumpTicks, false);
+}
+
+/**
+ * Jinx football. The jinxes in the air fly on; one that comes down within `jinxTouch` of a
+ * player is theirs, as if they had walked on to it (the one nearest, if two are as near:
+ * the lower seat). Otherwise it lies where it comes down - unless a blast is still burning
+ * there, which sends it off again - or, on a wall, crate, bomb, pickup or the flag, bounces
+ * on a tile at a time. Then the lying jinxes that blasts reached this tick take off.
+ */
+function tickJinxes(w: World): void {
+  let landed = false;
+  for (const j of w.jinxes) {
+    j.prevX = j.x;
+    j.prevY = j.y;
+    if (soar(j)) continue;
+    const i = idx(j.tx, j.ty);
+    const solid = w.tiles[i] !== FLOOR;
+    let catcher: Player | null = null;
+    let best = 0;
+    for (const p of w.players) {
+      if (solid || !p.alive) continue;
+      const dx = Math.abs(p.x - j.x);
+      const dy = Math.abs(p.y - j.y);
+      if (dx >= TUNING.jinxTouch || dy >= TUNING.jinxTouch) continue;
+      if (catcher === null || dx + dy < best) {
+        catcher = p;
+        best = dx + dy;
+      }
+    }
+    if (catcher) {
+      collect(w, catcher, JINX, j.tx, j.ty);
+      j.airTotal = -1;
+      landed = true;
+    } else if (landFits(w, j.tx, j.ty)) {
+      if (w.flameTtl[i]! > 0) {
+        strikeJinx(w, j, w.flameDirs[i]!);
+        continue;
+      }
+      w.items[i] = JINX;
+      w.events.push({ type: 'jinxLand', tx: j.tx, ty: j.ty });
+      j.airTotal = -1;
+      landed = true;
+    } else if (++j.bounces > COLS + ROWS) {
+      // Nowhere to come down in a whole lap of the arena: lost.
+      j.airTotal = -1;
+      landed = true;
+    } else {
+      bounceOn(w, j, TUNING.jinxBounceTicks, false);
+    }
+  }
+  if (landed) w.jinxes = w.jinxes.filter((j) => j.airTotal >= 0);
+
+  for (let i = 0; i < w.jinxHit.length; i++) {
+    const hit = w.jinxHit[i]!;
+    if (hit === 0) continue;
+    w.jinxHit[i] = 0;
+    if (w.items[i] !== JINX) continue;
+    w.items[i] = -1;
+    const j = grounded(i % COLS, Math.floor(i / COLS));
+    strikeJinx(w, j, hit & ~JINX_STRUCK);
+    w.jinxes.push(j);
+  }
 }
 
 /** What the player had collected goes back on to free tiles, at random. Jinxes and cuffs do not come back. */
@@ -1531,15 +1681,20 @@ function collectItems(w: World): void {
     const i = idx(tx, ty);
     const k = w.items[i]!;
     if (k < 0) continue;
-    const kind = POWERUPS[k]!;
     w.items[i] = -1;
-    p.pickups[kind]++;
-    if (kind === 'bomb') p.maxBombs = Math.min(TUNING.maxBombs, p.maxBombs + 1);
-    else if (kind === 'fire') p.range = Math.min(TUNING.maxRange, p.range + 1);
-    w.events.push({ type: 'pickup', tx, ty, kind, player: p.id });
-    if (kind === 'jinx') giveJinx(w, p, JINXES[rand(w, JINXES.length)]!, TUNING.jinxTicks);
-    if (kind === 'cuffs') cuffNearest(w, p);
+    collect(w, p, k, tx, ty);
   }
+}
+
+/** Player `p` collects pickup `k` (an index into POWERUPS), found on tile (tx, ty). */
+function collect(w: World, p: Player, k: number, tx: number, ty: number): void {
+  const kind = POWERUPS[k]!;
+  p.pickups[kind]++;
+  if (kind === 'bomb') p.maxBombs = Math.min(TUNING.maxBombs, p.maxBombs + 1);
+  else if (kind === 'fire') p.range = Math.min(TUNING.maxRange, p.range + 1);
+  w.events.push({ type: 'pickup', tx, ty, kind, player: p.id });
+  if (kind === 'jinx') giveJinx(w, p, JINXES[rand(w, JINXES.length)]!, TUNING.jinxTicks);
+  if (kind === 'cuffs') cuffNearest(w, p);
 }
 
 /**

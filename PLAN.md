@@ -9,7 +9,7 @@ in `initial_prompt.md`.
 `docs/gdd.html` is the game design document: the rules as they are, with drawings, and the
 design of what is still to come. This file is the order of work.
 
-## Where it stands (S1 to S7 built, cuffs, the flop and punching players)
+## Where it stands (S1 to S7 built, cuffs, the flop, punching players, jinx football)
 
 - It opens on a title screen; any key or button goes on to the join screen (and lets the
   browser play sound).
@@ -43,6 +43,12 @@ design of what is still to come. This file is the order of work.
   4 punch a rival into a blast that is coming (in 5000 soak rounds: 5591 punches, 2713 of
   them ending in a knock-out; rounds are a little shorter and fewer are drawn). The stars are drawn by rule in the art script; the hit's sound is
   borrowed (the wall block's thud), as the sound service's key is switched off in `.env`.
+- **Jinx football** (7 December, suggestion 25, with its numbers): a blast no longer burns
+  a lying jinx but sends it two tiles on, on the flag's path (diagonally, over the outer
+  wall, off again in a blast still burning), 24 ticks in the air; it bounces on a tile at a
+  time off anything taken, and coming down within 15 px of a player it is theirs. The Mitt
+  punches a lying jinx three tiles. CPUs keep off where one is coming down, and like a
+  bomb that sends one on to a rival. The sounds are the flag's.
 - **Battle.** A round opens with "READY"; the last one standing wins it. The clock starts
   at 2:00. At 1:00 "HURRY!" goes up and the outer two rings of the arena fill with wall
   blocks; at 0:00 everyone left is knocked out and nobody wins.
@@ -73,7 +79,7 @@ design of what is still to come. This file is the order of work.
 - Sound effects and music (S5 below). Nobody has listened to them yet.
 
 ```
-make build   one self-contained page, out/index.html (860 kB, of which sound 727)
+make build   one self-contained page, out/index.html (862 kB, of which sound 727)
 make run     hot-reloading dev server on port 47816, opens Firefox
 make test    simulation, capture-the-flag, CPU, join-screen and match tests (node, no browser)
 make soak    5000 CPU-against-CPU rounds, about two minutes

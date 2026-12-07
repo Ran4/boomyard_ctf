@@ -32,8 +32,8 @@ import {
   teamOfSeat,
 } from '../menu.ts';
 import type { Menu } from '../menu.ts';
-import { CRATE, DOWN, DX, DY, FLOOR, LEFT, UP, WALL, hasStarted, idx, isClosingIn, isDazed, isFlopping, playerInSeat } from '../sim/world.ts';
-import type { Bomb, Flag, GameEvent, Player, World } from '../sim/world.ts';
+import { CRATE, DOWN, DX, DY, FLOOR, JINX, LEFT, UP, WALL, hasStarted, idx, isClosingIn, isDazed, isFlopping, playerInSeat } from '../sim/world.ts';
+import type { Bomb, Flag, FlyingJinx, GameEvent, Player, World } from '../sim/world.ts';
 import { drawPlainText, drawText, drawTextCentred, textWidth } from './font.ts';
 import {
   ANGEL_H,
@@ -173,6 +173,9 @@ function wrap(text: string, width: number): string[] {
 /** How high the flag rises on a jump, and on a bounce. */
 const FLAG_RISE = 22;
 const FLAG_BOUNCE_RISE = 10;
+/** And a jinx sent flying, as a punched bomb does. */
+const JINX_RISE = 16;
+const JINX_BOUNCE_RISE = 8;
 
 /** Which of a team's players this is: 0 for the first in seat order. It picks the shade of the team's colour. */
 const memberOf = (w: World, p: Player): number => w.players.filter((q) => q.team === p.team).indexOf(p);
@@ -369,7 +372,11 @@ export class Renderer {
         this.burst(cx, cy, 8, 60, 0.35, ['#ffffff', '#ff60b0', '#f8e060'], 2, 60);
         break;
       case 'flagLand':
+      case 'jinxLand':
         this.burst(cx, cy + 5, 5, 30, 0.25, ['#d8e0b0', '#90a868'], 1, -30);
+        break;
+      case 'jinxJump':
+        this.burst(cx, cy, 8, 55, 0.35, ['#9048d8', '#c890f8', '#ffffff'], 2, 60);
         break;
       case 'capture':
         // No banner: the result window, with the score, goes up at once.
@@ -473,6 +480,10 @@ export class Renderer {
     for (const b of w.bombs) {
       const y = Math.floor((b.prevY + (b.y - b.prevY) * blend) / SUB) + (b.state === 'air' ? T : 0);
       things.push({ y, draw: () => this.drawBomb(b, blend) });
+    }
+    for (const j of w.jinxes) {
+      const y = Math.floor((j.prevY + (j.y - j.prevY) * blend) / SUB) + T;
+      things.push({ y, draw: () => this.drawFlyingJinx(j, blend) });
     }
     for (const p of w.players) {
       const y = Math.floor((p.prevY + (p.y - p.prevY) * blend) / SUB);
@@ -701,6 +712,19 @@ export class Renderer {
     g.fillStyle = 'rgba(0, 0, 0, 0.3)';
     g.fillRect(x - 4, y + 5, 8, 2);
     this.bombSprite(b, x, y + T / 2 - rise);
+  }
+
+  /** Jinx football: a jinx in the air, on an arc over its shadow. */
+  private drawFlyingJinx(j: FlyingJinx, blend: number): void {
+    const g = this.g;
+    // Over the outer wall it leaves on one side and comes in on the other.
+    const x = ((Math.floor((j.prevX + (j.x - j.prevX) * blend) / SUB) % (COLS * T)) + COLS * T) % (COLS * T);
+    const y = ((Math.floor((j.prevY + (j.y - j.prevY) * blend) / SUB) % (ROWS * T)) + ROWS * T) % (ROWS * T);
+    const at = Math.min(1, Math.max(0, (j.airTicks + blend) / Math.max(1, j.airTotal)));
+    const rise = Math.floor(4 * (j.airTotal > TUNING.jinxBounceTicks ? JINX_RISE : JINX_BOUNCE_RISE) * at * (1 - at));
+    g.fillStyle = 'rgba(0, 0, 0, 0.3)';
+    g.fillRect(x - 4, y + 5, 8, 2);
+    g.drawImage(this.sprites.items, JINX * T, 0, T, T, x - T / 2, y - T / 2 - rise, T, T);
   }
 
   /** The next wall block of the closing arena, on its way down, and its shadow. */

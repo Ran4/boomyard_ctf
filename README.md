@@ -43,6 +43,9 @@ no bomb there, it punches whoever stands there instead - a team-mate too - one t
 where they see stars for half a second, unable to do a thing. Time it so that tile is about
 to burn.
 
+A blast does not burn a jinx lying about: it sends it two tiles on, and whoever it comes
+down on catches it. **Jinx football.** (The Mitt punches a lying jinx, too.)
+
 <kbd>M</kbd> mutes. The join screen comes back as you left it, and so does mute: the
 browser keeps them (in localStorage).
 

@@ -587,6 +587,36 @@ try {
   check(await page.evaluate(() => window.game.world.cuffReach === 8), '&chain=8: an eight-tile chain');
   await open('seed=5&seats=cccc&mode=ctf&teams=0101&level=3&cuffs=1&chain=9');
   check(await page.evaluate(() => window.game.world.cuffReach === 4), '&chain=9 is not a length: the usual 4');
+
+  // ---------------------------------------------------------- jinx football
+  // Player one's bomb at (4,5), a jinx two tiles to the right: the blast sends it two tiles on.
+  await open('seed=7&seats=hh&events=0');
+  await started();
+  await page.evaluate(() => {
+    const w = window.game.world;
+    for (let x = 1; x <= 15; x++) w.tiles[5 * 17 + x] = 0;
+    w.tiles[7 * 17 + 4] = 0;
+    w.items.fill(-1);
+    w.items[5 * 17 + 6] = 7;
+    const [p, q] = w.players;
+    p.x = p.prevX = 4 * 256 + 128;
+    p.y = p.prevY = 5 * 256 + 128;
+    q.x = q.prevX = 15 * 256 + 128;
+    q.y = q.prevY = 13 * 256 + 128;
+  });
+  await press('KeyZ');
+  check(await bombCount(1), 'a bomb next to the jinx');
+  await page.evaluate(() => {
+    const w = window.game.world;
+    w.bombs[0].fuse = 20;
+    const p = w.players[0];
+    p.y = p.prevY = 7 * 256 + 128; // out of the way, below the pillar
+  });
+  await until(() => window.game.world.jinxes.length > 0, undefined, 3000);
+  await sleep(180);
+  await shot('jinx-football');
+  await until(() => window.game.world.jinxes.length === 0, undefined, 3000);
+  check(await page.evaluate(() => window.game.world.items[5 * 17 + 8] === 7), 'the blast sent the jinx two tiles on, unburned');
 } finally {
   await browser.close();
 }

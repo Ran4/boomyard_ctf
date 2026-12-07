@@ -347,6 +347,13 @@ export function createAudio(muted = false): Audio {
           case 'flagLand':
             audio.play('flagLand');
             break;
+          // Jinx football borrows the flag's: the jump, and a softer thump coming down.
+          case 'jinxJump':
+            audio.play('flagJump');
+            break;
+          case 'jinxLand':
+            audio.play('flagLand', 0.6);
+            break;
           case 'respawn':
             audio.play('respawn');
             break;

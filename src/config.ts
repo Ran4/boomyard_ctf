@@ -145,6 +145,20 @@ export const TUNING = {
   jinxTouch: 240,
 
   /**
+   * Jinx football: a blast that reaches a lying jinx stops there as ever, but the jinx does
+   * not burn. It jumps `jinxJumpTiles` tiles the way the blast was going, on the flag's
+   * path - diagonally for two blasts at right angles, in from the far side over the outer
+   * wall, off again if it comes down in a blast still burning - `jinxJumpTicks` in the air.
+   * Coming down on a wall, crate, bomb, pickup or the flag it bounces on a tile at a time,
+   * `jinxBounceTicks` a bounce; coming down within `jinxTouch` of a player, it is theirs.
+   * With the Mitt, a punch sends a lying jinx `punchTiles` tiles, by the punch's rules.
+   * Mine, as suggestion 25 of `features/100_suggestions.html` has them.
+   */
+  jinxJumpTiles: 2,
+  jinxJumpTicks: 24,
+  jinxBounceTicks: 12,
+
+  /**
    * Cuffs: walk on to them and a chain closes between you and the nearest rival for
    * `cuffTicks` (10 s, mine). Neither of you can step on to a tile more than `cuffReach`
    * tiles from the other's tile on either axis, unless it is no further than the tile you
@@ -327,6 +341,11 @@ export const CPU = {
    */
   punchFrom: 4,
   punchWithin: 40,
+  /**
+   * Jinx football: what a bomb is worth for sending a lying jinx on to a rival (and costs,
+   * for sending it on to the CPU's own team).
+   */
+  jinxShotValue: 30,
   /** What things are worth when choosing where to go; divided by the distance in tiles plus `nearness`. */
   itemValue: 50,
   crateValue: 12,

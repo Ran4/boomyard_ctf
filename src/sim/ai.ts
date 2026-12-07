@@ -295,6 +295,8 @@ function findDanger(w: World, me: Player, extra: number): void {
         markBlast(i, at);
         if (i === flagTile) break;
         if (w.items[i]! >= 0) unsure = true;
+        // A player holding a shield stops a blast, but here every player is see-through:
+        // whoever holds it may step aside before the bang, so a CPU never counts on cover.
       }
     }
   }

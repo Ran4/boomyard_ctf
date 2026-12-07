@@ -25,6 +25,7 @@ Sheets written (all lossless PNG, cells left to right):
   items.png   16x16: the nine pickups, in POWERUPS order
   angel.png   48x36: wings and halo for a knocked-out player, wings up and wings down
   stars.png   24x10: three stars circling a punched player's head, two frames
+  shield.png  9x11: the shield a player holds while they have one
   flag.png    24x28: the capture-the-flag flag, four frames of it fluttering
   logo.png    the title, as one picture, at twice its drawn size
   favicon.png 32x32: the bomb, twice its size, for the browser tab
@@ -58,6 +59,8 @@ FLAG_CELL = (24, 28)
 FLAG_POLE_X = 4
 # Stars circling the head of a player who has been punched: a flat ring seen from above.
 STARS_CELL = (24, 10)
+# The shield a player carries while they hold one.
+SHIELD_CELL = (9, 11)
 
 # Order of the icons on the generated sheet (two rows of five) = POWERUPS order in config.ts.
 ITEM_ORDER = ["bomb", "fire", "speed", "kick", "mitt", "remote", "shield", "jinx", "cuffs"]
@@ -637,6 +640,51 @@ def stars() -> None:
     save(sheet([frames]), "stars", STARS_CELL)
 
 
+def held_shield() -> None:
+    """The shield a player carries, drawn by rule: the Shield pickup's blue and white star on a
+    small heater shield, lit from the top left like the pickup. Its colours are read off the
+    pickup's icon in items.png, so the two stay alike.
+
+    E edge, H highlight, L light, M mid, D dark, W the star.
+    """
+    shape = [
+        ".EEEEEEE.",
+        "EHLLLLLME",
+        "ELLLWLMDE",
+        "ELLWWWMDE",
+        "ELWWWWWDE",
+        "ELLWWWMDE",
+        "ELLWMWMDE",
+        ".ELMMMDE.",
+        "..EMMDE..",
+        "...EDE...",
+        "....E....",
+    ]
+    assert (len(shape[0]), len(shape)) == SHIELD_CELL
+    icon = np.array(Image.open(OUT / "items.png").convert("RGBA"))[:, ITEM_ORDER.index("shield") * TILE :][:, :TILE]
+    # The pickup's blues, darkest to lightest, and its white.
+    px = icon[icon[..., 3] > 0][:, :3].astype(int)
+    blue = px[(px[:, 2] > 80) & (px[:, 2] > px[:, 0] + 60)]
+    blues, counts = np.unique(blue, axis=0, return_counts=True)
+    blues = blues[counts >= 5]
+    blues = blues[np.argsort(blues.sum(axis=1))]
+    white = px[px.min(axis=1) > 220]
+    colours = {
+        "E": (0, 0, 6),
+        "D": tuple(blues[0]),
+        "M": tuple(blues[len(blues) // 2]),
+        "L": tuple(blues[-2]),
+        "H": tuple(blues[-1]),
+        "W": tuple(np.unique(white, axis=0)[0]),
+    }
+    cell = np.zeros((SHIELD_CELL[1], SHIELD_CELL[0], 4), dtype=np.uint8)
+    for y, row in enumerate(shape):
+        for x, ch in enumerate(row):
+            if ch != ".":
+                cell[y, x] = (*colours[ch], 255)
+    save(cell, "shield", SHIELD_CELL)
+
+
 def flag() -> None:
     """The capture-the-flag flag: four frames, the pole in the same place in each."""
     a = load("flag")
@@ -713,6 +761,7 @@ def main() -> None:
         "flames": flames,
         "angel": angel,
         "stars": stars,
+        "shield": held_shield,
         "flag": flag,
         "logo": logo,
         "favicon": favicon,

@@ -32,8 +32,8 @@ import {
   teamOfSeat,
 } from '../menu.ts';
 import type { Menu } from '../menu.ts';
-import { CRATE, DOWN, DX, DY, FLOOR, JINX, LEFT, UP, WALL, hasStarted, idx, isClosingIn, isDazed, isFlopping, playerInSeat } from '../sim/world.ts';
-import type { Bomb, Flag, FlyingJinx, GameEvent, Player, World } from '../sim/world.ts';
+import { CRATE, DOWN, DX, DY, FLOOR, JINX, LEFT, RIGHT, UP, WALL, hasStarted, idx, isClosingIn, isDazed, isFlopping, playerInSeat } from '../sim/world.ts';
+import type { Bomb, Dir, Flag, FlyingJinx, GameEvent, Player, World } from '../sim/world.ts';
 import { drawPlainText, drawText, drawTextCentred, textWidth } from './font.ts';
 import {
   ANGEL_H,
@@ -56,6 +56,8 @@ import {
   HERO_SIDE,
   HERO_W,
   PLAYER_COLOURS,
+  SHIELD_H,
+  SHIELD_W,
   STARS_H,
   STARS_W,
   T,
@@ -120,6 +122,19 @@ const KNOCK_FLASH = 16;
 /** Punched: the player rocks from one foot to the other every this many ticks, and the stars go round every this many. */
 const DAZE_ROCK_TICKS = 6;
 const STARS_SPIN_TICKS = 5;
+/**
+ * Where a held shield goes, by the way the player faces (up, right, down, left): its
+ * top-left corner from the player's centre line and the top of the sprite. On the side
+ * they face, at arm's height.
+ */
+const SHIELD_AT: readonly (readonly [number, number])[] = [
+  [-8, 12],
+  [3, 12],
+  [-1, 13],
+  [-12, 12],
+];
+/** Lying flat, the shield lies a little lower. */
+const SHIELD_FLOP_DROP = 5;
 /** How long "HURRY!" and "TIME UP!" stay up, in frames. Measured for the first: about 193. */
 const BANNER_FRAMES = 193;
 /**
@@ -330,6 +345,10 @@ export class Renderer {
       case 'shieldUsed':
         this.burst(e.x / SUB, e.y / SUB - 6, 12, 70, 0.4, ['#4088f8', '#ffffff', '#a0d0ff'], 2, 0);
         this.floaters.push({ x: e.x / SUB, y: e.y / SUB - 12, text: 'Shield', age: 0, colour: '#a0d0ff' });
+        break;
+      case 'shieldBlocked':
+        // A blast stopped during the blink: a smaller spray, no label.
+        this.burst(e.x / SUB, e.y / SUB - 6, 6, 50, 0.3, ['#4088f8', '#ffffff', '#a0d0ff'], 1, 0);
         break;
       case 'kick':
       case 'bombLanded':
@@ -778,6 +797,7 @@ export class Renderer {
 
     if (isFlopping(p)) {
       this.drawFlop(p, x, y, blend, hidden ? null : purple ? this.sprites.flopJinx[who]! : this.sprites.flops[who]![look]!);
+      if (p.pickups.shield > 0) this.drawHeldShield(p.facing, x, top + SHIELD_FLOP_DROP);
       return;
     }
 
@@ -806,6 +826,9 @@ export class Renderer {
       g.drawImage(sheet, col * HERO_W, row * h, HERO_W, h, x - HERO_W / 2, top, HERO_W, h);
     }
     if (dazed && !hidden) this.drawStars(w, x, top);
+    // A shield held in plain sight - even in the frames a jinx or the blink hides the
+    // player, so that everyone can see who will stop a blast.
+    if (p.pickups.shield > 0) this.drawHeldShield(dazed ? (left ? LEFT : RIGHT) : p.facing, x, top);
 
     // Up against the end of a chain: sweat drops either side of the head.
     if (p.chainHeld !== 0 && !hidden) {
@@ -867,6 +890,12 @@ export class Renderer {
     const back = 14 + (FLOP_KICK_TICKS - 1 - (p.downTicks % FLOP_KICK_TICKS));
     g.fillStyle = '#d8e0b0';
     g.fillRect(x - DX[d] * back + (DX[d] === 0 ? side : 0), y - 1 - DY[d] * (back - 3) + (DY[d] === 0 ? side : 0), 2, 1);
+  }
+
+  /** The shield a player carries, on the side they face; `top` is the top edge of their sprite. */
+  private drawHeldShield(facing: Dir, x: number, top: number): void {
+    const [dx, dy] = SHIELD_AT[facing]!;
+    this.g.drawImage(this.sprites.shield, 0, 0, SHIELD_W, SHIELD_H, x + dx, top + dy, SHIELD_W, SHIELD_H);
   }
 
   /** Stars going round the head of a player whose sprite's top edge is at `top`. */

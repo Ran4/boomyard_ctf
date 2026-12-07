@@ -323,6 +323,9 @@ export function createAudio(muted = false): Audio {
           case 'shieldUsed':
             audio.play('shield');
             break;
+          case 'shieldBlocked':
+            audio.play('shield', 0.6);
+            break;
           case 'hurry':
             audio.play('hurry');
             audio.musicRate(HURRY_RATE);

@@ -343,7 +343,8 @@
       <li><b>A wall or pillar</b> stops it dead.</li>
       <li><b>A pickup</b> lying in the way burns, and the blast goes no further. A jinx
       stops it too, but does not burn: it is sent flying (<a href="#jinx-football">jinx
-      football</a>).</li>
+      football</a>). So does a player holding a shield (<a href="#shield-cover">hide behind
+      the shield</a>); nobody else stops a blast.</li>
       <li><b>A crate</b> stops it and burns. The blast does not enter the crate's tile. The
       crate stays solid while it burns and is gone 44 ticks after the blast - 13 ticks after
       the blast itself is over - leaving its pickup, if it hid one. A strong crate (capture
@@ -367,12 +368,41 @@
     <tr><td><span class="icon" style="--i:3"></span></td><td><b>Kick</b></td><td>Push against a bomb and it slides away along the lane. See below.</td><td class="n">3</td><td><span class="src measured">measured</span></td></tr>
     <tr><td><span class="icon" style="--i:4"></span></td><td><b>Mitt</b></td><td>Button 2 punches the bomb in front of you three tiles on, over anything; with no bomb there, it punches the player in front of you a tile on, seeing stars. See below.</td><td class="n">2</td><td><span class="src measured">measured</span></td></tr>
     <tr><td><span class="icon" style="--i:5"></span></td><td><b>Remote</b></td><td>Your bombs have no fuse (and are red). Button 3 sets off the oldest, at once, one per press. Another blast still sets them off. If you are knocked out, each goes off by itself 148 ticks later.</td><td class="n">1</td><td><span class="src measured">measured</span></td></tr>
-    <tr><td><span class="icon" style="--i:6"></span></td><td><b>Shield</b></td><td>The blast that would knock you out uses it up instead, and nothing hurts you for 2 s while you blink. No help against a wall block or time up. Each one collected is one blast survived.</td><td class="n">2</td><td><span class="src mine">mine</span></td></tr>
+    <tr><td><span class="icon" style="--i:6"></span></td><td><b>Shield</b></td><td>Carried in plain sight. The blast that would knock you out uses it up instead, and nothing hurts you for 2 s while you blink. No help against a wall block or time up. Each one collected is one blast survived. And a blast stops at you: whoever stands behind you is safe. See below.</td><td class="n">2</td><td><span class="src mine">mine</span></td></tr>
     <tr><td><span class="icon" style="--i:7"></span></td><td><b>Jinx</b></td><td>A random handicap for 17 s. See below.</td><td class="n">3</td><td><span class="src measured">measured</span></td></tr>
     <tr><td><span class="icon" style="--i:8"></span></td><td><b>Cuffs</b></td><td>A chain closes between you and the nearest rival for 10 s: neither can get more than 4 tiles from the other (or as many as the mutators page says). See below.</td><td class="n">2</td><td><span class="src owner">owner</span> 4 tiles <span class="src mine">mine</span> the rest</td></tr>
   </table></div>
   <p>39 pickups a round, under 113 crates: about one crate in three pays. How many of each
   there are is this game's own choice and the main balance lever.</p>
+  <h3 id="shield-cover">Hide behind the shield</h3>
+  <p>Carry a shield and blasts stop at you, so everyone queues up behind you - and you
+  choose when to step aside.</p>
+  <div class="figs">
+    <figure><img class="shot" src="img/shield-cover.png" width="256" height="240" alt="A blast along a lane ends under the blue duck, who holds a small blue shield; the yellow fox stands behind the duck on grass the blast has not reached.">
+      <figcaption>The blast ends under the duck's shield; the fox behind is safe.</figcaption></figure>
+    <ul style="flex:1 1 300px">
+      <li><b>In plain sight:</b> a player with an unused shield carries it, a small blue
+      shield with the pickup's white star, on the side they face - even when a jinx or the
+      blink hides the player.</li>
+      <li><b>A blast that reaches their tile stops there</b>, as it does at a pickup or the
+      flag: the arm's end piece lies under them, the shield is used up (its ting, its label)
+      and the tiles behind stay grass. Whoever queues behind, team-mate or rival, is safe -
+      and a bomb behind them is not set off.</li>
+      <li><b>For the 2 s they then blink</b>, they stop every blast the same way, at no
+      cost. With two shields, the second is still held and stops the next blast after that.</li>
+      <li><b>What counts is where their centre is when the bomb goes off.</b> Step into a
+      side lane on the last pulse and the blast runs on through whoever trusted you. The
+      holder reaches the side lane in 8 ticks; the one behind has a tile further to go.</li>
+      <li><b>Standing on the bomb</b> stops no arm: the blast starts under you. Your shield
+      is used up, as ever, and the four arms go out.</li>
+      <li><b>In capture the flag</b>, a holder between a bomb and the flag keeps it still.</li>
+      <li><b>Nobody else stops a blast.</b> CPUs never count on cover: they reckon a blast
+      goes on through a shield as through anybody, so they stay out of its way all the same.</li>
+    </ul>
+  </div>
+  <p class="note">Suggestion 27 of the hundred in <code>features/100_suggestions.html</code>,
+  as suggested. The held shield is drawn by rule in the art script, in the pickup's colours.
+  A blast stopped during the blink plays the shield's ting, quieter.</p>
   <p class="note">Two pickups were built and then removed at the owner's wish: Ghost (walk
   through crates) and Pierce (a blast that goes through crates). In the one round that was
   sampled, the cartridge's battle mode handed out neither a remote nor a vest; both are this
@@ -763,12 +793,12 @@
   level-4 CPUs, each corner wins between 20 and 23 % (the top-left most, the bottom-left
   least), 14 % are drawn (half of them on time, half by the last players going out
   together), a round lasts 81 s on average, and someone is out in the first ten seconds
-  in 78 rounds. In those 5000 rounds they flopped 1738 times: 169 were knocked out before
-  they were up again, and 45 dives landed on somebody who had walked into the way after
-  the dive was decided on. They punched 5133 players, and 2507 of those were knocked out
-  before they were up and away. Blasts sent jinxes flying 46390 times - nine a round: a
-  jinx no longer burns, so it is blasted about until somebody catches it - and 397 came
-  down on somebody. (Before punching players, a corner won 20 or 21 %, a round lasted 90 s
+  in 78 rounds. In those 5000 rounds they flopped 1713 times: 166 were knocked out before
+  they were up again, and 50 dives landed on somebody who had walked into the way after
+  the dive was decided on. They punched 5115 players, and 2461 of those were knocked out
+  before they were up and away. Blasts sent jinxes flying 46211 times - nine a round: a
+  jinx no longer burns, so it is blasted about until somebody catches it - and 399 came
+  down on somebody. (These are with shields stopping blasts, which changed little.) (Before punching players, a corner won 20 or 21 %, a round lasted 90 s
   and about one in six was drawn; with punching and before jinx football, one in ten.)</p>
   <p class="note">Known weak spots. Left to themselves, careful CPUs draw on time a lot:
   about one four-CPU battle round in seven at level 4, one in three at level 2. They are slow to hunt before
@@ -860,7 +890,7 @@
   <p><b>Where the art comes from.</b> An image model draws "pixel art" as big squares in a
   large picture; <code>tools/process_art.py</code> finds that grid, reads one colour per
   square and reduces each sheet to a small palette, giving real low-resolution sprites. Blast
-  tiles, the angel's wings and halo, the stars round a punched player's head, the strong crate's iron and each character lying flat
+  tiles, the angel's wings and halo, the stars round a punched player's head, the shield a player carries, the strong crate's iron and each character lying flat
   (from its own walk cycle) are drawn by rule in the same script. The duck, the fox and the bear were drawn by the image model from the raccoon's
   sheet (its edit call, with that sheet as the picture to work from), so that the layout,
   the poses and the style match. Nothing in <code>src/assets/</code> is edited by hand.</p>
@@ -889,7 +919,8 @@
     whoosh, quieter, as it takes off; the flag's thump as it lands; the wall block's thud,
     quieter, when it lands on somebody. A punch that finds a player borrows the wall
     block's thud too, over its own whoosh. A jinx sent flying borrows the flag's jump, and
-    its thump, quieter, when it comes down to lie. The game adds READY and GO!, a jingle for a
+    its thump, quieter, when it comes down to lie. A blast stopped by a player blinking
+    after their shield is the shield's ting, quieter. The game adds READY and GO!, a jingle for a
     round won, a draw and a match won, and three small sounds for the join screen.</li>
     <li><b>Music:</b> one tune for the title and join screen (16 bars, 32 s), one for a round
     (32 bars, 51.2 s). Each is cut on a bar line and loops on it: the next lap starts exactly
@@ -1106,11 +1137,12 @@
     <li><b>Time-up draws</b> in a battle. With the measured rule, rounds between careful
     CPUs often end with nobody winning. Leave it, or give the CPUs more nerve in the last minute?</li>
     <li><b>What do I hold?</b> Nothing on screen shows that you have the Kick, the Mitt or
-    the Remote once you have picked it up.</li>
+    the Remote once you have picked it up. (The shield is carried in plain sight.)</li>
     <li><b>The pickup mix.</b> 10 bombs, 10 blasts, 6 speeds, 3 kicks, 2 mitts, 1 remote, 2
     shields, 3 jinxes a round. Is one remote too rare to matter, or right?</li>
     <li><b>The shield.</b> One blast survived, where the cartridge's vest is 11 s of being
-    untouchable. Keep, swap or drop?</li>
+    untouchable - and, since suggestion 27, cover for whoever stands behind you. With that
+    it is a pickup of this game's own; is two a round the right number?</li>
     <li><b>Wall blocks</b> fall with a shadow for a quarter of a second; on the cartridge
     they simply appear. Is the warning wanted?</li>
     <li><b>The second keyboard set.</b> I J K L and Q W E R were chosen to keep clear of

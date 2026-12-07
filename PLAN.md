@@ -9,7 +9,7 @@ in `initial_prompt.md`.
 `docs/gdd.html` is the game design document: the rules as they are, with drawings, and the
 design of what is still to come. This file is the order of work.
 
-## Where it stands (S1 to S7 built, cuffs, the flop, punching players, jinx football)
+## Where it stands (S1 to S7 built, cuffs, the flop, punching players, jinx football, shield cover)
 
 - It opens on a title screen; any key or button goes on to the join screen (and lets the
   browser play sound).
@@ -49,6 +49,12 @@ design of what is still to come. This file is the order of work.
   time off anything taken, and coming down within 15 px of a player it is theirs. The Mitt
   punches a lying jinx three tiles. CPUs keep off where one is coming down, and like a
   bomb that sends one on to a rival. The sounds are the flag's.
+- **Hide behind the shield** (7 December, suggestion 27): a shield is carried in plain sight,
+  and a blast stops at the player holding one, as at a pickup or the flag - the shield is
+  used up, and whoever stands behind is safe. During the 2 s blink after, every blast stops
+  there at no cost. Where the centre is when the bomb goes off is what counts, so the holder
+  can step aside on the last pulse. CPUs still treat players as see-through, so they never
+  count on cover. The held shield is drawn by rule in the pickup's colours.
 - **Battle.** A round opens with "READY"; the last one standing wins it. The clock starts
   at 2:00. At 1:00 "HURRY!" goes up and the outer two rings of the arena fill with wall
   blocks; at 0:00 everyone left is knocked out and nobody wins.
@@ -79,7 +85,7 @@ design of what is still to come. This file is the order of work.
 - Sound effects and music (S5 below). Nobody has listened to them yet.
 
 ```
-make build   one self-contained page, out/index.html (862 kB, of which sound 727)
+make build   one self-contained page, out/index.html (863 kB, of which sound 727)
 make run     hot-reloading dev server on port 47816, opens Firefox
 make test    simulation, capture-the-flag, CPU, join-screen and match tests (node, no browser)
 make soak    5000 CPU-against-CPU rounds, about two minutes

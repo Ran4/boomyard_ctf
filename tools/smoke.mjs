@@ -617,6 +617,49 @@ try {
   await shot('jinx-football');
   await until(() => window.game.world.jinxes.length === 0, undefined, 3000);
   check(await page.evaluate(() => window.game.world.items[5 * 17 + 8] === 7), 'the blast sent the jinx two tiles on, unburned');
+
+  // ---------------------------------------------------------- shield cover
+  // Player one's bomb at (3,5), a blast four tiles long; player two holds a shield on (5,5),
+  // player three queues behind on (6,5). The blast ends under the shield.
+  await open('seed=7&seats=hhh&events=0');
+  await started();
+  await page.evaluate(() => {
+    const w = window.game.world;
+    for (let x = 1; x <= 15; x++) w.tiles[5 * 17 + x] = 0;
+    w.tiles[7 * 17 + 3] = 0;
+    w.items.fill(-1);
+    const [p, q, r] = w.players;
+    const put = (who, tx, ty, facing) => {
+      who.x = who.prevX = tx * 256 + 128;
+      who.y = who.prevY = ty * 256 + 128;
+      who.facing = facing;
+    };
+    put(p, 3, 5, 2);
+    p.range = 4;
+    put(q, 5, 5, 3);
+    q.pickups.shield = 1;
+    put(r, 6, 5, 3);
+  });
+  // Once the P1, P2, P3 over their heads are gone.
+  await until(() => window.game.world.tick > 245, undefined, 3000);
+  await shot('shield-held');
+  await press('KeyZ');
+  check(await bombCount(1), 'a bomb in front of the shield');
+  await page.evaluate(() => {
+    const w = window.game.world;
+    w.bombs[0].fuse = 20;
+    const p = w.players[0];
+    p.y = p.prevY = 7 * 256 + 128; // out of the way, below the pillar
+  });
+  await until(() => window.game.world.flameTtl.some((t) => t > 0), undefined, 3000);
+  await sleep(120);
+  await shot('shield-cover');
+  const cover = await page.evaluate(() => {
+    const w = window.game.world;
+    return { flame: [4, 5, 6, 7].map((x) => w.flameTtl[5 * 17 + x] > 0), shield: w.players[1].pickups.shield, alive: w.players.map((p) => p.alive) };
+  });
+  check(cover.flame.join() === 'true,true,false,false', `the blast ends under the shield (${cover.flame.join()})`);
+  check(cover.shield === 0 && cover.alive[1] && cover.alive[2], 'the shield is used up, and the one behind is safe');
 } finally {
   await browser.close();
 }

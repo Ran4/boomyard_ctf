@@ -240,6 +240,8 @@ export type GameEvent =
   | { type: 'bombLanded'; tx: number; ty: number }
   | { type: 'detonate'; player: number }
   | { type: 'shieldUsed'; player: number; x: number; y: number }
+  /** A blast has stopped at a player who is blinking, a shield just used up: no cost. */
+  | { type: 'shieldBlocked'; player: number; x: number; y: number }
   | { type: 'jinxed'; player: number; jinx: JinxKind; x: number; y: number }
   | { type: 'jinxOver'; player: number }
   /** A chain has closed between two players, or one already there has started its time again. */
@@ -1281,7 +1283,7 @@ function explode(w: World, bomb: Bomb): void {
   for (const d of DIRS) {
     // How far the blast gets in this direction: it stops at a wall, at the first crate
     // (which burns, or if it is a strong one loses its iron), at a bomb (which it sets
-    // off), and on a pickup (which burns).
+    // off), on a pickup (which burns), on the flag, and on a player with a shield.
     let reach = 0;
     for (let n = 1; n <= bomb.range; n++) {
       const x = tx + DX[d] * n;
@@ -1317,6 +1319,7 @@ function explode(w: World, bomb: Bomb): void {
         blastItem(w, i, maskBit(d));
         break;
       }
+      if (shieldStops(w, x, y)) break;
     }
     const back = maskBit(opposite(d));
     for (let n = 1; n <= reach; n++) {
@@ -1329,6 +1332,23 @@ function explode(w: World, bomb: Bomb): void {
   }
   w.flameTtl[c] = TUNING.flameTicks;
   w.flameMask[c] |= centreMask;
+}
+
+/**
+ * Hide behind the shield: is a player standing on this tile who stops a blast there - one
+ * holding an unused shield, or blinking because one has just been used up? Their tile is
+ * the end of the blast; the shield is used up as ever when it burns them (`scorch`), and
+ * during the blink stopping it costs nothing. Whoever stands behind them is safe. Nobody
+ * else stops a blast, and only where their centre is when the bomb goes off counts.
+ */
+function shieldStops(w: World, tx: number, ty: number): boolean {
+  let stops = false;
+  for (const p of w.players) {
+    if (!p.alive || tileOf(p.x) !== tx || tileOf(p.y) !== ty) continue;
+    if (p.invulnTicks > 0) w.events.push({ type: 'shieldBlocked', player: p.id, x: p.x, y: p.y });
+    if (p.invulnTicks > 0 || p.pickups.shield > 0) stops = true;
+  }
+  return stops;
 }
 
 function ageBurningCrates(w: World): void {
